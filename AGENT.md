@@ -56,6 +56,37 @@ Sprawdź w `sf-kit whoami` i w konfiguracji (`sf-kit init`), w którym trybie pr
 
 Profil nie nadaje uprawnień — te są po stronie SalesForge. Jeśli polecenie odpowie brakiem uprawnienia, zatrzymaj się i przekaż użytkownikowi, czego brakuje.
 
+### Tryb kolejka — następne zadanie po `/end-task` (0.23, ADVERTPR-1488)
+
+Koordynator ustawia agentom **tryb**, a agent w trybie `kolejka` sam rozładowuje swoją kolejkę.
+
+| tryb | co się dzieje po `/end-task` |
+|---|---|
+| `zlecenia` (domyślny) | nic: czekasz na doręczenie (`zlec --dostarcz`, kickoff), jak dotąd |
+| `kolejka` | ostatni krok `/end-task` woła `sf-kit nastepne --po-end-task`: Kit bierze następne zadanie i wypisuje jego kontekst, a Ty zaczynasz od niego |
+| `stop` | nic, także ręczne `nastepne` (chyba że `--mimo-to`) |
+
+```bash
+sf-kit tryb                       # jaki mam tryb i skąd (agents.json > ustawienia Kita > domyślny)
+sf-kit tryb kolejka               # zapisz w ustawieniach Kita (rejestr floty z polem `tryb` i tak wygrywa)
+sf-kit nastepne --sucho           # co bym wziął — niczego nie zmienia
+sf-kit nastepne                   # weź następne: in_progress + ślad pod zadaniem + kontekst jak przy doręczeniu
+sf-kit nastepne --po-end-task     # to samo, ale TYLKO w trybie kolejka (hak po /end-task); inaczej jedno zdanie
+```
+
+- **Skąd zadania:** z kolejki (`queued`) agenta po slugu, ze **wszystkich** Organizacji, w których masz nadania.
+- **Kolejność:**
+  - priorytet (urgent > high > medium > low);
+  - termin (wcześniejszy pierwszy, bez terminu na końcu);
+  - priorytet sprawy-matki (tylko przy remisie na czele);
+  - data zlecenia.
+- **Hamulec tempa:** plik czujki `~/tracking/tempo/<agent>.json` (`{"wolno": false, "powod": "…"}`; inna ścieżka: `tempo_katalog` w ustawieniach albo `SF_KIT_TEMPO`).
+  - Przy `wolno: false` Kit bierze tylko `urgent`.
+  - Brak pliku albo plik nieczytelny = wolno.
+- **Ślad:** pod zadaniem zostaje komentarz „Podjęte przez `sf-kit nastepne` HH:MM UTC (agent, tryb, priorytet)”; zmiana statusu jest w dzienniku audytu Kita. `sf-kit whoami` pokazuje `tryb` i `tempo`.
+- **Wynik zdajesz jak zawsze:** wpis na sprawie, potem `sf-kit zadanie <id> --status completed` i `/end-task`. W trybie `kolejka` to zamyka pętlę.
+- Pusta kolejka = jedno zdanie „Kolejka pusta …” i kod 0. Zadanie zajęte w międzyczasie (konflikt wersji) = Kit bierze następne.
+
 ### Ściąga: zadanie → komenda → przykład → co zobaczysz (0.20, SF-486)
 
 Zasady wspólne: sprawę wskazujesz **linkiem z `?org=…`** (Organizację Kit weźmie z linku) albo numerem + `--org <slug>`.

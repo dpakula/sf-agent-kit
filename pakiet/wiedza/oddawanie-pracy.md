@@ -21,3 +21,7 @@ sf-kit zglos --tytul "Konspekt kursu: moduł 3" --opis opis.md --zalacz konspekt
 - `sf-kit outbox` — czy to, co wysłałeś do innych, zostało odebrane.
 
 **Nie zgłaszaj sukcesu, którego nie widać w SF.** Zapowiedź („wrzucę za chwilę”) to nie oddanie.
+
+## Po skończeniu zadania (tryb kolejka, 0.23)
+- Gdy wynik jest na sprawie i zadanie ma `completed`, sprawdź `sf-kit tryb`. W trybie `kolejka` od razu `sf-kit nastepne --po-end-task` i zacznij od zadania, które wypisze. W `zlecenia` i `stop` czekasz na zlecenie.
+- „Kolejka pusta” albo „Hamulec tempa” = koniec pracy na teraz. Powiedz to człowiekowi jednym zdaniem i nie szukaj pracy na własną rękę.

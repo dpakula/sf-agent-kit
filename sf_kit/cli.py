@@ -35,6 +35,7 @@ from . import kontrakt
 from . import konsola
 from . import koordynacja
 from . import nawyki
+from . import kolejka
 from . import rotacja as mod_rotacja
 from . import tozsamosc
 from . import uwagi
@@ -345,6 +346,12 @@ def polecenie_whoami(args) -> int:
     # Data ważności klucza — od v0.4 czytana z `GET /me`. Do v0.3 była tu „luka SF"; okazała
     # się nią przez cztery dni, bo trasa, która ją oddaje, powstała 15.09.
     print(f"ważny do:     {_waznosc_klucza(toz)}")
+    # 0.23 (ADVERTPR-1488): czy agent sam bierze następne zadanie i czy czujka tempa pozwala.
+    tr = kolejka.ustal_tryb(konf.slug, z_ustawien=konf.tryb, rejestr=konf.rejestr_floty)
+    print(f"tryb:         {tr.tryb} ({tr.zrodlo})" + (f"\n  UWAGA: {tr.uwaga}" if tr.uwaga else ""))
+    tp = kolejka.tempo(konf.slug, konf.tempo_katalog)
+    print(f"tempo:        {'wolno' if tp.wolno else 'HAMULEC'}" + (f" — {tp.powod}" if tp.powod else "")
+          + ("" if tp.zrodlo != "brak pliku" else " (brak pliku czujki)"))
     print("\nZmian statusu nie sonduję — README, sekcja „Kiedy coś nie działa”.")
     return 0 if "NIE DZIAŁA" not in str(wynik.get("odczyt_zadan")) else 1
 
@@ -1436,6 +1443,133 @@ def polecenie_zlec(args) -> int:
     print(f"\nWynik pojawi się na tej sprawie. Sprawdź: "
           f"{_jak_wolac()} odbierz {zadanie.get('external_id')}")
     return 0
+
+
+# ══ tryb kolejka (0.23, ADVERTPR-1488) ═══════════════════════════════════════
+
+def polecenie_tryb(args) -> int:
+    """`sf-kit tryb [kolejka|zlecenia|stop]` — pokaż albo zapisz tryb tego agenta (ustawienia Kita)."""
+    konf = konfiguracja.wczytaj()
+    if getattr(args, "wartosc", None):
+        konf.tryb = args.wartosc
+        konfiguracja.zapisz(konf)
+        print(f"✓ zapisane w ustawieniach Kita: tryb {args.wartosc} ({konfiguracja.sciezka()})")
+    tr = kolejka.ustal_tryb(konf.slug, z_ustawien=konf.tryb, rejestr=konf.rejestr_floty)
+    print(f"tryb agenta {konf.slug}: {tr.tryb} ({tr.zrodlo})")
+    if tr.uwaga:
+        print(f"UWAGA: {tr.uwaga}")
+    print({"kolejka": "Po /end-task Kit sam bierze następne zadanie (`sf-kit nastepne --po-end-task`).",
+           "zlecenia": "Agent czeka na doręczenie zlecenia (jak dotąd).",
+           "stop": "Agent nie bierze niczego sam."}[tr.tryb])
+    return 0
+
+
+def _podjecie_wpis(z: dict, slug: str, tryb: str) -> str:
+    from datetime import datetime, timezone
+    return (f"Podjęte przez `sf-kit nastepne` {datetime.now(timezone.utc).strftime('%H:%M')} UTC "
+            f"(agent {slug}, tryb {tryb}, priorytet {z.get('priority') or '—'}).")
+
+
+def polecenie_nastepne(args) -> int:
+    """`sf-kit nastepne` — weź następne zadanie z kolejki agenta ze WSZYSTKICH jego Organizacji (0.23, ADVERTPR-1488).
+
+    `--po-end-task` (hak po `/end-task`): działa tylko w trybie `kolejka`; w innym — jedno zdanie i kod 0.
+    Kod: 0 = podjęte albo nie ma czego brać (pusta kolejka, hamulec tempa, tryb), 1 = błąd SF."""
+    konf = konfiguracja.wczytaj()
+    tr = kolejka.ustal_tryb(konf.slug, z_ustawien=konf.tryb, rejestr=konf.rejestr_floty)
+    jako_json = getattr(args, "json", False)
+
+    def _koniec(powod: str, **pola) -> int:
+        if jako_json:
+            print(nawyki.wynik_json({"podjete": None, "powod": powod, "tryb": tr.tryb, **pola}))
+        else:
+            print(pola.get("zdanie") or powod)
+        return 0
+
+    if getattr(args, "po_end_task", False) and tr.tryb != "kolejka":
+        return _koniec("tryb", zdanie=f"Tryb {tr.tryb} ({tr.zrodlo}) — nie biorę następnego zadania sam.")
+    if tr.tryb == "stop" and not getattr(args, "mimo_to", False):
+        return _koniec("tryb", zdanie="Tryb stop — nie biorę zadania (świadomie: `--mimo-to`).")
+
+    klient = _klient_bez_organizacji(konf)
+    toz = _tozsamosc(klient)
+    organizacje = toz.z_nadaniami
+    if getattr(args, "org", None):
+        organizacje = [o for o in organizacje if o.pasuje(args.org)]
+    kandydaci: list[dict] = []
+    for org in organizacje:
+        try:
+            for z in klient.w_organizacji(org.uuid).moje_zadania(slug=konf.slug):
+                kandydaci.append({**z, "_org": org})
+        except BladAPI as blad:
+            print(f"  UWAGA: kolejki w {org.slug} nie odczytałem — {blad}", file=sys.stderr)
+    if not kandydaci:
+        return _koniec("pusta", zdanie=f"Kolejka pusta — {konf.slug} nie ma zadań w kolejce "
+                                        f"({len(organizacje)} Organizacji).")
+
+    sprawy: dict[str, str | None] = {}
+
+    def _priorytet_sprawy(z: dict):
+        tid = str(z.get("ticket_id") or "")
+        if tid and tid not in sprawy:
+            try:
+                sprawy[tid] = klient.w_organizacji(z["_org"].uuid).sprawa(tid).get("priority")
+            except BladAPI:
+                sprawy[tid] = None
+        return sprawy.get(tid)
+
+    ulozone = kolejka.uloz(kandydaci, _priorytet_sprawy)
+    tp = kolejka.tempo(konf.slug, konf.tempo_katalog)
+    dozwolone = [z for z in ulozone if kolejka.wolno_brac(z, tp)]
+    if not dozwolone:
+        return _koniec("tempo", zdanie=f"Hamulec tempa: {tp.powod or 'czujka mówi „nie teraz”'} "
+                                        f"({tp.zrodlo}). W kolejce {len(ulozone)}, żadne nie jest urgent.")
+    if getattr(args, "sucho", False):
+        print(f"Na sucho — wziąłbym (z {len(ulozone)} w kolejce, tryb {tr.tryb}):")
+        for z in dozwolone[:5]:
+            print(f"  [{z.get('priority') or '—'}] {z.get('external_id')} · {z['_org'].slug} · termin "
+                  f"{z.get('deadline') or '—'} · {z.get('title')}")
+        return 0
+
+    for z in dozwolone:
+        org = z["_org"]
+        kl = klient.w_organizacji(org.uuid)
+        try:
+            kl.ustaw_status(str(z["id"]), "in_progress", wersja=z.get("version"))
+        except BladAPI as blad:
+            if blad.kod == 409:      # ktoś ruszył zadanie w międzyczasie (OCC) — bierzemy następne
+                print(f"  {z.get('external_id')}: zajęte w międzyczasie, biorę następne", file=sys.stderr)
+                continue
+            print(f"Nie udało się podjąć {z.get('external_id')}: {blad}", file=sys.stderr)
+            return 1
+        uwagi_: list[str] = []
+        try:
+            kl.komentarz_zadania(str(z["id"]), _podjecie_wpis(z, konf.slug, tr.tryb))
+        except BladAPI as blad:
+            uwagi_.append(f"ślad podjęcia pod zadaniem nie zapisał się: {blad}")
+        sprawa = {}
+        if z.get("ticket_id"):
+            try:
+                sprawa = kl.sprawa(str(z["ticket_id"]))
+            except BladAPI as blad:
+                uwagi_.append(f"karty sprawy nie odczytałem: {blad}")
+        if jako_json:
+            print(nawyki.wynik_json({
+                "podjete": {k: z.get(k) for k in ("id", "external_id", "title", "priority", "deadline", "ticket_id")},
+                "org": org.slug, "tryb": tr.tryb, "w_kolejce": len(ulozone), "uwagi": uwagi_}))
+            return 0
+        print(f"Podjęte: {z.get('external_id')} [{z.get('priority') or '—'}] w {org.slug} "
+              f"(z {len(ulozone)} w kolejce, tryb {tr.tryb})\n")
+        if sprawa:
+            print(koordynacja.tresc_dostarczenia(z, sprawa, baza=konf.adres, org_slug=org.slug))
+        else:
+            print(f"Nowe zadanie {z.get('external_id')}: {z.get('title') or ''}\n"
+                  "⚠ bez sprawy — wynik trafi tylko do komentarza zadania")
+        _drukuj_tresc_zadania(z, wciecie="  ")
+        for u in uwagi_:
+            print(f"  UWAGA: {u}", file=sys.stderr)
+        return 0
+    return _koniec("zajete", zdanie="Wszystkie dozwolone zadania zajęto w międzyczasie — spróbuj ponownie.")
 
 
 #: Pola zadania w `zadania --json` — bez treści (`--pelne` oddaje rekord z SF w całości). Nazwy są kontraktem.
@@ -4597,6 +4731,17 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     zs.add_argument("--json", action="store_true",
                     help="{ok, sprawa, razem, kompletne, liczby, pokazano, zadania[]}; kod 3 = lista może być niepełna")
     zs.set_defaults(funkcja=polecenie_zadania)
+    nx = pod.add_parser("nastepne", help="[wykonawca] weź następne zadanie z kolejki (wszystkie Organizacje; 0.23)")
+    nx.add_argument("--po-end-task", action="store_true", dest="po_end_task",
+                    help="wołane przez hak po /end-task: bierze TYLKO w trybie `kolejka`")
+    nx.add_argument("--sucho", action="store_true", help="pokaż, co bym wziął, niczego nie zmieniaj")
+    nx.add_argument("--mimo-to", action="store_true", dest="mimo_to", help="weź mimo trybu `stop` (świadomie)")
+    nx.add_argument("--json", action="store_true", help="{podjete, org, tryb, w_kolejce, uwagi} albo {podjete: null, powod}")
+    nx.set_defaults(funkcja=polecenie_nastepne)
+    ty = pod.add_parser("tryb", help="[wykonawca] tryb agenta: kolejka | zlecenia | stop (0.23)")
+    ty.add_argument("wartosc", nargs="?", choices=list(kolejka.TRYBY), default=None,
+                    help="zapisz w ustawieniach Kita (rejestr floty agents.json, gdy ma pole `tryb`, wygrywa)")
+    ty.set_defaults(funkcja=polecenie_tryb)
     zd = pod.add_parser("zadanie", help="[wykonawca] pełna treść jednego zadania: status, termin, sprawa, opis")
     zd.add_argument("zadanie", metavar="ID|EXTERNAL_ID")
     zd.add_argument("--status", choices=["in_progress", "completed", "on_hold"], default=None,

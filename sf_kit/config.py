@@ -109,6 +109,13 @@ class Konfiguracja:
     tura_repo: str = ""
     #: SF-574: co zatwierdzać — `pliki` (tylko to, co Kit zapisał: stan i dziennik) albo `wszystko` (`git add -A`).
     tura_commit: str = "pliki"
+    #: ADVERTPR-1488 (0.23): `kolejka` | `zlecenia` | `stop` — czy agent sam bierze następne zadanie po `/end-task`.
+    #: Pusty = z rejestru floty albo `zlecenia`. Rejestr koordynatora (`agents.json`, pole `tryb`) wygrywa z tym polem.
+    tryb: str = ""
+    #: 0.23: rejestr floty do odczytu trybu. Pusty = env `SF_KIT_AGENTS_JSON`, potem `~/config/agents.json`.
+    rejestr_floty: str = ""
+    #: 0.23: katalog czujki tempa (`<katalog>/<slug>.json`). Pusty = env `SF_KIT_TEMPO`, potem `~/tracking/tempo`.
+    tempo_katalog: str = ""
 
     def braki(self) -> list[str]:
         """Czego brakuje, żeby worker mógł ruszyć. Pusta lista = wszystko jest.
