@@ -2,7 +2,7 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
-## 0.23.0 (kandydat, 30.11.2026) — tryb `kolejka`: agent sam bierze następne zadanie (ADVERTPR-1488)
+## 0.23.0 (30.11.2026) — tryb `kolejka`: agent sam bierze następne zadanie (ADVERTPR-1488)
 
 Decyzja Damiana 30.11: „agent może sam podejmować kolejne zadanie, jeśli jest w takim trybie, a my tylko zmieniamy
 tryby agentów; Ty dysponujesz kolejką, a oni rozładowują kolejkę”.
