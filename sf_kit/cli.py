@@ -4155,19 +4155,125 @@ def _pokaz_do_ciebie(klient, konf, sprawa_id: str, org: str | None) -> None:
         print(tekst)
 
 
+_ID_ZALACZNIKA = re.compile(r"[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}")
+
+
+def cel_zalacznika(do: str | None, nazwa: str | None, ident: str) -> Path:
+    """Gdzie zapisać załącznik (ADVERTPR-1424).
+
+    `--do` może być PLIKIEM albo KATALOGIEM (istniejącym albo zakończonym `/`) — 24.11 `--do wynik/zal/`
+    kończyło się zapisem na nazwę katalogu i tracebackiem `IsADirectoryError`, a pobrane bajty przepadały.
+    W katalogu plik dostaje `nazwa` (drugi argument) albo `zalacznik-<id>`. Z `nazwa` bierzemy samą
+    końcówkę ścieżki: `../../.bashrc` nie wyjdzie poza katalog wskazany przez człowieka.
+    """
+    domyslna = (Path(nazwa).name if nazwa else "") or f"zalacznik-{ident}"
+    if domyslna in (".", ".."):
+        domyslna = f"zalacznik-{ident}"
+    if not do:
+        return Path(domyslna)
+    sciezka = Path(do).expanduser()
+    if do.endswith(("/", os.sep)) or sciezka.is_dir():
+        return sciezka / domyslna
+    return sciezka
+
+
 def polecenie_zalacznik(args) -> int:
-    """SF-38: pobierz jeden załącznik do pliku — dla wykonawcy, bez klucza w prompcie."""
+    """SF-38: pobierz jeden załącznik do pliku — dla wykonawcy, bez klucza w prompcie.
+
+    ADVERTPR-1424: `zalacznik <id> [nazwa] [--do plik|katalog/]` — nazwa jako drugi argument (tak jak
+    wołali go agenci) i `--do` wskazujące katalog. Id sprawdzane przed żądaniem: zła wartość daje zdanie
+    z podpowiedzią, nie `InvalidURL`.
+    """
     from . import kontekst
 
+    ident = (args.id or "").strip()
+    if not _ID_ZALACZNIKA.fullmatch(ident):
+        print(f"„{args.id}” nie jest identyfikatorem załącznika. Id (uuid) stoi w nawiasie przy pliku "
+              f"w `sf-kit sprawa <sprawa>`; nazwę pliku podaj jako drugi argument: "
+              f"sf-kit zalacznik <id> <nazwa> --do <katalog>/", file=sys.stderr)
+        return 1
+    cel = cel_zalacznika(args.do, args.nazwa, ident)
+    if args.nazwa and args.do and cel == Path(args.do).expanduser():
+        print(f"Uwaga: --do wskazuje plik, więc nazwa „{args.nazwa}” jest pominięta.", file=sys.stderr)
     konf = konfiguracja.wczytaj()
     klient = _klient(konf, args)
-    cel = Path(args.do or f"zalacznik-{args.id}")
     try:
-        ile = klient.pobierz_zalacznik(args.id, cel, limit_bajtow=kontekst.LIMIT_PLIKU)
+        cel.parent.mkdir(parents=True, exist_ok=True)
+        ile = klient.pobierz_zalacznik(ident, cel, limit_bajtow=kontekst.LIMIT_PLIKU)
     except BladAPI as blad:
         print(f"Nie udało się pobrać załącznika: {blad}", file=sys.stderr)
         return 1
+    except OSError as blad:
+        print(f"Nie udało się zapisać załącznika do {cel}: {blad.strerror or blad}", file=sys.stderr)
+        return 1
     print(f"Zapisano {cel} ({ile} B)")
+    return 0
+
+
+def _wiersz_integracji(i: dict) -> str:
+    licz = i.get("licznik") or {}
+    return (f"{i.get('shop_slug') or '?'}\t{i.get('name') or ''}\t{i.get('platform') or ''}\t"
+            f"{'aktywna' if i.get('is_active') else 'WYŁĄCZONA'}\t"
+            f"ostatnie: {(str(i.get('last_event_at') or 'brak'))[:19]}\t"
+            f"{licz.get('okno_godzin', 24)} h: przyjęte {licz.get('przyjete', 0)}, odrzucone {licz.get('odrzucone', 0)}")
+
+
+def polecenie_sklep_lustro(args) -> int:
+    """ADVERTPR-1424: lustro sklepu po stronie SF — integracje ingestu, licznik 24 h, ostatnie zdarzenia i odrzuty.
+
+    Czyta istniejące trasy modułu `shop` (`GET /shop/integrations`, `/integrations/{id}/events`) — bez nowej
+    trasy i bez migracji. Nazwa `sklep-lustro`, nie `sklep`: natywny katalog SF (tor 1420) to osobny moduł
+    `sklep` z trasami `/api/v1/sklep`, a to polecenie czyta lustro sklepu zewnętrznego.
+    `integration_key` nie trafia na wyjście (także w --json): to identyfikator pary z sekretem HMAC.
+    """
+    konf = konfiguracja.wczytaj()
+    klient = _klient(konf, args)
+    pokaz_zdarzenia = args.zdarzenia or args.odrzuty
+    try:
+        integracje = klient.integracje_sklepu()
+        if args.integracja:
+            szukana = args.integracja.strip().lower()
+            integracje = [i for i in integracje
+                          if szukana in (str(i.get("id", "")).lower(), str(i.get("shop_slug", "")).lower(),
+                                         str(i.get("name", "")).lower())]
+            if not integracje:
+                print(f"Brak integracji „{args.integracja}” w tej Organizacji. Lista: sf-kit sklep-lustro",
+                      file=sys.stderr)
+                return 1
+        zdarzenia = {}
+        if pokaz_zdarzenia:
+            for i in integracje:
+                zdarzenia[str(i.get("id"))] = klient.zdarzenia_sklepu(
+                    str(i.get("id")), limit=args.limit, tylko_odrzuty=args.odrzuty)
+    except BladAPI as blad:
+        if blad.kod == 404:
+            print("Nie udało się odczytać lustra sklepu: 404. Te trasy wpuszczają tylko ownera albo admina "
+                  "Organizacji (resztę zbywają 404) i wymagają włączonego modułu `shop`. Sprawdź `sf-kit whoami` "
+                  "i Organizację (--org).", file=sys.stderr)
+        else:
+            print(f"Nie udało się odczytać lustra sklepu: {blad}", file=sys.stderr)
+        return 1
+    if args.json:
+        wynik = [{**{k: v for k, v in i.items() if k != "integration_key"},
+                  **({"zdarzenia": zdarzenia.get(str(i.get("id")), [])} if pokaz_zdarzenia else {})}
+                 for i in integracje]
+        print(json.dumps(wynik, ensure_ascii=False, indent=2, default=str))
+        return 0
+    if not integracje:
+        print("Ta Organizacja nie ma integracji lustra sklepu.")
+        return 0
+    for i in integracje:
+        print(_wiersz_integracji(i))
+        if pokaz_zdarzenia:
+            lista = zdarzenia.get(str(i.get("id")), [])
+            if not lista:
+                print("  (brak " + ("odrzuconych " if args.odrzuty else "") + "zdarzeń)")
+            for z in lista:
+                print(f"  {(str(z.get('received_at') or ''))[:19]}\t{z.get('outcome') or '?'}\t"
+                      f"{z.get('event_type') or ''}\t{z.get('event_id') or ''}"
+                      + (f"\t{z.get('reject_reason')}" if z.get("reject_reason") else ""))
+    if not pokaz_zdarzenia:
+        print("\nOstatnie zdarzenia: sf-kit sklep-lustro --zdarzenia [--integracja <slug>]; same odrzuty: --odrzuty")
     return 0
 
 
@@ -5143,8 +5249,18 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     ld.set_defaults(funkcja=polecenie_leady)
     za = pod.add_parser("zalacznik", help="[wykonawca] pobierz jeden załącznik do pliku (SF-38)")
     za.add_argument("id", help="identyfikator załącznika (z `sf-kit sprawa`)")
-    za.add_argument("--do", help="ścieżka pliku docelowego (domyślnie zalacznik-<id>)")
+    za.add_argument("nazwa", nargs="?", default=None,
+                    help="nazwa pliku (gdy --do to katalog albo bez --do); domyślnie zalacznik-<id>")
+    za.add_argument("--do", help="plik docelowy albo katalog (istniejący lub zakończony /)")
     za.set_defaults(funkcja=polecenie_zalacznik)
+    sl = pod.add_parser("sklep-lustro", help="[wykonawca] lustro sklepu w SF: integracje ingestu, licznik 24 h, "
+                                             "ostatnie zdarzenia i odrzuty (owner/admin)")
+    sl.add_argument("--integracja", default=None, metavar="SLUG|NAZWA|ID", help="tylko ta integracja")
+    sl.add_argument("--zdarzenia", action="store_true", help="pokaż ostatnie zdarzenia (najnowsze pierwsze)")
+    sl.add_argument("--odrzuty", action="store_true", help="tylko odrzucone zdarzenia, z powodem")
+    sl.add_argument("--limit", type=int, default=20, help="ile zdarzeń na integrację (serwer tnie do 200)")
+    sl.add_argument("--json", action="store_true")
+    sl.set_defaults(funkcja=polecenie_sklep_lustro)
 
     # ── profil KOORDYNATOR ────────────────────────────────────────────────────
     fl = pod.add_parser("flota", help="[koordynator] agenci tej Organizacji; `flota wersje` — wersje Kita; "

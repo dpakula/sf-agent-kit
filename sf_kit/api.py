@@ -18,6 +18,7 @@ a „brakuje uprawnienia tasks:own, poproś administratora" pomoże.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import urllib.error
 import urllib.parse
@@ -498,6 +499,26 @@ class Klient:
         """`GET /tickets/{id}/lead` (SF-488) — karta leada: osoba, formularz, źródło, zgody, stan przekazania do CRM."""
         odp = self._wywolaj("GET", f"tickets/{ticket_id}/lead")
         return odp if isinstance(odp, dict) else {}
+
+    def integracje_sklepu(self) -> list[dict]:
+        """`GET /shop/integrations` (ADVERTPR-1424) — integracje lustra sklepu z licznikiem 24 h.
+
+        Trasa wpuszcza tylko ownera/admina Organizacji, resztę zbywa 404 (nie zdradza, co istnieje).
+        """
+        odp = self._wywolaj("GET", "shop/integrations")
+        return odp if isinstance(odp, list) else []
+
+    def zdarzenia_sklepu(self, integracja_id: str, *, limit: int = 20, tylko_odrzuty: bool = False) -> list[dict]:
+        """`GET /shop/integrations/{id}/events` (ADVERTPR-1424) — ostatnie zdarzenia ingestu, najnowsze pierwsze.
+
+        Serwer tnie `limit` do 200. `tylko_odrzuty` = same odrzucone, z `reject_reason`.
+        """
+        parametry = {"limit": limit}
+        if tylko_odrzuty:
+            parametry["tylko_odrzuty"] = "true"
+        odp = self._wywolaj("GET", f"shop/integrations/{urllib.parse.quote(integracja_id, safe='')}/events?"
+                                   f"{urllib.parse.urlencode(parametry)}")
+        return odp if isinstance(odp, list) else []
 
     def wpis_z_plikami(self, ticket_id: str, tresc: str | None, pliki: list,
                        *, widocznosc: str = "internal") -> dict:
@@ -1092,6 +1113,11 @@ class Klient:
                                    "") from None
         except urllib.error.URLError as blad:
             raise BladAPI(f"pobranie załącznika {attachment_id}: {blad.reason}") from None
+        except (http.client.InvalidURL, ValueError):
+            # ADVERTPR-1424: `http.client.InvalidURL` (podklasa HTTPException, NIE ValueError) leciała
+            # tracebackiem, gdy w id trafiła spacja albo druga wartość. Wołający dostaje zdanie, nie stos.
+            raise BladAPI(f"„{attachment_id}” nie jest identyfikatorem załącznika "
+                          f"(id w nawiasie przy pliku w `sf-kit sprawa`)") from None
         finally:
             if tymczasowy.exists():
                 tymczasowy.unlink()

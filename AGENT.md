@@ -1539,6 +1539,10 @@ sf-kit sprawa ADVERTPR-927 [--wszystkie]     # karta sprawy tym samym formatem +
 sf-kit sprawa ADVERTPR-927 --ostatnie 40     # 40 najnowszych wpisów (z --json też przycina; 0.21.2)
 sf-kit sprawa ADVERTPR-927 --wpis 02a63ba8   # JEDEN wpis w całości — id albo skrót z nawiasu [02a63ba8] (0.21.2), także id bloku z `os` (0.22)
 sf-kit zalacznik <id> --do inbox/plik.pdf     # jeden załącznik
+sf-kit zalacznik <id> E026.md --do wynik/zal/ # nazwa jako drugi argument, --do = katalog (0.23.1)
+sf-kit sklep-lustro [--integracja szarlotka] [--zdarzenia|--odrzuty] [--json]
+                                             # lustro sklepu w SF: licznik 24 h, ostatnie zdarzenia, odrzuty
+                                             # z powodem; tylko owner/admin Organizacji (inaczej 404) (0.23.1)
 ```
 
 **Gdzie trafia wynik.** Domyślnie — na sprawę zadania, jak dotąd. Autor zadania może wskazać
