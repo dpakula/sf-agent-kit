@@ -530,6 +530,17 @@ class Klient:
         odp = self._wywolaj("GET", sciezka)
         return odp if isinstance(odp, dict) else {"_blad": "nieoczekiwana odpowiedź"}
 
+    def zrodla_danych(self) -> list[dict]:
+        """`GET /zrodla` (SF-608, FM-118) — rejestr źródeł Organizacji, wszystkie strony (po 200)."""
+        wynik: list[dict] = []
+        while True:
+            odp = self._wywolaj("GET", f"zrodla?{urllib.parse.urlencode({'limit': 200, 'offset': len(wynik)})}")
+            pozycje = (odp.get("pozycje") if isinstance(odp, dict) else None) or []
+            wynik += [p for p in pozycje if isinstance(p, dict)]
+            razem = odp.get("razem") if isinstance(odp, dict) else None
+            if not pozycje or not isinstance(razem, int) or len(wynik) >= razem:
+                return wynik
+
     def wpis_z_plikami(self, ticket_id: str, tresc: str | None, pliki: list,
                        *, widocznosc: str = "internal") -> dict:
         """JEDEN wpis z N plikami — i jedno powiadomienie dla obserwujących.

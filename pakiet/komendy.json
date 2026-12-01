@@ -85,6 +85,25 @@
       "mcp": true
     },
     {
+      "id": "data-sources",
+      "aliasy": [
+        "zrodla"
+      ],
+      "cli": "zrodla",
+      "rola": "wszyscy",
+      "opis": {
+        "pl": "Źródła danych (reklamy): kampanie z leadami SF, dane dzienne, podział kampania→zestaw→reklama, przebiegi",
+        "en": "Data sources (ads): campaigns with SF leads, daily data, campaign→ad set→ad breakdown, sync runs"
+      },
+      "argumenty": "[id|nazwa ...] [--provider meta] [--wszystkie] [--dni N] [--czesci LISTA] [--json] [--zapisz PLIK]",
+      "skille": [
+        "praca-w-sf"
+      ],
+      "konczy_sie": "nic",
+      "tylko_odczyt": true,
+      "mcp": true
+    },
+    {
       "id": "relations",
       "aliasy": [
         "relacje"

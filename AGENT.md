@@ -34,6 +34,8 @@ Instrukcja dla ludzi (instalacja, pierwsze kroki) jest w [README.md](README.md).
 
 **Pomiar stron.** `sf-kit pomiar-stron <domena>` (alias `pomiar`) czyta pomiar strony z modułu Strony: dzienny szereg, kampanie (UTM), dziennik zmian ustawień i statystyki zgód. Stronę wskazujesz domeną, adresem, slugiem albo id; bez wskazania dostajesz listę stron Organizacji. `--json` albo `--zapisz katalog/` daje plik w kształcie `pomiar-DATA.json` (raporty dla klientów), bez adresów e-mail. Polecenie tylko czyta. Dziennik zmian czyta wyłącznie redaktor stron (`pages:write`); bez tego uprawnienia reszta danych przychodzi, a Kit kończy kodem 3 z uwagą.
 
+**Źródła reklam.** `sf-kit zrodla` pokazuje rejestr źródeł danych Organizacji (Meta, feedy, serwisy). `sf-kit zrodla <id|nazwa>` albo `--provider meta` czyta kampanie obok leadów SF dopasowanych po UTM, dane dzienne, podział kampania → zestaw → reklama i przebiegi pobrań, w oknie `--dni` (1–90, domyślnie 14). `--czesci kampanie,dane` zawęża, a `--json` / `--zapisz katalog/` daje pełny wynik. W wyniku nie ma pól wskazujących osobę (`created_by`, `konto`, `konto_maska`) ani adresów e-mail. Identyfikatory kampanii zostają, bo po nich łączy się je z UTM leadów i pomiarem stron. Polecenie tylko czyta.
+
 **Kategoria nowej sprawy.** `--tag` przyjmuje tag z taksonomii (`sf-kit tag lista`) albo kategorię sprawy tej Organizacji (domyślnie bug, feature, question, feedback, other; wielkość liter i polskie nazwy bez znaczenia, np. `--tag Błąd` = `bug`). Nieznaną wartość Kit odrzuca z listą dozwolonych, zanim cokolwiek wyśle.
 
 **Treść ze standardowego wejścia.** `--opis -` / `--tresc -` czyta treść z potoku albo heredoca (`<<'EOF'`). Gdy nic nie przyjdzie w ciągu 10 s (narzędzie agenta zostawia stdin otwarte i puste), Kit kończy się kodem 2 i niczego nie wysyła. Limit ustawia zmienna `SF_KIT_STDIN_CZEKAJ` (sekundy).
@@ -1548,6 +1550,9 @@ sf-kit sklep-lustro [--integracja szarlotka] [--zdarzenia|--odrzuty] [--json]
 sf-kit --org fixforum pomiar-stron baic-kielce.pl baic-lublin.pl --od 2026-11-01 --zapisz raport/
                                              # pomiar stron: szereg, kampanie, dziennik zmian, zgody → raport/pomiar-<do>.json;
                                              # bez strony = lista stron Organizacji; kod 3 = część niedostępna (SF-608)
+sf-kit --org formarketing zrodla --provider meta --dni 30 --zapisz raport/
+                                             # źródła reklam: kampanie + leady SF, dane, podział, przebiegi →
+                                             # raport/zrodla-<data>.json; bez argumentu = rejestr źródeł (SF-608, FM-118)
 ```
 
 **Gdzie trafia wynik.** Domyślnie — na sprawę zadania, jak dotąd. Autor zadania może wskazać
@@ -2227,6 +2232,7 @@ formularz pomocy: **https://sales-forge.pl/pomoc** (bez logowania i bez klucza).
 | `/sf-kit:case` | `/sf-kit:sprawa` | `sf-kit sprawa` | Karta sprawy: opis, wpisy, załączniki, „Do Ciebie” |
 | `/sf-kit:leads` | `/sf-kit:leady` | `sf-kit leady` | Zakładka Leady: lista albo karta leada ze stanem przekazania do CRM |
 | `/sf-kit:site-metrics` | `/sf-kit:pomiar-stron` | `sf-kit pomiar-stron` | Pomiar stron: dzienny szereg, kampanie, dziennik zmian i statystyki zgód (kształt pomiar-DATA.json) |
+| `/sf-kit:data-sources` | `/sf-kit:zrodla` | `sf-kit zrodla` | Źródła danych (reklamy): kampanie z leadami SF, dane dzienne, podział kampania→zestaw→reklama, przebiegi |
 | `/sf-kit:relations` | `/sf-kit:relacje` | `sf-kit relacje` | Relacje sprawy: co zawiera i czego jest częścią (sprawa w sprawie) |
 | `/sf-kit:pin` | `/sf-kit:przypnij` | `sf-kit przypnij` | Przypnij sprawę jako część innej (<sprawa> zawiera <część>) |
 | `/sf-kit:unpin` | `/sf-kit:odepnij` | `sf-kit odepnij` | Odepnij relację między dwiema sprawami |

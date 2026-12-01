@@ -37,6 +37,7 @@ from . import koordynacja
 from . import nawyki
 from . import kolejka
 from . import pomiar_stron
+from . import zrodla_danych
 from . import rotacja as mod_rotacja
 from . import tozsamosc
 from . import uwagi
@@ -4358,6 +4359,86 @@ def polecenie_pomiar_stron(args) -> int:
     return 3 if bledy else 0
 
 
+def polecenie_zrodla(args) -> int:
+    """SF-608 / FM-118: źródła danych bez ręcznego API — kampanie (Meta + leady SF), dane dzienne, podział, przebiegi.
+
+    Bez wskazania = rejestr źródeł Organizacji. Źródło wskazujesz id albo dokładną nazwą; `--provider meta` zawęża
+    (bez wskazań = wszystkie źródła dostawcy). Wynik bez pól wskazujących osobę i bez adresów e-mail. Tylko odczyt.
+    Kod 3 = część danych niedostępna (powód w `uwagi`), 1 = nic nie odczytano, 2 = złe argumenty.
+    """
+    from datetime import datetime, timezone
+    try:
+        n_dni = zrodla_danych.dni(args.dni)
+        wybrane_czesci = zrodla_danych.czesci(args.czesci)
+    except zrodla_danych.ZleWejscie as blad:
+        print(str(blad), file=sys.stderr)
+        return 2
+    konf = konfiguracja.wczytaj()
+    klient, org = _klient_i_organizacja(konf, args)
+    try:
+        rejestr = klient.zrodla_danych()
+    except BladAPI as blad:
+        print(f"Nie udało się pobrać źródeł Organizacji {org.slug}: {blad}", file=sys.stderr)
+        return 1
+    if not args.zrodla and not args.wszystkie and not args.provider:
+        if args.json:
+            print(json.dumps(zrodla_danych.bez_osob(rejestr), ensure_ascii=False, indent=2, default=str))
+            return 0
+        if not rejestr:
+            print(f"Organizacja {org.slug} nie ma podpiętych źródeł danych.")
+            return 0
+        for z in rejestr:
+            print(zrodla_danych.wiersz_rejestru(z))
+        print(f"\nŹródeł: {len(rejestr)}. Odczyt: sf-kit --org {org.slug} zrodla <id|nazwa> [--dni 30] [--json]; "
+              f"wszystkie reklamowe: --provider meta")
+        return 0
+    wybrane, brak = zrodla_danych.wybierz_zrodla(rejestr, [] if args.wszystkie else args.zrodla,
+                                                 provider=args.provider)
+    if not wybrane:
+        print(f"Nie znalazłem w Organizacji {org.slug} źródeł: {', '.join(brak) or args.provider or '(żadnych)'}. "
+              f"Lista: sf-kit --org {org.slug} zrodla", file=sys.stderr)
+        return 1
+    uwagi = [f"Nie znaleziono źródła: {b}" for b in brak]
+    pozycje, bledy = [], 0
+    for z in wybrane:
+        odczyty = {}
+        for czesc, sciezka in zrodla_danych.sciezki(str(z.get("id")), n_dni).items():
+            if czesc not in wybrane_czesci:
+                continue
+            try:
+                odczyty[czesc] = klient.odczyt_pomiaru(sciezka)
+            except ZlyKlucz as blad:
+                print(str(blad), file=sys.stderr)
+                return 1
+            except BladAPI as blad:
+                bledy += 1
+                odczyty[czesc] = {"_blad": blad.kod or "sieć"}
+                uwagi.append(f"{z.get('nazwa') or z.get('id')}: {zrodla_danych.uwaga_bledu(czesc, blad.kod)}")
+        pozycje.append(zrodla_danych.pozycja(z, odczyty))
+    dane = zrodla_danych.wynik(zebrano=datetime.now(timezone.utc).isoformat(timespec="seconds"), n_dni=n_dni,
+                               zrodla=pozycje, uwagi=uwagi, organizacja=org.slug, wersja_kita=WERSJA)
+    if args.zapisz:
+        cel = Path(args.zapisz).expanduser()
+        if cel.is_dir() or args.zapisz.endswith(("/", os.sep)):
+            cel = cel / f"zrodla-{datetime.now(timezone.utc).date().isoformat()}.json"
+        cel.parent.mkdir(parents=True, exist_ok=True)
+        cel.write_text(json.dumps(dane, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+        print(f"Zapisano: {cel}", file=sys.stderr)
+    if args.json:
+        print(json.dumps(dane, ensure_ascii=False, indent=2, default=str))
+        return 3 if bledy else 0
+    print(f"Źródła danych · Organizacja {org.slug} · ostatnie {n_dni} dni")
+    for p in pozycje:
+        print("")
+        print("\n".join(zrodla_danych.linie_podsumowania(p)))
+    if uwagi:
+        print("")
+    for u in uwagi:
+        print(f"UWAGA: {u}")
+    print("\nPełne dane: --json albo --zapisz <plik|katalog/>")
+    return 3 if bledy else 0
+
+
 # ── profil KOORDYNATOR: warstwa administracyjna (ADVERTPR-879) ───────────────
 #
 # Trzy polecenia niżej to trzy wpadki z jednej doby (18.09), w której koordynatorka trzy razy
@@ -5354,6 +5435,20 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     ps.add_argument("--zapisz", default=None, metavar="PLIK|KATALOG/",
                     help="zapisz pełny wynik JSON do pliku (katalog → pomiar-<do>.json)")
     ps.set_defaults(funkcja=polecenie_pomiar_stron)
+    zr = pod.add_parser("zrodla", help="[wykonawca] źródła danych (reklamy): kampanie z leadami SF, dane dzienne, "
+                                       "podział kampania→zestaw→reklama, przebiegi")
+    zr.add_argument("zrodla", nargs="*", metavar="ZRODLO",
+                    help="id albo dokładna nazwa źródła; bez tego — rejestr źródeł Organizacji")
+    zr.add_argument("--provider", default=None, metavar="DOSTAWCA",
+                    help="tylko źródła tego dostawcy (np. meta); bez wskazań = wszystkie jego źródła")
+    zr.add_argument("--wszystkie", action="store_true", help="wszystkie źródła Organizacji")
+    zr.add_argument("--dni", default=None, metavar="N", help="okno 1–90 dni (domyślnie 14, jak panel)")
+    zr.add_argument("--czesci", default=None, metavar="LISTA",
+                    help="które części: kampanie,dane,podzial,przebiegi (domyślnie wszystkie)")
+    zr.add_argument("--json", action="store_true", help="pełny wynik JSON na stdout")
+    zr.add_argument("--zapisz", default=None, metavar="PLIK|KATALOG/",
+                    help="zapisz pełny wynik JSON do pliku (katalog → zrodla-<data>.json)")
+    zr.set_defaults(funkcja=polecenie_zrodla)
 
     # ── profil KOORDYNATOR ────────────────────────────────────────────────────
     fl = pod.add_parser("flota", help="[koordynator] agenci tej Organizacji; `flota wersje` — wersje Kita; "
