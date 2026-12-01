@@ -2,6 +2,15 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## Kandydat (ADVERTPR-1429) — konfiguracja zgód nowego serwisu (zapis)
+
+Kilka serwisów na jednym szablonie (MG Plaza / Warszawa / Łódź): pierwszą konfigurację zgód zakładał dotąd SQL, a każde `PUT /zgody/*` dawało 409. Wymaga zaplecza SF z trasą `POST /sites/{id}/zgody/konfiguracja` (gałąź `arek/adv1429-zgody-api-domena`, 6b94e571).
+
+- **`sf-kit zgody-zaloz <serwis> [--z <serwis-wzór>] [--z-narzedziami] [--json]`** — administrator stron.
+  - Bez `--z` = pusta konfiguracja (widget włącza się po zapisie kategorii w panelu). `--z` = kopia z serwisu tej Organizacji: wygląd, teksty, kategorie, polityka. Narzędzia wzoru (GTM, GA4, Ads, piksele) tylko z `--z-narzedziami`. Consent Mode zawsze podstawowy, wersja tekstu nowa — pilnuje tego serwer.
+  - Serwis i wzór wskazuje się jak w `pomiar-stron` (domena, adres, slug, dokładna nazwa, id). Brak albo kilka trafień = kod 1 bez zapisu; wzór = ten sam serwis albo `--z-narzedziami` bez `--z` = kod 2; serwis z konfiguracją = kod 3.
+  - **Zapis — poza `pakiet/komendy.json`** (narzędzia MCP mają `readOnlyHint`), test tego pilnuje.
+
 ## 0.24.0 (01.12.2026) — pomiar stron i źródła reklam z Kita (SF-608)
 
 Zgłoszenie dariusza 01.12 (FM-117, raport BAIC): agent pracujący wyłącznie na Kicie nie miał jak odczytać pomiaru stron, a ręcznego API nie wolno mu wołać. Dane pobrała ręcznie Agata. Kandydat stoi nad kandydatem 0.23.1 (ADVERTPR-1424), bo oba zmieniają tę samą linię przeglądu.

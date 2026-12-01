@@ -4439,6 +4439,69 @@ def polecenie_zrodla(args) -> int:
     return 3 if bledy else 0
 
 
+def _jedna_strona(strony: list[dict], wskazanie: str, org_slug: str) -> dict | None:
+    """Dokładnie jedna strona Organizacji po id, domenie, adresie, slugu albo dokładnej nazwie; inaczej zdanie i `None`."""
+    trafione, _ = pomiar_stron.wybierz_strony(strony, [wskazanie])
+    if len(trafione) == 1:
+        return trafione[0]
+    if not trafione:
+        print(f"Nie znalazłem w Organizacji {org_slug} strony „{wskazanie}”. Lista: sf-kit --org {org_slug} pomiar-stron",
+              file=sys.stderr)
+    else:
+        print(f"„{wskazanie}” pasuje do {len(trafione)} stron — podaj id: "
+              + ", ".join(f"{s.get('nazwa')} ({s.get('id')})" for s in trafione), file=sys.stderr)
+    return None
+
+
+def polecenie_zgody_zaloz(args) -> int:
+    """ADVERTPR-1429: pierwsza konfiguracja widgetu zgód serwisu — pusta albo kopia ustawień z innego serwisu tej
+    Organizacji (`POST /sites/{id}/zgody/konfiguracja`). Dotąd zakładał ją SQL, a każde `PUT /zgody/*` dawało 409.
+
+    ZAPIS — dlatego polecenie NIE jest w `pakiet/komendy.json` (narzędzia MCP z `readOnlyHint`). Kopia nie przenosi
+    narzędzi wzoru (GTM, GA4, Ads, piksele), chyba że `--z-narzedziami`; Consent Mode zawsze podstawowy, wersja tekstu
+    nowa — pilnuje tego serwer. Kody: 0 założona, 1 odmowa/brak strony, 2 złe argumenty, 3 serwis już ma konfigurację."""
+    if args.z_narzedziami and not args.z:
+        print("--z-narzedziami działa tylko razem z --z <serwis-wzór>", file=sys.stderr)
+        return 2
+    konf = konfiguracja.wczytaj()
+    klient, org = _klient_i_organizacja(konf, args)
+    try:
+        strony = klient.strony()
+    except BladAPI as blad:
+        print(f"Nie udało się pobrać listy stron Organizacji {org.slug}: {blad}", file=sys.stderr)
+        return 1
+    cel = _jedna_strona(strony, args.serwis, org.slug)
+    wzor = _jedna_strona(strony, args.z, org.slug) if args.z else None
+    if cel is None or (args.z and wzor is None):
+        return 1
+    if wzor is not None and str(wzor.get("id")) == str(cel.get("id")):
+        print("Serwis-wzór musi być innym serwisem niż ten, który konfigurujesz.", file=sys.stderr)
+        return 2
+    try:
+        stan = klient.zaloz_konfiguracje_zgod(str(cel.get("id")), z_serwisu=str(wzor.get("id")) if wzor else None,
+                                              z_narzedziami=args.z_narzedziami)
+    except BladAPI as blad:
+        if blad.kod == 409:
+            print(f"{cel.get('nazwa')} ma już konfigurację zgód — zmieniaj ją w panelu (Strony → Zgody).", file=sys.stderr)
+            return 3
+        if blad.kod == 403:
+            print("Odmowa (403): konfigurację zgód zakłada administrator stron albo właściciel Organizacji.", file=sys.stderr)
+        else:
+            print(f"Nie udało się założyć konfiguracji zgód: {blad}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(stan, ensure_ascii=False, indent=2, default=str))
+        return 0
+    skad = (f"kopia z {wzor.get('nazwa')}" + (" razem z narzędziami" if args.z_narzedziami else " bez narzędzi")
+            if wzor else "pusta")
+    print(f"Założono konfigurację zgód: {cel.get('nazwa')} ({skad}).")
+    print("Consent Mode: podstawowy" + (" · widget działa" if stan.get("kompletna") else
+                                         " · widget włączy się po zapisie kategorii w panelu (Strony → Zgody)"))
+    if wzor and not args.z_narzedziami:
+        print("Narzędzia (GTM, GA4, Ads, Meta) wpisz dla tego serwisu w panelu — nie skopiowaliśmy ich ze wzoru.")
+    return 0
+
+
 # ── profil KOORDYNATOR: warstwa administracyjna (ADVERTPR-879) ───────────────
 #
 # Trzy polecenia niżej to trzy wpadki z jednej doby (18.09), w której koordynatorka trzy razy
@@ -5449,6 +5512,15 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     zr.add_argument("--zapisz", default=None, metavar="PLIK|KATALOG/",
                     help="zapisz pełny wynik JSON do pliku (katalog → zrodla-<data>.json)")
     zr.set_defaults(funkcja=polecenie_zrodla)
+
+    zz = pod.add_parser("zgody-zaloz", help="[wykonawca] załóż konfigurację zgód serwisu: pustą albo kopię z innego "
+                                            "serwisu Organizacji (administrator stron; ZAPIS)")
+    zz.add_argument("serwis", metavar="SERWIS", help="domena, adres, slug, dokładna nazwa albo id strony")
+    zz.add_argument("--z", default=None, metavar="SERWIS", help="serwis-wzór tej Organizacji (bez = pusta konfiguracja)")
+    zz.add_argument("--z-narzedziami", action="store_true",
+                    help="skopiuj też ID narzędzi wzoru (GTM, GA4, Ads, piksele) — tylko ten sam klient i te same konta")
+    zz.add_argument("--json", action="store_true", help="stan zakładki Zgody po założeniu jako JSON")
+    zz.set_defaults(funkcja=polecenie_zgody_zaloz)
 
     # ── profil KOORDYNATOR ────────────────────────────────────────────────────
     fl = pod.add_parser("flota", help="[koordynator] agenci tej Organizacji; `flota wersje` — wersje Kita; "
