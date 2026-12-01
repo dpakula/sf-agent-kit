@@ -66,6 +66,25 @@
       "mcp": true
     },
     {
+      "id": "site-metrics",
+      "aliasy": [
+        "pomiar-stron"
+      ],
+      "cli": "pomiar-stron",
+      "rola": "wszyscy",
+      "opis": {
+        "pl": "Pomiar stron: dzienny szereg, kampanie, dziennik zmian i statystyki zgód (kształt pomiar-DATA.json)",
+        "en": "Site metrics: daily series, campaigns, change log and consent stats (pomiar-DATA.json shape)"
+      },
+      "argumenty": "[domena|id ...] [--wszystkie] [--od RRRR-MM-DD] [--do RRRR-MM-DD] [--json] [--zapisz PLIK]",
+      "skille": [
+        "praca-w-sf"
+      ],
+      "konczy_sie": "nic",
+      "tylko_odczyt": true,
+      "mcp": true
+    },
+    {
       "id": "relations",
       "aliasy": [
         "relacje"

@@ -36,10 +36,11 @@ from . import konsola
 from . import koordynacja
 from . import nawyki
 from . import kolejka
+from . import pomiar_stron
 from . import rotacja as mod_rotacja
 from . import tozsamosc
 from . import uwagi
-from .api import BladAPI, Klient
+from .api import BladAPI, Klient, ZlyKlucz
 
 
 def _klient_bez_organizacji(konf: konfiguracja.Konfiguracja) -> Klient:
@@ -4277,6 +4278,86 @@ def polecenie_sklep_lustro(args) -> int:
     return 0
 
 
+def polecenie_pomiar_stron(args) -> int:
+    """SF-608: pomiar stron bez przeglądarki — szereg, kampanie, dziennik zmian i statystyki zgód jednej albo kilku stron.
+
+    Strony wskazujesz domeną, adresem, slugiem, dokładną nazwą albo id (szukane w `GET /sites` bieżącej Organizacji);
+    bez wskazania — lista stron. Wynik `--json`/`--zapisz` ma kształt `pomiar-DATA.json` (zbieracz SF-527), bez
+    adresów e-mail. Tylko odczyt. Kod 3 = część danych niedostępna (powód w `uwagi`), 1 = nic nie odczytano.
+    """
+    from datetime import datetime, timezone
+    try:
+        od, do = pomiar_stron.okno(args.od, args.do)
+    except pomiar_stron.ZleWejscie as blad:
+        print(str(blad), file=sys.stderr)
+        return 2
+    konf = konfiguracja.wczytaj()
+    klient, org = _klient_i_organizacja(konf, args)
+    try:
+        strony = klient.strony()
+    except BladAPI as blad:
+        print(f"Nie udało się pobrać listy stron Organizacji {org.slug}: {blad}", file=sys.stderr)
+        return 1
+    if not args.strony and not args.wszystkie:
+        if args.json:
+            print(json.dumps([{"id": str(s.get("id")), "slug": s.get("slug"), "nazwa": s.get("nazwa"),
+                               "domena": pomiar_stron.czysta_domena(s.get("domena")) or None} for s in strony],
+                             ensure_ascii=False, indent=2))
+            return 0
+        if not strony:
+            print(f"Organizacja {org.slug} nie ma stron w module Strony (albo klucz nie ma do nich dostępu).")
+            return 0
+        for s in strony:
+            print(f"{pomiar_stron.czysta_domena(s.get('domena')) or '(bez domeny)'}\t{s.get('nazwa') or ''}\t{s.get('id')}")
+        print(f"\n{pomiar_stron.odmiana_stron(len(strony))}. Pomiar: sf-kit --org {org.slug} pomiar-stron <domena> [--od RRRR-MM-DD] [--json]")
+        return 0
+    wybrane, brak = (strony, []) if args.wszystkie else pomiar_stron.wybierz_strony(strony, args.strony)
+    if not wybrane:
+        print(f"Nie znalazłem w Organizacji {org.slug} stron: {', '.join(brak) or '(żadnych)'}. "
+              f"Lista: sf-kit --org {org.slug} pomiar-stron", file=sys.stderr)
+        return 1
+    dni, uwaga_zgod = pomiar_stron.dni_zgod(od, do)
+    uwagi = [f"Nie znaleziono strony: {b}" for b in brak] + ([uwaga_zgod] if uwaga_zgod else [])
+    serwisy, bledy = [], 0
+    for s in wybrane:
+        czesci = {}
+        for czesc, sciezka in pomiar_stron.sciezki(str(s.get("id")), od, do, dni).items():
+            try:
+                czesci[czesc] = klient.odczyt_pomiaru(sciezka)
+            except ZlyKlucz as blad:
+                print(str(blad), file=sys.stderr)
+                return 1
+            except BladAPI as blad:
+                bledy += 1
+                czesci[czesc] = {"_blad": blad.kod or "sieć"}
+                uwagi.append(f"{pomiar_stron.czysta_domena(s.get('domena')) or s.get('id')}: "
+                             f"{pomiar_stron.uwaga_bledu(czesc, blad.kod)}")
+        serwisy.append(pomiar_stron.serwis(s, czesci))
+    dane = pomiar_stron.wynik(zebrano=datetime.now(timezone.utc).isoformat(timespec="seconds"), od=od, do=do,
+                              serwisy=serwisy, uwagi=uwagi, organizacja=org.slug, wersja_kita=WERSJA)
+    if args.zapisz:
+        cel = Path(args.zapisz).expanduser()
+        if cel.is_dir() or args.zapisz.endswith(("/", os.sep)):
+            cel = cel / f"pomiar-{do.isoformat()}.json"
+        cel.parent.mkdir(parents=True, exist_ok=True)
+        cel.write_text(json.dumps(dane, ensure_ascii=False, indent=2), encoding="utf-8")
+    if args.json:
+        print(json.dumps(dane, ensure_ascii=False, indent=2))
+    else:
+        print(f"Pomiar stron · Organizacja {org.slug} · {od.isoformat()} – {do.isoformat()}")
+        for s in serwisy:
+            print("")
+            print("\n".join(pomiar_stron.linie_podsumowania(s)))
+        if uwagi:
+            print("")
+        for u in uwagi:
+            print(f"UWAGA: {u}")
+        print("\nPełne dane (kształt pomiar-DATA.json): --json albo --zapisz <plik|katalog/>")
+    if args.zapisz:
+        print(f"Zapisano: {cel}", file=sys.stderr)
+    return 3 if bledy else 0
+
+
 # ── profil KOORDYNATOR: warstwa administracyjna (ADVERTPR-879) ───────────────
 #
 # Trzy polecenia niżej to trzy wpadki z jednej doby (18.09), w której koordynatorka trzy razy
@@ -5261,6 +5342,18 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     sl.add_argument("--limit", type=int, default=20, help="ile zdarzeń na integrację (serwer tnie do 200)")
     sl.add_argument("--json", action="store_true")
     sl.set_defaults(funkcja=polecenie_sklep_lustro)
+    ps = pod.add_parser("pomiar-stron", aliases=["pomiar"],
+                        help="[wykonawca] pomiar stron: dzienny szereg, kampanie, dziennik zmian, statystyki zgód "
+                             "(kształt pomiar-DATA.json)")
+    ps.add_argument("strony", nargs="*", metavar="STRONA",
+                    help="domena, adres, slug, dokładna nazwa albo id strony; bez tego — lista stron Organizacji")
+    ps.add_argument("--wszystkie", action="store_true", help="wszystkie strony Organizacji")
+    ps.add_argument("--od", default=None, metavar="RRRR-MM-DD", help="początek okna (domyślnie 30 dni do --do)")
+    ps.add_argument("--do", default=None, metavar="RRRR-MM-DD", help="koniec okna (domyślnie dziś)")
+    ps.add_argument("--json", action="store_true", help="pełny wynik w kształcie pomiar-DATA.json na stdout")
+    ps.add_argument("--zapisz", default=None, metavar="PLIK|KATALOG/",
+                    help="zapisz pełny wynik JSON do pliku (katalog → pomiar-<do>.json)")
+    ps.set_defaults(funkcja=polecenie_pomiar_stron)
 
     # ── profil KOORDYNATOR ────────────────────────────────────────────────────
     fl = pod.add_parser("flota", help="[koordynator] agenci tej Organizacji; `flota wersje` — wersje Kita; "

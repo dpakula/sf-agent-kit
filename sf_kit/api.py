@@ -520,6 +520,16 @@ class Klient:
                                    f"{urllib.parse.urlencode(parametry)}")
         return odp if isinstance(odp, list) else []
 
+    def strony(self) -> list[dict]:
+        """`GET /sites` (SF-608) — strony Organizacji widoczne dla klucza (konto z zakresem widzi tylko swoje)."""
+        odp = self._wywolaj("GET", "sites")
+        return odp if isinstance(odp, list) else []
+
+    def odczyt_pomiaru(self, sciezka: str) -> dict:
+        """SF-608: jedna z tras pomiaru strony (`pomiar_stron.sciezki`) — tylko GET, odpowiedź bez zmian."""
+        odp = self._wywolaj("GET", sciezka)
+        return odp if isinstance(odp, dict) else {"_blad": "nieoczekiwana odpowiedź"}
+
     def wpis_z_plikami(self, ticket_id: str, tresc: str | None, pliki: list,
                        *, widocznosc: str = "internal") -> dict:
         """JEDEN wpis z N plikami — i jedno powiadomienie dla obserwujących.

@@ -52,8 +52,9 @@ LACZONE = (
     (("tasks", "zadania", "nastepne", "tryb"), "moje zadania (`tasks`) / wszystkie zadania sprawy (`zadania <sprawa>`) / "
                                               "weź następne z kolejki (`nastepne`) / tryb kolejka|zlecenia|stop (`tryb`)"),
     (("plugin", "codex", "kimi", "gemini"), "pakiet Kita dla Claude Code / Codex / Kimi / Gemini: stan, --zainstaluj, --odswiez"),
-    (("leady", "sklep-lustro"), "zakładka Leady: lista albo karta leada (`leady`) / lustro sklepu w SF: integracje, "
-                                "licznik 24 h, zdarzenia i odrzuty (`sklep-lustro`, owner/admin)"),
+    (("leady", "sklep-lustro", "pomiar-stron"), "zakładka Leady: lista albo karta leada (`leady`) / lustro sklepu w SF: "
+                                                "integracje, licznik 24 h, zdarzenia i odrzuty (`sklep-lustro`, owner/admin) / "
+                                                "pomiar stron: szereg, kampanie, dziennik zmian, zgody (`pomiar-stron`)"),
     (("relacje", "przypnij", "odepnij"), "sprawa w sprawie: co sprawa zawiera i czego jest częścią; przypnij / odepnij relację"),
     (("krok", "tura"), "kroki rozgrywki (nowy, zamknij) i zamknięcie tury jednym poleceniem: stan, kickoffy, pomiar, "
                        "ślad decyzji, closed, dziennik, commit"),
