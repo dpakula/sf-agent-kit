@@ -1,0 +1,114 @@
+"""Poczta sprawy — logika bez sieci dla `sf-kit poczta wiadomosci|odpowiedz` (SF-491 1b).
+
+v1.0.0 (01.12.2026) - APro Agents / borys-sf
+
+Odpowiedź e-mailem na wiadomość sprawy idzie tą samą drogą co edytor w panelu: szkic (`POST /poczta/sprawy/{id}/
+szkic/wersje` z `w_odpowiedzi_na`), potem — tylko na jawne życzenie — prośba o akcept (`szkic/akcept`) albo wysyłka
+(`szkic/wyslij`). Kit składa szkic tak, jak „Odpowiedz wszystkim” w kliencie poczty:
+
+- skrzynka „Z” = skrzynka, na którą przyszła wiadomość (`konto_id`),
+- przychodząca: Do = nadawca, DW = pozostali adresaci i DW bez własnego adresu skrzynki,
+- wychodząca (odpowiedź na własną wiadomość, np. przypomnienie): Do i DW jak w niej,
+- temat „Re: …” bez podwajania przedrostka (Re/RE/Odp/AW/Fwd zostają, jak przyszły — dokładamy tylko gdy brak „Re/Odp”).
+
+Bez `--na` Kit wybiera OSTATNIĄ PRZYCHODZĄCĄ wiadomość sprawy. Wiadomość spoza sprawy albo bez Message-ID = odmowa
+przed zapisem (serwer i tak by odmówił, ale Kit mówi to po ludzku i nie zostawia pustego szkicu).
+"""
+from __future__ import annotations
+
+import hashlib
+import html
+import re
+from email.utils import getaddresses
+
+#: Przedrostki odpowiedzi, po których NIE dokładamy kolejnego „Re:” (polski Outlook pisze „Odp:”, niemiecki „AW:”).
+_PRZEDROSTEK_ODPOWIEDZI = re.compile(r"^\s*(re|odp|aw|sv|antw)\s*(\[\d+\])?\s*:", re.IGNORECASE)
+
+
+class ZlaWiadomosc(ValueError):
+    """Nie da się odpowiedzieć na tę wiadomość (obca sprawa, brak Message-ID, brak przychodzących)."""
+
+
+def adres(wartosc: str | None) -> str:
+    """Goły adres małymi literami; „Jan <jan@x.pl>” → „jan@x.pl”. Pusty/niepoprawny → ""."""
+    pary = getaddresses([wartosc or ""])
+    return pary[0][1].strip().lower() if pary and "@" in pary[0][1] else ""
+
+
+def _unikalne(adresy, *, bez: set[str]) -> list[str]:
+    wynik: list[str] = []
+    for a in (adres(x) for x in adresy or []):
+        if a and a not in bez and a not in wynik:
+            wynik.append(a)
+    return wynik
+
+
+def temat_odpowiedzi(temat: str | None) -> str:
+    t = (temat or "").strip()
+    if not t:
+        return "Re:"
+    return t if _PRZEDROSTEK_ODPOWIEDZI.match(t) else f"Re: {t}"
+
+
+def adresaci_odpowiedzi(wiadomosc: dict, *, wlasne: set[str]) -> tuple[list[str], list[str]]:
+    """(Do, DW) dla „odpowiedz wszystkim”. `wlasne` = adresy skrzynek pytającego (nie piszemy sami do siebie)."""
+    wlasne = {adres(a) for a in wlasne if adres(a)}
+    if wiadomosc.get("kierunek") == "out":
+        do = _unikalne(wiadomosc.get("adresaci"), bez=wlasne)
+        return do, _unikalne(wiadomosc.get("dw"), bez=wlasne | set(do))
+    do = _unikalne([wiadomosc.get("od")], bez=wlasne)
+    dw = _unikalne(list(wiadomosc.get("adresaci") or []) + list(wiadomosc.get("dw") or []), bez=wlasne | set(do))
+    if not do:            # nadawcą jest własna skrzynka (np. kopia do siebie) — odpowiadamy reszcie
+        do, dw = dw[:1], dw[1:]
+    return do, dw
+
+
+def wybierz(pozycje: list[dict], sprawa_id: str) -> dict:
+    """Ostatnia PRZYCHODZĄCA wiadomość sprawy z listy `GET /poczta/wiadomosci` (najnowsze pierwsze).
+
+    Filtruje po `ticket_id` także po stronie Kita: serwer sprzed SF-491 1b nie zna `?sprawa=` i oddałby całą skrzynkę.
+    """
+    for p in pozycje:
+        if str(p.get("ticket_id")) == sprawa_id and p.get("kierunek") == "in":
+            return p
+    raise ZlaWiadomosc("W tej sprawie nie ma przychodzącej wiadomości e-mail widocznej dla Twojego klucza. "
+                       "Lista: sf-kit poczta wiadomosci <sprawa>; konkretną wskażesz przez --na <id>.")
+
+
+def sprawdz(wiadomosc: dict, sprawa_id: str) -> None:
+    if str(wiadomosc.get("ticket_id")) != sprawa_id:
+        raise ZlaWiadomosc("Ta wiadomość nie należy do wskazanej sprawy — odpowiedź poszłaby w cudzym wątku.")
+    if not wiadomosc.get("message_id"):
+        raise ZlaWiadomosc("Ta wiadomość nie ma identyfikatora Message-ID (np. szkic albo import), więc nie da się "
+                           "na nią odpowiedzieć w wątku. Wskaż inną przez --na <id>.")
+
+
+def html_z_tekstu(tekst: str) -> str:
+    """Treść z pliku jako bezpieczny HTML: akapity po pustej linii, `<br>` w akapicie, wszystko escapowane."""
+    akapity = [a for a in re.split(r"\n\s*\n", tekst.replace("\r\n", "\n").strip()) if a.strip()]
+    return "".join(f"<p>{html.escape(a.strip()).replace(chr(10), '<br>')}</p>" for a in akapity)
+
+
+def szkic(wiadomosc: dict, tekst: str, *, wlasne: set[str], oczekiwany_nr: int | None) -> dict:
+    """Ciało `POST /poczta/sprawy/{id}/szkic/wersje` (SzkicIn) — punkt kontrolny z wątkiem na wskazaną wiadomość."""
+    do, dw = adresaci_odpowiedzi(wiadomosc, wlasne=wlasne)
+    if not do:
+        raise ZlaWiadomosc("Nie ma do kogo odpowiedzieć: wszyscy adresaci tej wiadomości to Twoje skrzynki.")
+    cialo = {"konto_id": str(wiadomosc["konto_id"]), "do": do, "dw": dw,
+             "temat": temat_odpowiedzi(wiadomosc.get("temat")), "tresc_html": html_z_tekstu(tekst),
+             "tresc_text": tekst.strip(), "checkpoint": True, "w_odpowiedzi_na": str(wiadomosc["id"])}
+    if oczekiwany_nr is not None:
+        cialo["oczekiwany_nr"] = oczekiwany_nr
+    return cialo
+
+
+def klucz_wysylki(sprawa_id: str, glowa_id: str, nr: int) -> str:
+    """Idempotency-Key wysyłki: ta sama wersja tego samego szkicu = jedna wysyłka, także przy ponowieniu polecenia."""
+    return "sf-kit-" + hashlib.sha256(f"{sprawa_id}|{glowa_id}|{nr}".encode()).hexdigest()[:40]
+
+
+def wiersz(p: dict) -> str:
+    kiedy = str(p.get("kiedy") or p.get("odebrana_at") or p.get("wyslana_at") or "")[:16].replace("T", " ")
+    strzalka = "←" if p.get("kierunek") == "in" else "→"
+    kto = p.get("od") if p.get("kierunek") == "in" else ", ".join(p.get("adresaci") or [])
+    return f"{kiedy}  {strzalka} {kto or '?'}  [{p.get('stan')}]  {p.get('temat') or '(bez tematu)'}\n    id: {p.get('id')}"

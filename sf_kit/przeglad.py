@@ -1,5 +1,6 @@
 """Instrukcja dwupoziomowa Kita: krótki przegląd GENEROWANY Z PARSERA + szczegóły na żądanie (SF-486 pkt 18).
 
+v1.1.0 (01.12.2026) - APro Agents / borys-sf · SF-491 1b: `odpowiedz | poczta` w jednej linii (limit 80)
 v1.0.0 (12.11.2026) - APro Agents / arek · Kit 0.20.2
 
 PO CO
@@ -56,6 +57,8 @@ LACZONE = (
      "zakładka Leady: lista albo karta leada (`leady`) / lustro sklepu w SF: integracje, licznik 24 h, zdarzenia "
      "i odrzuty (`sklep-lustro`, owner/admin) / pomiar stron: szereg, kampanie, dziennik zmian, zgody (`pomiar-stron`) / "
      "źródła reklam: kampanie z leadami SF, dane, podział, przebiegi (`zrodla`)"),
+    (("odpowiedz", "poczta"), "odpowiedz w ISTNIEJĄCEJ sprawie: wpis na zewnątrz / notatka --wewn (`odpowiedz`) / "
+                              "e-mail w wątku: wiadomości sprawy, szkic odpowiedzi → akcept albo wysyłka (`poczta`, SF-491)"),
     (("relacje", "przypnij", "odepnij"), "sprawa w sprawie: co sprawa zawiera i czego jest częścią; przypnij / odepnij relację"),
     (("krok", "tura"), "kroki rozgrywki (nowy, zamknij) i zamknięcie tury jednym poleceniem: stan, kickoffy, pomiar, "
                        "ślad decyzji, closed, dziennik, commit"),

@@ -2,6 +2,20 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.0 (kandydat) — odpowiedź e-mailem w wątku z Kita (SF-491 1b)
+
+Incydent 01.12 (SF-491): odpowiedź na mail klienta poszła poza wątkiem, a agent nie miał jak wskazać wiadomości, na którą odpowiada. Zaplecze: szkic z `w_odpowiedzi_na` (SF-491 1a) i `GET /poczta/wiadomosci?sprawa=` z `dw`/`message_id` (1b).
+
+- **`sf-kit poczta wiadomosci <sprawa>`**: wiadomości e-mail sprawy z id (`--json`).
+- **`sf-kit poczta odpowiedz <sprawa> [--na <id>] --opis plik [--do-akceptu [--akceptujacy <uuid>] | --wyslij] [--json]`**:
+  - bez `--na` ostatnia PRZYCHODZĄCA sprawy; Kit filtruje po sprawie także sam (serwer sprzed 1b ignoruje `?sprawa=`);
+  - „odpowiedz wszystkim” bez własnych skrzynek; odpowiedź na własną wychodzącą powtarza jej Do/DW; temat „Re: …” bez podwajania (Re/Odp/AW);
+  - wiadomość obcej sprawy albo bez Message-ID = odmowa przed zapisem; istniejący szkic → `oczekiwany_nr` (409 zamiast cichego nadpisania);
+  - domyślnie tylko szkic (punkt kontrolny); `--wyslij` z `Idempotency-Key` zależnym od wersji szkicu; błąd wysyłki = kod 1, szkic zostaje;
+  - treść z pliku jako escapowany HTML (akapity, `<br>`).
+- `Klient._wywolaj(dodatkowe=)` — nagłówki pojedynczego żądania.
+- Nowe pliki: `sf_kit/poczta.py`, `testy/test_poczta_sf491.py` (19 testów).
+
 ## 0.24.0 (01.12.2026) — pomiar stron i źródła reklam z Kita (SF-608)
 
 Zgłoszenie dariusza 01.12 (FM-117, raport BAIC): agent pracujący wyłącznie na Kicie nie miał jak odczytać pomiaru stron, a ręcznego API nie wolno mu wołać. Dane pobrała ręcznie Agata. Kandydat stoi nad kandydatem 0.23.1 (ADVERTPR-1424), bo oba zmieniają tę samą linię przeglądu.
