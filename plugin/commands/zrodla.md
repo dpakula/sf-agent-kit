@@ -4,7 +4,7 @@ argument-hint: "[id|nazwa ...] [--provider meta] [--wszystkie] [--dni N] [--czes
 allowed-tools: "Bash(sf-kit:*), PowerShell(sf-kit *)"
 disable-model-invocation: true
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.23.0; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.24.0; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit zrodla $ARGUMENTS`
 

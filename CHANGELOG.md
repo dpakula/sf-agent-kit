@@ -2,7 +2,7 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
-## 0.24.0 (kandydat, 01.12.2026) — pomiar stron i źródła reklam z Kita (SF-608)
+## 0.24.0 (01.12.2026) — pomiar stron i źródła reklam z Kita (SF-608)
 
 Zgłoszenie dariusza 01.12 (FM-117, raport BAIC): agent pracujący wyłącznie na Kicie nie miał jak odczytać pomiaru stron, a ręcznego API nie wolno mu wołać. Dane pobrała ręcznie Agata. Kandydat stoi nad kandydatem 0.23.1 (ADVERTPR-1424), bo oba zmieniają tę samą linię przeglądu.
 
@@ -22,7 +22,7 @@ Zgłoszenie dariusza 01.12 (FM-117, raport BAIC): agent pracujący wyłącznie n
 - Przegląd Kita: `pomiar-stron` i `zrodla` w linii z `leady` i `sklep-lustro` (limit 80 linii). Komenda pakietu `data-sources` / `zrodla`. Komenda pakietu `site-metrics` / `pomiar-stron` (plugin, Codex, Kimi, Gemini, narzędzie MCP). `AGENT.md`: akapit „Pomiar stron” i przykład.
 - Nowe pliki: `sf_kit/pomiar_stron.py` (logika bez sieci), `testy/test_pomiar_stron_sf608.py` (19 testów).
 
-## 0.23.1 (kandydat, 01.12.2026) — lustro sklepu i `zalacznik` do katalogu (ADVERTPR-1424)
+## 0.23.1 (01.12.2026, wydane w 0.24.0) — lustro sklepu i `zalacznik` do katalogu (ADVERTPR-1424)
 
 Dwie luki zgłoszone przez klaudiusza-general na torze Nowy sklep (E032, wpis 028fc915).
 
