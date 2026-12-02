@@ -22,7 +22,7 @@ from .api import BladAPI, Klient
 TYP_RODZAJU = "Rodzaj pracy"
 #: Tagi, przy których sprawy nie rozwiązujemy (porównanie bez ogonków i wielkości liter).
 TAGI_BLOKUJACE = ("czeka na wdrożenie", "czeka na bramkę", "czeka na klienta")
-OTWARTE_ZADANIA = ("queued", "in_progress", "on_hold", "pending")
+OTWARTE_ZADANIA = ("queued", "in_progress", "on_hold")   # 0.25.1: SF nie ma `pending` (AU-1 pkt 9)
 STATUSY_ZAMYKAJACE = ("resolved", "closed")
 STATUSY_SPRAWY = ("new", "open", "in_progress", "waiting", "waiting_for_customer", "on_hold", "resolved", "closed")
 

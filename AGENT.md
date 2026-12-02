@@ -229,7 +229,7 @@ Treść: `--tresc "tekst"` albo `--opis plik.md` (`-` = stdin). Kody wyjścia: `
   - Lokalna komenda koordynatora zostaje **cienką nakładką**: zbiera stan od modelu do pliku i woła
     `sf-kit --org <org> tura zamknij --opis <plik>`; o wyniku mówi linia i kod wyjścia. Ścieżki domu są w ustawieniach Kita,
     nie w komendzie.
-- **Sprzątanie kolejki:** `kolejka --stare 14d`, potem `odbierz --hurt <id…> --status cancelled --notka "…"` (tylko cancelled/on_hold; `completed` = jeden odbiór z kontrolą wyniku).
+- **Sprzątanie kolejki:** `kolejka --stare 14d`, potem `odbierz --hurt <id…> --status failed --notka "…"` (tylko failed/on_hold; `completed` = jeden odbiór z kontrolą wyniku; SF nie ma `cancelled` — od 0.25.1 Kit zamienia je na `failed`).
 - **Dziennik audytu:** `SF_KIT_AUDIT_LOG=<plik>` albo `sf-kit ustawienia dziennik_audytu <plik>` — każdy zapis dostaje wiersz w formacie `sf_audit.log` floty (`hook=kit … sesja=jawny|zaplecze`; sesja z `SF_KIT_SESJA` albo `AGATA_ROLA=zaplecze`).
 
 ### Gdy coś nie działa
@@ -1420,7 +1420,11 @@ sf-kit flota                                    # kto w tej Organizacji może do
 sf-kit flota wersje [--ponizej]                 # kto na jakiej wersji Kita (SF zapisuje ją z każdego polecenia)
 sf-kit flota rejestr agents.json [--pokaz]      # migawka rejestru floty → SF (dashboard)
 sf-kit zlec --tytul "…" --agent-slug kodeks --sprawa AUT-12 --opis zadanie.md \
-            [--priorytet low|medium|high|urgent] [--termin 2026-09-20T18:00:00Z]
+            [--priorytet low|medium|high] [--tryb zwykly|instant|instant-urgent|niski] [--termin 2026-09-20T18:00:00Z]
+# Pilność zadania = --tryb (SF-121): instant = dziś, jako następne; instant-urgent = przerywa bieżącą pracę
+# (tylko koordynator/admin, inaczej SF obniża do instant). Zadanie NIE ma priorytetu urgent (dawne
+# `--priorytet urgent` Kit od 0.25.1 zamienia na high + --tryb instant). Statusy zadań w SF:
+# queued, in_progress, on_hold, completed, failed.
 sf-kit kolejka [--agent-slug kodeks] [--status in_progress]
 sf-kit odbierz <id-zadania>                     # zamknij PO sprawdzeniu, że wynik jest na sprawie
 sf-kit status --kolejka                         # whoami + kolejka floty (do 0.17: samo `status`)

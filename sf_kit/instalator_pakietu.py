@@ -1,5 +1,7 @@
 """Wspólny instalator pakietu SF Kita dla asystentów z plikiem instrukcji i katalogiem skilli (SF-203).
 
+v1.1.0 (02.12.2026) - APro Agents / borys-sf · Kit 0.25.1 (ADVERTPR-1523 AU-1 U1): niespójne znaczniki = odmowa,
+    kopia `.sf-kit-bak`, zapis atomowy (moduł `sekcja`)
 v1.0.0 (02.10.2026) - APro Agents / borys-sf · wydzielone z `codex_pakiet` przy pakiecie Kimi
 
 Codex i Kimi Code instalują się tak samo: sekcja Kita między znacznikami w globalnym pliku instrukcji
@@ -14,6 +16,8 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
+
+from . import sekcja as _sekcja
 
 ZNACZNIK = "wygenerowano z pakiet/komendy.json przez sf-kit"
 
@@ -36,11 +40,8 @@ def _nasz(katalog: Path) -> bool:
 
 
 def wstaw_sekcje(tekst: str, sekcja: str, start: str, koniec: str) -> str:
-    if start in tekst and koniec in tekst:
-        przed = tekst.split(start, 1)[0]
-        po = tekst.split(koniec, 1)[1]
-        return przed + sekcja.rstrip("\n") + po
-    return (tekst.rstrip("\n") + "\n\n" if tekst.strip() else "") + sekcja
+    """Niespójne znaczniki → `sekcja.NiespojneZnaczniki` (AU-1 U1: do 0.25.0 kasowało tekst użytkownika)."""
+    return _sekcja.wstaw(tekst, sekcja.rstrip("\n") + "\n", start, koniec)
 
 
 def zainstalowany(cel: Cel) -> bool:
@@ -56,9 +57,12 @@ def zainstaluj(cel: Cel) -> tuple[bool, list[str]]:
     plik = cel.plik_instrukcji()
     plik.parent.mkdir(parents=True, exist_ok=True)
     stary = plik.read_text(encoding="utf-8") if plik.is_file() else ""
-    nowy = wstaw_sekcje(stary, (cel.zrodlo / "AGENTS.md").read_text(encoding="utf-8"), cel.start, cel.koniec)
+    try:
+        nowy = wstaw_sekcje(stary, (cel.zrodlo / "AGENTS.md").read_text(encoding="utf-8"), cel.start, cel.koniec)
+    except _sekcja.NiespojneZnaczniki as blad:
+        return False, [f"{plik}: NIE ZMIENIONY ({blad}) — {_sekcja.jak_naprawic(cel.start, cel.koniec)}"]
     if nowy != stary:
-        plik.write_text(nowy, encoding="utf-8")
+        _sekcja.zapisz(plik, nowy, stary if plik.is_file() else None)
     raport.append(f"{plik}: sekcja SF Kita {'zapisana' if nowy != stary else 'aktualna'}")
 
     docelowy_kat = cel.katalog_skilli()
@@ -91,5 +95,5 @@ def zainstaluj(cel: Cel) -> tuple[bool, list[str]]:
 def odswiez(cel: Cel) -> list[str]:
     if not zainstalowany(cel):
         return []
-    _, raport = zainstaluj(cel)
-    return [f"Pakiet {cel.nazwa} odświeżony:", *raport]
+    ok, raport = zainstaluj(cel)
+    return [f"Pakiet {cel.nazwa} {'odświeżony' if ok else 'NIE odświeżony'}:", *raport]

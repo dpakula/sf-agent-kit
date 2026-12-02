@@ -100,7 +100,7 @@ class TestKolejka(unittest.TestCase):
             a = argparse.Namespace(status="cancelled", notka="martwe od sierpnia", zadanie=["e1"])
             self.assertEqual(cli._odbierz_hurt(k, a), 0)
         k.komentarz_zadania.assert_called_once_with("z1", "martwe od sierpnia")
-        k.ustaw_status.assert_called_once_with("z1", "cancelled")
+        k.ustaw_status.assert_called_once_with("z1", "failed")     # 0.25.1: SF nie zna `cancelled`
 
 
 class TestDostarczenie(unittest.TestCase):

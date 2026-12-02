@@ -1011,7 +1011,7 @@ class Klient:
                       tresc: str | None = None, skrot: str | None = None,
                       priorytet: str = "medium", termin: str | None = None,
                       projekt: str | None = None, kategoria: str | None = None,
-                      tor: str | None = None) -> dict:
+                      tor: str | None = None, tryb_wykonania: str | None = None) -> dict:
         """Zadanie dla agenta, ZAWSZE na sprawie. To jedyna droga zakładania zadań w SF.
 
         `ticket_id` jest tu wymagany po stronie Kitu, choć API pozwala go pominąć — twarda
@@ -1025,7 +1025,7 @@ class Klient:
         }
         for klucz, wartosc in (("body_md", tresc), ("short_desc", skrot),
                                ("deadline", termin), ("project_code", projekt),
-                               ("category", kategoria), ("tor", tor)):
+                               ("category", kategoria), ("tor", tor), ("tryb_wykonania", tryb_wykonania)):
             if wartosc:
                 cialo[klucz] = wartosc
         return self._wywolaj("POST", "tasks", cialo=cialo)

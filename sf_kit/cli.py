@@ -548,11 +548,15 @@ def _start_odswiez(args) -> int:
               + ", ".join(str(k) for k in katalogi))
         return 0
     for k in katalogi:
-        start.przygotuj(k, org_slug=org.slug, org_nazwa=org.nazwa or org.slug,
-                        readme=instalacja.katalog_tego_kodu() / "AGENT.md", agent=getattr(args, "agent", None),
-                        kim_pisze=tozsamosc.kim_pisze(toz), podpis=tozsamosc.regula_podpisu(toz),
-                        profil=konf.profil, przeglad=_przeglad_dla(konf.profil))
-        print(f"Przegląd Kita {WERSJA} odświeżony: {k}")
+        raport = start.przygotuj(k, org_slug=org.slug, org_nazwa=org.nazwa or org.slug,
+                                 readme=instalacja.katalog_tego_kodu() / "AGENT.md", agent=getattr(args, "agent", None),
+                                 kim_pisze=tozsamosc.kim_pisze(toz), podpis=tozsamosc.regula_podpisu(toz),
+                                 profil=konf.profil, przeglad=_przeglad_dla(konf.profil))
+        # Niespójne znaczniki: plik zostaje bez zmian, ale człowiek MUSI to zobaczyć (AU-1 U1, 0.25.1).
+        odmowy = [linia for linia in raport if "NIE ZMIENIONY" in linia]
+        print(f"Przegląd Kita {WERSJA} {'odświeżony' if not odmowy else 'odświeżony CZĘŚCIOWO'}: {k}")
+        for linia in odmowy:
+            print(linia)
     return 0
 
 
@@ -1075,9 +1079,6 @@ def _drukuj_tresc_zadania(z: dict, *, wciecie: str = "") -> None:
         print(f"{wciecie}treść: (zadanie nie ma opisu — zapytaj zlecającego wpisem na sprawie, nie zgaduj z tytułu)")
 
 
-_STATUSY_ZADAN = ("queued", "in_progress", "review", "blocked", "done")
-
-
 def polecenie_zadanie(args) -> int:
     """`sf-kit zadanie <id|external_id>` — pełna treść jednego zadania (0.15.4, JULIAPAK-13)."""
     konf = konfiguracja.wczytaj()
@@ -1088,7 +1089,7 @@ def polecenie_zadanie(args) -> int:
             z = klient.zadanie(wskazanie)
         else:
             z = None
-            for status in _STATUSY_ZADAN:
+            for status in STATUSY_ZADAN_SF:
                 z = next((x for x in klient.moje_zadania(slug=konf.slug, status=status)
                           if (x.get("external_id") or "").lower() == wskazanie.lower()), None)
                 if z:
@@ -1115,8 +1116,10 @@ def polecenie_zadanie(args) -> int:
         return 0
     print(f"{z.get('external_id') or ''}  {z.get('title') or ''}")
     termin = z.get("deadline")
+    tryb_z = z.get("tryb_wykonania")
     print(f"status: {z.get('status')} · priorytet: {z.get('priority')}"
-          f"{' · PILNE' if z.get('urgent') else ''}"
+          f"{f' · tryb: {tryb_z}' if tryb_z else ''}"
+          f"{' · PILNE' if kolejka.pilne(z) else ''}"
           f"{f' · termin: {termin}' if termin else ''}")
     sprawa = z.get("ticket_ref") or z.get("ticket_id")
     print(f"sprawa: {sprawa}" if sprawa else "sprawa: brak — wynik trafi tylko do komentarza zadania")
@@ -1128,8 +1131,13 @@ def polecenie_zadanie(args) -> int:
 #: 0.20.2 (SF-486 pkt 19, test odbioru): czysty agent nie widział WŁASNEGO zadania w toku („w kolejce: 0”)
 #: i szukał jego id w `sprawa --json`. `tasks` pokazuje więc wszystko, co jest jeszcze moje do zrobienia.
 STATUSY_MOICH_ZADAN = ("queued", "in_progress", "on_hold")
-#: Wszystkie statusy zadania w SF — do filtra `zadania --status` (0.22).
-STATUSY_ZADAN_SF = ("pending", "queued", "in_progress", "on_hold", "completed", "failed", "cancelled")
+#: Wszystkie statusy zadania w SF = `TASK_STATUSES` w `backend/app/modules/tasks/models.py` (SF waliduje je
+#: przy zapisie, a na nieznany w filtrze oddaje pustą listę bez błędu). 0.25.1 (ADVERTPR-1523 AU-1 pkt 9): jeden
+#: słownik Kita — do 0.25.0 były dwa, `zadanie EXT-ID` szukało w `review/blocked/done` i nie widziało
+#: wstrzymanych ani zakończonych, a `zadania --status cancelled` zawsze dawało 0.
+STATUSY_ZADAN_SF = ("queued", "in_progress", "on_hold", "completed", "failed")
+#: `odbierz --hurt`: SF nie ma `cancelled` (422) — dawna nazwa zamyka jako `failed` (koniec bez wyniku).
+_STATUS_HURT_ZAMIENNIK = {"cancelled": "failed"}
 
 
 def polecenie_tasks(args) -> int:
@@ -1376,6 +1384,20 @@ def polecenie_flota_rejestr(args) -> int:
     return 0
 
 
+#: SF-121 krok 3 (`tryb_wykonania`, nazwy Damiana). Pilność zadania żyje TU, nie w `priority`.
+TRYBY_WYKONANIA = ("zwykly", "instant", "instant-urgent", "niski")
+
+
+def _priorytet_i_tryb_zadania(priorytet: str, tryb: str | None) -> tuple[str, str | None, str | None]:
+    """`(priority, tryb_wykonania, uwaga)`. Zadanie w SF ma tylko `low/medium/high` — `--priorytet urgent`
+    dawało 422 (AU-1 pkt 8, 0.25.1). Dawną nazwę tłumaczymy zamiast odmawiać: skrypty floty jej używają."""
+    if priorytet != "urgent":
+        return priorytet, tryb, None
+    return "high", tryb or "instant", ("zadanie w SF nie ma priorytetu urgent — zlecam jako priorytet high"
+                                       + ("" if tryb else " + tryb instant (dziś, jako następne)")
+                                       + "; na przyszłość: `--tryb instant` albo `--tryb instant-urgent`")
+
+
 def polecenie_zlec(args) -> int:
     """Zadanie dla agenta — ZAWSZE na sprawie. `--json` (0.22) oddaje `task_id` założonego zadania."""
     jako_json = getattr(args, "json", False)
@@ -1383,6 +1405,9 @@ def polecenie_zlec(args) -> int:
     klient, org = _koordynator(konf, args)
 
     tresc = _opis_z_wejscia(args)
+    priorytet, tryb, zamiana = _priorytet_i_tryb_zadania(args.priorytet, getattr(args, "tryb", None))
+    if zamiana:
+        print(f"  UWAGA: {zamiana}", file=sys.stderr)
     try:
         agenci = koordynator.flota(klient)
         agent = koordynator.znajdz_agenta(agenci, args.agent_slug)
@@ -1397,8 +1422,9 @@ def polecenie_zlec(args) -> int:
     try:
         zadanie = klient.zaloz_zadanie(
             tytul=args.tytul, agent_id=agent.user_id, ticket_id=str(sprawa["id"]),
-            tresc=tresc, priorytet=args.priorytet, termin=args.termin,
+            tresc=tresc, priorytet=priorytet, termin=args.termin,
             projekt=args.projekt, kategoria=args.kategoria, tor=getattr(args, "tor", None),
+            tryb_wykonania=tryb,
         )
     except BladAPI as blad:
         return nawyki.blad(args, f"Nie udało się zlecić: {blad}")
@@ -1419,6 +1445,10 @@ def polecenie_zlec(args) -> int:
     _linia(f"Zlecone: {zadanie.get('external_id')} → {agent.slug}")
     _linia(f"  id zadania: {zadanie.get('id')}")
     _linia(f"  sprawa: {asystent.numer_sprawy(sprawa)}")
+    if zadanie.get("tryb_wykonania") or tryb:
+        _linia(f"  tryb: {zadanie.get('tryb_wykonania') or tryb}")
+    if zadanie.get("tryb_obnizony"):
+        _uwaga("SF obniżył instant-urgent do instant — przerywać pracę agenta może tylko koordynator/admin")
     # ADVERTPR-1506: bramka toru w trybie `ostrzegaj` — zadanie jest, SF mówi, czego brakuje (słowo w słowo).
     for o in zadanie.get("ostrzezenia") or []:
         _uwaga(f"tor: {o}" + (" — podaj `--tor <znak statku>` albo przypnij sprawę do toru" if o == "bez_toru" else ""))
@@ -1449,7 +1479,8 @@ def polecenie_zlec(args) -> int:
             "task_id": zadanie.get("id"), "external_id": zadanie.get("external_id"),
             "tytul": zadanie.get("title") or args.tytul, "status": zadanie.get("status"), "agent": agent.slug,
             "sprawa": {"id": str(sprawa["id"]), "numer": asystent.numer_sprawy(sprawa)}, "org": org.slug,
-            "doreczone": doreczone, "ostrzezenia": zadanie.get("ostrzezenia") or [], "uwagi": uwagi_}))
+            "doreczone": doreczone, "ostrzezenia": zadanie.get("ostrzezenia") or [], "uwagi": uwagi_,
+            "tryb": zadanie.get("tryb_wykonania") or tryb, "tryb_obnizony": bool(zadanie.get("tryb_obnizony"))}))
         return 0
     print(f"  {asystent.adres_sprawy(str(sprawa['id']), baza=konf.adres)}")
     print(f"\nWynik pojawi się na tej sprawie. Sprawdź: "
@@ -1670,11 +1701,12 @@ def polecenie_nastepne(args) -> int:
     dozwolone = [z for z in ulozone if kolejka.wolno_brac(z, tp)]
     if not dozwolone:
         return _koniec("tempo", zdanie=f"Hamulec tempa: {tp.powod or 'czujka mówi „nie teraz”'} "
-                                        f"({tp.zrodlo}). W kolejce {len(ulozone)}, żadne nie jest urgent.")
+                                        f"({tp.zrodlo}). W kolejce {len(ulozone)}, żadne nie jest pilne "
+                                        f"(tryb instant / instant-urgent).")
     if getattr(args, "sucho", False):
         print(f"Na sucho — wziąłbym (z {len(ulozone)} w kolejce, tryb {tr.tryb}):")
         for z in dozwolone[:5]:
-            print(f"  [{z.get('priority') or '—'}] {z.get('external_id')} · {z['_org'].slug} · termin "
+            print(f"  [{kolejka.tryb_zadania(z)}/{z.get('priority') or '—'}] {z.get('external_id')} · {z['_org'].slug} · termin "
                   f"{z.get('deadline') or '—'} · {z.get('title')}")
         return 0
 
@@ -1842,10 +1874,15 @@ def polecenie_kolejka(args) -> int:
 
 
 def _odbierz_hurt(klient, args) -> int:
-    """SF-486 luka 3: zamknięcie hurtem martwych zadań — `cancelled`/`on_hold` z notką, bez sprawdzania wyniku
-    (to nie jest odbiór pracy, tylko sprzątanie kolejki). `completed` hurtem nie istnieje: odbiór = jeden wynik."""
-    if args.status not in ("cancelled", "on_hold"):
-        print("--hurt zamyka tylko jako cancelled albo on_hold (completed = jeden odbiór z kontrolą wyniku)",
+    """SF-486 luka 3: zamknięcie hurtem martwych zadań — `failed`/`on_hold` z notką, bez sprawdzania wyniku
+    (to nie jest odbiór pracy, tylko sprzątanie kolejki). `completed` hurtem nie istnieje: odbiór = jeden wynik.
+    0.25.1: `cancelled` (SF go nie zna, dawało 422) = `failed`."""
+    if args.status in _STATUS_HURT_ZAMIENNIK:
+        print(f"SF nie ma statusu {args.status} — zamykam jako {_STATUS_HURT_ZAMIENNIK[args.status]}.",
+              file=sys.stderr)
+        args.status = _STATUS_HURT_ZAMIENNIK[args.status]
+    if args.status not in ("failed", "on_hold"):
+        print("--hurt zamyka tylko jako failed albo on_hold (completed = jeden odbiór z kontrolą wyniku)",
               file=sys.stderr)
         return 2
     if not args.notka:
@@ -5655,8 +5692,11 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     zl.add_argument("--opis", default=None, metavar="PLIK",
                     help="treść zadania z pliku albo `-` dla standardowego wejścia")
     zl.add_argument("--tresc", default=None, metavar="TEKST|PLIK|-", help="treść zadania wprost")
-    zl.add_argument("--priorytet", default="medium",
-                    choices=["low", "medium", "high", "urgent"])
+    zl.add_argument("--priorytet", default="medium", choices=["low", "medium", "high", "urgent"],
+                    help="kolejność wewnątrz trybu; `urgent` = dawna nazwa (SF go nie zna) → high + --tryb instant")
+    zl.add_argument("--tryb", default=None, choices=list(TRYBY_WYKONANIA),
+                    help="pilność (SF-121): zwykly | instant (dziś, jako następne) | instant-urgent (przerywa "
+                         "bieżącą pracę; tylko koordynator/admin) | niski; bez tego tryb sprawy")
     zl.add_argument("--termin", default=None, metavar="DATA", help="np. 2026-09-20T18:00:00Z")
     zl.add_argument("--projekt", default=None, help="kod projektu")
     zl.add_argument("--kategoria", default=None)
@@ -5673,15 +5713,15 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     ko = pod.add_parser("kolejka", help="[koordynator] co flota ma w toku")
     ko.add_argument("--agent-slug", default=None, dest="agent_slug", help="zawęź do agenta")
     ko.add_argument("--status", default=None,
-                    choices=["queued", "in_progress", "on_hold", "completed"])
+                    choices=list(STATUSY_ZADAN_SF))
     ko.add_argument("--stare", default=None, metavar="14d|36h", help="tylko bez ruchu dłużej niż tyle")
     ko.set_defaults(funkcja=polecenie_kolejka)
 
     od = pod.add_parser("odbierz", help="[koordynator] zamknij zadanie po sprawdzeniu wyniku")
     od.add_argument("zadanie", nargs="+", help="identyfikator zadania (`external_id` albo uuid); kilka tylko z --hurt")
     od.add_argument("--hurt", action="store_true", help="[koordynator] sprzątanie kolejki: kilka zadań naraz")
-    od.add_argument("--status", default="cancelled", choices=["cancelled", "on_hold"],
-                    help="przy --hurt: docelowy status (domyślnie cancelled)")
+    od.add_argument("--status", default="failed", choices=["failed", "on_hold", "cancelled"],
+                    help="przy --hurt: docelowy status (domyślnie failed; cancelled = dawna nazwa failed)")
     od.add_argument("--notka", default=None, help="przy --hurt: dlaczego (komentarz każdego zadania)")
     od.set_defaults(funkcja=polecenie_odbierz)
 
@@ -5828,7 +5868,7 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                     help="[koordynator] kim jestem + kolejka floty (dawny `status`)")
     st.add_argument("--agent-slug", default=None, dest="agent_slug", help="[koordynator] z --kolejka")
     st.add_argument("--status", default=None,
-                    choices=["queued", "in_progress", "on_hold", "completed"], help="[koordynator] z --kolejka")
+                    choices=list(STATUSY_ZADAN_SF), help="[koordynator] z --kolejka")
     st.set_defaults(funkcja=polecenie_status)
 
     w = pod.add_parser("worker", help="[worker] pętla: bierz zadania, wykonuj, raportuj")

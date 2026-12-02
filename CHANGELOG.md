@@ -2,6 +2,15 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## kandydat 0.25.1 — pilne poprawki z audytu AU-1 (ADVERTPR-1523)
+
+Audyt AU-1 v1 (02.12, wpis e8a062ac): trzy błędy, z których pierwszy kasuje dane użytkownika przy rutynowej aktualizacji.
+
+- **Znaczniki sekcji nie zjadają tekstu (U1).** Do 0.25.0 `sf-kit:start` bez `sf-kit:end` w `CLAUDE.md`/`AGENTS.md` (ręczna edycja, szablon floty) kończył się tak: 1. `start --odswiez` (odpala go sam `sf-kit update`) dopisywał nową sekcję na końcu, 2. kasował wszystko od starego znacznika do końca nowej sekcji, razem z notatkami człowieka. Ten sam błąd w globalnym `AGENTS.md` Codexa i Kimi. Teraz (nowy moduł `sf_kit/sekcja.py`, wspólny dla `start` i `instalator_pakietu`): podmiana tylko przy dokładnie jednej parze znaczników w dobrej kolejności; osierocony, zdublowany albo odwrócony znacznik = plik **bez zmian** i komunikat „NIE ZMIENIONY (…) — popraw ręcznie…” (także w `start --odswiez` po `update`); przed każdą zmianą kopia `<plik>.sf-kit-bak`; zapis atomowy. Testy: `testy/test_znaczniki_au1.py` (13; na 0.25.0 czerwone, w tym odtworzenie utraty notatek).
+- **Pilność zadań z `tryb` (pkt 8).** Zadanie w SF ma `priority` low/medium/high, a pilność w `tryb` (SF-121: instant-urgent / instant / zwykly / niski) i fladze `urgent`. Kolejka `nastepne` układa teraz: tryb → priorytet → termin → priorytet sprawy → data; hamulec tempa puszcza zadania „dziś” (instant, instant-urgent), a nie `priority=urgent`, którego nie ma. `sf-kit zlec --tryb …` (nowe); `--priorytet urgent` dawało 422 — teraz high + `tryb_wykonania=instant` z uwagą. Karta `zadanie` pokazuje tryb; `zlec` mówi, gdy SF obniżył instant-urgent (`tryb_obnizony`).
+- **Jeden słownik statusów zadań = SF (pkt 9):** `queued, in_progress, on_hold, completed, failed`. `zadanie EXT-ID` szukało w `review/blocked/done` i nie znajdowało wstrzymanych ani zakończonych; `zadania --status cancelled` zawsze dawało 0 (teraz błąd z listą); `odbierz --hurt` domyślnie `failed` (`cancelled` = dawna nazwa, SF dawał 422); `kolejka --status` przyjmuje `failed`.
+- Testy: `testy/test_pilnosc_statusy_au1.py` (14; na 0.25.0 czerwone). Cały zestaw: `python3 -m unittest discover -s testy </dev/null`.
+
 ## kandydat 0.25 — flota: zgłoszenie do pracy, tory, statki (ADVERTPR-1506 E2 krok 3)
 
 Decyzja Damiana 02.12 12:3x (GO etapu 0, projekt v2.1): statek jest procesorem toru, worker zgłasza się do pracy, dyspozytor przydziela. Kit tylko zgłasza, czyta i wypisuje. Do migracji floty w SF (E1, arek-sf) wszystko działa jak w 0.24 (trasy `/flota/*` oddają 503/404 → Kit wraca do kolejki 0.23).

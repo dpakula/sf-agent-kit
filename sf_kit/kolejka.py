@@ -1,5 +1,8 @@
 """Tryb `kolejka`: agent sam bierze następne zadanie po skończeniu poprzedniego (ADVERTPR-1488, Kit 0.23).
 
+v0.2.0 (02.12.2026) - APro Agents / borys-sf · Kit 0.25.1 (ADVERTPR-1523 AU-1 pkt 8): pilność z `tryb` zadania (SF-121),
+    nie z `priority=urgent`, którego zadanie w SF nie ma (`low/medium/high`) — do 0.25.0 instant-urgent nie szło
+    pierwsze, a hamulec tempa zatrzymywał pilne
 v0.1.0 (30.11.2026) - APro Agents / borys-sf · decyzja Damiana 30.11 01:0x: „agent może sam podejmować kolejne
 zadanie, jeśli jest w takim trybie, a my tylko zmieniamy tryby agentów; Ty [Agata] dysponujesz kolejką, a oni
 rozładowują kolejkę”.
@@ -14,14 +17,16 @@ agentów”) → `tryb` w ustawieniach Kita tego agenta (`sf-kit tryb …`) → 
 
 KOLEJNOŚĆ
 ═════════
-Priorytet zadania (urgent > high > medium > low) → termin (wcześniejszy, bez terminu na końcu) → priorytet sprawy
-(toru) → data zlecenia (starsze pierwsze). Priorytet sprawy dociągamy TYLKO dla remisu na czele listy — pytanie
+Tryb zadania SF-121 (instant-urgent > instant > zwykly > niski; w API `tryb` = instant > urgent > normal > low,
+starsze SF bez kolumny: flaga `urgent`) → priorytet zadania (high > medium > low) → termin (wcześniejszy, bez
+terminu na końcu) → priorytet sprawy (toru) → data zlecenia (starsze pierwsze). Priorytet sprawy dociągamy TYLKO dla remisu na czele listy — pytanie
 o każdą sprawę kolejki kosztowałoby żądanie na zadanie.
 
 HAMULEC TEMPA
 ═════════════
 Plik czujki `tracking/tempo/<agent>.json` (`{"wolno": bool, "powod": str}`, pisze go klaudiusz-general). Brak pliku
-albo nieczytelny = wolno (hamulec nie może zatrzymać floty awarią pliku). Zadanie `urgent` przechodzi zawsze.
+albo nieczytelny = wolno (hamulec nie może zatrzymać floty awarią pliku). Zadanie pilne (tryb instant albo
+instant-urgent, czyli „dziś”) przechodzi zawsze.
 
 Ten moduł jest bez sieci — wołający (cli) podaje listy zadań i funkcję dociągania sprawy. Testy idą na nim.
 """
@@ -35,7 +40,13 @@ from typing import Callable, Iterable
 
 TRYBY = ("kolejka", "zlecenia", "stop")
 DOMYSLNY_TRYB = "zlecenia"
+#: Priorytet SPRAWY (sprawy w SF znają `urgent`); zadanie ma tylko `low/medium/high` — pilność zadania to `tryb`.
 RANGA_PRIORYTETU = {"urgent": 0, "high": 1, "medium": 2, "low": 3}
+#: SF-121 (`core/tryb.py`): wartość `tryb` w API → ranga. Nazwy Damiana (`tryb_wykonania`) → ta sama wartość.
+RANGA_TRYBU = {"instant": 0, "urgent": 1, "normal": 2, "low": 3}
+NAZWY_TRYBU = {"instant-urgent": "instant", "instant": "urgent", "zwykly": "normal", "niski": "low"}
+#: Tryby „dziś” — omijają hamulec tempa (instant-urgent i instant).
+PILNE_TRYBY = ("instant", "urgent")
 #: Ile spraw z remisu na czele dociągamy po priorytet (bezpiecznik, nie limit projektowy).
 SPRAW_DO_DOCIAGNIECIA = 10
 _DALEKO = "9999-12-31T23:59:59"
@@ -51,8 +62,26 @@ def _czas(wartosc) -> str:
     return w if w else _DALEKO
 
 
+def tryb_zadania(z: dict) -> str:
+    """Wartość `tryb` zadania (instant | urgent | normal | low). Kolejność źródeł: `tryb` → `tryb_wykonania` →
+    flaga `urgent` (SF przed migracją kolumny) → dawne `priority=urgent` (zapisy sprzed 0.25.1) → normal."""
+    t = str(z.get("tryb") or "").strip().lower()
+    if t in RANGA_TRYBU:
+        return t
+    t = NAZWY_TRYBU.get(str(z.get("tryb_wykonania") or "").strip().lower(), "")
+    if t:
+        return t
+    if z.get("urgent") is True or str(z.get("priority") or "").strip().lower() == "urgent":
+        return "urgent"
+    return "normal"
+
+
+def pilne(z: dict) -> bool:
+    return tryb_zadania(z) in PILNE_TRYBY
+
+
 def klucz_bez_sprawy(z: dict) -> tuple:
-    return (ranga(z.get("priority")), _czas(z.get("deadline") or z.get("due_date")))
+    return (RANGA_TRYBU[tryb_zadania(z)], ranga(z.get("priority")), _czas(z.get("deadline") or z.get("due_date")))
 
 
 def uloz(zadania: Iterable[dict], priorytet_sprawy: Callable[[dict], str | None] | None = None) -> list[dict]:
@@ -147,5 +176,5 @@ def tempo(slug: str, katalog: str = "") -> Tempo:
 
 
 def wolno_brac(zadanie: dict, t: Tempo) -> bool:
-    """Hamulec tempa: `urgent` przechodzi zawsze, reszta tylko przy `wolno`."""
-    return t.wolno or ranga(zadanie.get("priority")) == RANGA_PRIORYTETU["urgent"]
+    """Hamulec tempa: zadanie pilne (instant / instant-urgent) przechodzi zawsze, reszta tylko przy `wolno`."""
+    return t.wolno or pilne(zadanie)
