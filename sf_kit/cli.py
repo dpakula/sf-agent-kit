@@ -38,6 +38,7 @@ from . import nawyki
 from . import kolejka
 from . import pomiar_stron
 from . import zrodla_danych
+from . import statki_floty
 from . import rotacja as mod_rotacja
 from . import tozsamosc
 from . import uwagi
@@ -1397,7 +1398,7 @@ def polecenie_zlec(args) -> int:
         zadanie = klient.zaloz_zadanie(
             tytul=args.tytul, agent_id=agent.user_id, ticket_id=str(sprawa["id"]),
             tresc=tresc, priorytet=args.priorytet, termin=args.termin,
-            projekt=args.projekt, kategoria=args.kategoria,
+            projekt=args.projekt, kategoria=args.kategoria, tor=getattr(args, "tor", None),
         )
     except BladAPI as blad:
         return nawyki.blad(args, f"Nie udało się zlecić: {blad}")
@@ -1418,6 +1419,15 @@ def polecenie_zlec(args) -> int:
     _linia(f"Zlecone: {zadanie.get('external_id')} → {agent.slug}")
     _linia(f"  id zadania: {zadanie.get('id')}")
     _linia(f"  sprawa: {asystent.numer_sprawy(sprawa)}")
+    # ADVERTPR-1506: bramka toru w trybie `ostrzegaj` — zadanie jest, SF mówi, czego brakuje (słowo w słowo).
+    for o in zadanie.get("ostrzezenia") or []:
+        _uwaga(f"tor: {o}" + (" — podaj `--tor <znak statku>` albo przypnij sprawę do toru" if o == "bez_toru" else ""))
+    for bloker in getattr(args, "po", None) or []:
+        try:
+            klient.relacja(zrodlo=("task", bloker), cel=("task", str(zadanie.get("id"))), rodzaj="blokuje")
+            _linia(f"  ✓ czeka na {bloker} (relacja „blokuje”)")
+        except BladAPI as blad:
+            _uwaga(f"blokera {bloker} NIE dopisałem: {blad}")
     if getattr(args, "rodzaj", None):
         try:
             for linia in koordynacja.nadaj_rodzaj(klient, str(sprawa["id"]), args.rodzaj):
@@ -1439,11 +1449,113 @@ def polecenie_zlec(args) -> int:
             "task_id": zadanie.get("id"), "external_id": zadanie.get("external_id"),
             "tytul": zadanie.get("title") or args.tytul, "status": zadanie.get("status"), "agent": agent.slug,
             "sprawa": {"id": str(sprawa["id"]), "numer": asystent.numer_sprawy(sprawa)}, "org": org.slug,
-            "doreczone": doreczone, "uwagi": uwagi_}))
+            "doreczone": doreczone, "ostrzezenia": zadanie.get("ostrzezenia") or [], "uwagi": uwagi_}))
         return 0
     print(f"  {asystent.adres_sprawy(str(sprawa['id']), baza=konf.adres)}")
     print(f"\nWynik pojawi się na tej sprawie. Sprawdź: "
           f"{_jak_wolac()} odbierz {zadanie.get('external_id')}")
+    return 0
+
+
+# ══ flota: statki, tory, fotele, dyspozytor (0.25, ADVERTPR-1506 E2 krok 3) ══════════════════
+
+def _flota(args, wywolanie):
+    """Jedno wywołanie trasy floty w Organizacji z `--org`/ustawień; 404/503 = zrozumiałe zdanie zamiast stosu."""
+    konf = konfiguracja.wczytaj()
+    klient = _klient(konf, args)
+    try:
+        return wywolanie(klient), None
+    except BladAPI as blad:
+        if blad.kod == 404:
+            return None, "Flota działa tylko w Organizacjach floty (np. advertpro-co) — dodaj --org <slug>."
+        if blad.kod == 503:
+            return None, "Flota czeka na migrację w SF (ADVERTPR-1506 E1) — spróbuj po wgraniu."
+        return None, f"Nie udało się: {blad}"
+
+
+def polecenie_tory(args) -> int:
+    """`sf-kit tory [--czeka-na-zaloge] [--json]` — tory floty z obsadą i licznikami statków."""
+    statki, blad = _flota(args, lambda k: k.flota_statki())
+    if blad:
+        return nawyki.blad(args, blad, 2)
+    if getattr(args, "czeka_na_zaloge", False):
+        statki = [s for s in statki if (s.get("zadanie_biezace") or {}).get("stan") == "czeka_na_zaloge"]
+    if getattr(args, "json", False):
+        print(nawyki.wynik_json({"statki": statki}))
+        return 0
+    if not statki:
+        print("Brak statków" + (" czekających na załogę." if getattr(args, "czeka_na_zaloge", False) else "."))
+        return 0
+    for st in statki:
+        print(statki_floty.linia_statku(st))
+    return 0
+
+
+def polecenie_statek(args) -> int:
+    """`sf-kit statek <znak>` — odczyt; z `--fotel rola:n` + `--zarezerwuj|--zapnij <slug>|--zwolnij` — zmiana obsady."""
+    if getattr(args, "fotel", None):
+        wybory = [x for x in ("zarezerwuj", "zapnij", "zwolnij") if getattr(args, x, None)]
+        if len(wybory) != 1 or not getattr(args, "powod", None):
+            return nawyki.blad(args, "Zmiana fotela: dokładnie jedno z --zarezerwuj SLUG / --zapnij SLUG / --zwolnij "
+                                     "oraz --powod „…”.", 2)
+        stan = {"zarezerwuj": "zarezerwowany", "zapnij": "zapiety", "zwolnij": "pusty"}[wybory[0]]
+        agent = None if stan == "pusty" else getattr(args, wybory[0])
+        st, blad = _flota(args, lambda k: k.flota_fotel(args.znak, args.fotel, stan=stan, agent=agent, powod=args.powod,
+                                                        uslugowy=getattr(args, "uslugowy", False)))
+    else:
+        st, blad = _flota(args, lambda k: k.flota_statek(args.znak))
+    if blad:
+        return nawyki.blad(args, blad, 2)
+    if getattr(args, "json", False):
+        print(nawyki.wynik_json(st))
+        return 0
+    for linia in statki_floty.wypisz_statek(st):
+        print(linia)
+    return 0
+
+
+def polecenie_flota_ja(args) -> int:
+    ja, blad = _flota(args, lambda k: k.flota_ja())
+    if blad:
+        return nawyki.blad(args, blad, 2)
+    if getattr(args, "json", False):
+        print(nawyki.wynik_json(ja))
+        return 0
+    for linia in statki_floty.wypisz_ja(ja):
+        print(linia)
+    return 0
+
+
+def polecenie_flota_decyzje(args) -> int:
+    lista, blad = _flota(args, lambda k: k.flota_decyzje(wynik="oczekuje" if getattr(args, "oczekuje", False) else None))
+    if blad:
+        return nawyki.blad(args, blad, 2)
+    if getattr(args, "json", False):
+        print(nawyki.wynik_json({"decyzje": lista}))
+        return 0
+    for linia in statki_floty.wypisz_decyzje(lista):
+        print(linia)
+    return 0
+
+
+def polecenie_flota_rozstrzygnij(args) -> int:
+    statek = None if getattr(args, "nie_teraz", False) else getattr(args, "statek", None)
+    if not statek and not getattr(args, "nie_teraz", False):
+        return nawyki.blad(args, "Podaj --statek ZNAK (przydział) albo --nie-teraz.", 2)
+    odp, blad = _flota(args, lambda k: k.flota_rozstrzygnij(args.decyzja, statek))
+    if blad:
+        return nawyki.blad(args, blad, 2)
+    print(nawyki.wynik_json(odp) if getattr(args, "json", False)
+          else f"Decyzja #{args.decyzja}: {odp.get('stan')} {odp.get('statek') or ''} "
+               f"{statki_floty.opisz_powod(odp.get('powod'))}".rstrip())
+    return 0
+
+
+def polecenie_flota_wysiadam(args) -> int:
+    ja, blad = _flota(args, lambda k: k.flota_wysiadam())
+    if blad:
+        return nawyki.blad(args, blad, 2)
+    print("Wysiadłeś — jesteś wolny." if not getattr(args, "json", False) else nawyki.wynik_json(ja))
     return 0
 
 
@@ -1498,6 +1610,34 @@ def polecenie_nastepne(args) -> int:
     organizacje = toz.z_nadaniami
     if getattr(args, "org", None):
         organizacje = [o for o in organizacje if o.pasuje(args.org)]
+
+    # ADVERTPR-1506 (0.25): najpierw zgłoszenie do pracy we flocie — statek typuje, dyspozytor przydziela.
+    # Flota niedostępna (404/503) albo „brak pracy” → kolejka agenta jak w 0.23 (w fazie `ostrzegaj` są zadania bez toru).
+    tylko_id: str | None = None
+    if not getattr(args, "sucho", False):
+        try:
+            zgl = statki_floty.zglos([(o, klient.w_organizacji(o.uuid)) for o in organizacje])
+        except BladAPI as blad:
+            print(f"  UWAGA: zgłoszenie do floty nie przeszło — {blad}; biorę z kolejki jak dotąd", file=sys.stderr)
+            zgl = None
+        if zgl is not None:
+            odp, _org_floty = zgl
+            stan = odp.get("stan")
+            if stan == "przydzial":
+                tylko_id = str(odp.get("zadanie_id") or "")
+                if not jako_json:
+                    print(f"Flota: przydział na {odp.get('statek')} — biorę zadanie {tylko_id}")
+            elif stan == "czekaj":
+                if jako_json:
+                    print(nawyki.wynik_json({"podjete": None, "powod": "czekaj", "tryb": tr.tryb, "flota": odp}))
+                else:
+                    print(f"Flota: czekasz na przydział — {statki_floty.opisz_powod(odp.get('powod'))} "
+                          f"(decyzja #{odp.get('decyzja_id')}, statek {odp.get('statek') or '—'}).")
+                return 0 if getattr(args, "po_end_task", False) else 3
+            elif stan == "na_pokladzie":
+                return _koniec("na_pokladzie", flota=odp,
+                               zdanie=f"Flota: {odp.get('statek')} — {statki_floty.opisz_powod(odp.get('powod'))}.")
+            # brak_pracy → dalej kolejka 0.23 (zadania przypisane wprost, bez toru)
     kandydaci: list[dict] = []
     for org in organizacje:
         try:
@@ -1505,6 +1645,11 @@ def polecenie_nastepne(args) -> int:
                 kandydaci.append({**z, "_org": org})
         except BladAPI as blad:
             print(f"  UWAGA: kolejki w {org.slug} nie odczytałem — {blad}", file=sys.stderr)
+    if tylko_id:
+        kandydaci = [z for z in kandydaci if str(z.get("id")) == tylko_id]
+        if not kandydaci:
+            return _koniec("przydzial_niewidoczny", zdanie=f"Flota przydzieliła zadanie {tylko_id}, ale nie widzę go w "
+                                                           f"Twoich kolejkach — sprawdź członkostwo w jego Organizacji.")
     if not kandydaci:
         return _koniec("pusta", zdanie=f"Kolejka pusta — {konf.slug} nie ma zadań w kolejce "
                                         f"({len(organizacje)} Organizacji).")
@@ -5466,6 +5611,40 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                     help="tylko agenci poniżej najnowszej albo wymaganej wersji")
     fw.add_argument("--json", action="store_true")
     fw.set_defaults(funkcja=polecenie_flota_wersje)
+    # ADVERTPR-1506 (0.25): flota jako zaplecze SF — stan workera i decyzje dyspozytora.
+    fj = fl_pod.add_parser("ja", help="[agent] mój stan we flocie: zapięty / w locie / szuka pracy / wolny, miejsca")
+    fj.add_argument("--json", action="store_true")
+    fj.set_defaults(funkcja=polecenie_flota_ja)
+    fd = fl_pod.add_parser("decyzje", help="[koordynator] log dyspozytora; --oczekuje = czekające na decyzję")
+    fd.add_argument("--oczekuje", action="store_true")
+    fd.add_argument("--json", action="store_true")
+    fd.set_defaults(funkcja=polecenie_flota_decyzje)
+    fz = fl_pod.add_parser("rozstrzygnij", help="[koordynator] rozstrzygnij decyzję dyspozytora: --statek ZNAK | --nie-teraz")
+    fz.add_argument("decyzja", type=int)
+    fz.add_argument("--statek", default=None)
+    fz.add_argument("--nie-teraz", "--nie_teraz", dest="nie_teraz", action="store_true")
+    fz.add_argument("--json", action="store_true")
+    fz.set_defaults(funkcja=polecenie_flota_rozstrzygnij)
+    fy = fl_pod.add_parser("wysiadam", help="[agent] zakończ lot na statku i wróć do puli wolnych")
+    fy.add_argument("--json", action="store_true")
+    fy.set_defaults(funkcja=polecenie_flota_wysiadam)
+
+    to = pod.add_parser("tory", help="[koordynator] statki floty: stan, zadanie bieżące, liczniki (czekający, do przyjęcia, kolejka, presja)")
+    to.add_argument("--czeka-na-zaloge", "--czeka_na_zaloge", dest="czeka_na_zaloge", action="store_true")
+    to.add_argument("--json", action="store_true")
+    to.set_defaults(funkcja=polecenie_tory)
+
+    sk = pod.add_parser("statek", help="[koordynator] statek floty: obsada i liczniki; --fotel rola:n --zarezerwuj|--zapnij SLUG|--zwolnij "
+                                       "--powod „…” = zmiana obsady [koordynator]")
+    sk.add_argument("znak", help="znak statku, np. ER-1")
+    sk.add_argument("--fotel", default=None, metavar="ROLA:N", help="np. wykonawca:2")
+    sk.add_argument("--zarezerwuj", default=None, metavar="SLUG")
+    sk.add_argument("--zapnij", default=None, metavar="SLUG")
+    sk.add_argument("--zwolnij", action="store_true")
+    sk.add_argument("--uslugowy", action="store_true", help="fotel usługowy (watcher, mechanik) — dyspozytor go nie przydziela")
+    sk.add_argument("--powod", default=None)
+    sk.add_argument("--json", action="store_true")
+    sk.set_defaults(funkcja=polecenie_statek)
 
     zl = pod.add_parser("zlec", help="[koordynator] zleć zadanie agentowi (zawsze na sprawie)")
     zl.add_argument("--tytul", required=True, help="jednym zdaniem: co ma powstać")
@@ -5484,6 +5663,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     zl.add_argument("--rodzaj", default=None, help="rodzaj pracy sprawy (tag „Rodzaj pracy”: Rdzeń, Rozwojowe…)")
     zl.add_argument("--dostarcz", action="store_true",
                     help="doręcz zlecenie do sesji agenta przez skrzynkę SF (zamiast kickoff.sh/tmux)")
+    zl.add_argument("--tor", default=None, metavar="ZNAK|ID",
+                    help="tor zadania: znak statku (ER-1) albo id toru; bez tego tor sprawy (ADVERTPR-1506)")
+    zl.add_argument("--po", action="append", default=None, metavar="ID_ZADANIA",
+                    help="zadanie czeka, aż to się skończy (relacja „blokuje”; można kilka razy)")
     zl.add_argument("--json", action="store_true", help="wynik jako JSON: task_id, external_id, sprawa, doreczone, uwagi")
     zl.set_defaults(funkcja=polecenie_zlec)
 

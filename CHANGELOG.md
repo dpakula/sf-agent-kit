@@ -2,6 +2,15 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## kandydat 0.25 — flota: zgłoszenie do pracy, tory, statki (ADVERTPR-1506 E2 krok 3)
+
+Decyzja Damiana 02.12 12:3x (GO etapu 0, projekt v2.1): statek jest procesorem toru, worker zgłasza się do pracy, dyspozytor przydziela. Kit tylko zgłasza, czyta i wypisuje. Do migracji floty w SF (E1, arek-sf) wszystko działa jak w 0.24 (trasy `/flota/*` oddają 503/404 → Kit wraca do kolejki 0.23).
+
+- **`sf-kit nastepne`** najpierw `POST /flota/zgloszenia` w Organizacji floty: `przydzial` = podejmuje dokładnie przydzielone zadanie; `czekaj` = kod 3 (przy `--po-end-task` 0); `na_pokladzie` = zapięty nie bierze nic spoza toru; `brak_pracy` albo flota niedostępna = kolejka jak w 0.23. Inny błąd floty = UWAGA i kolejka (praca nie staje).
+- **`sf-kit zlec --tor ZNAK|ID [--po ID]…`**: tor zadania (bramka SF `ostrzegaj` — ostrzeżenia jako UWAGA i w `--json` `ostrzezenia`), `--po` zakłada relację „blokuje” (bloker → nowe zadanie; nieudany bloker = uwaga, zadanie zostaje).
+- **`sf-kit tory [--czeka-na-zaloge]`**, **`sf-kit statek <znak>`** (odczyt z licznikami; [koordynator] `--fotel rola:n --zarezerwuj|--zapnij SLUG|--zwolnij --powod`), **`sf-kit flota ja|decyzje|rozstrzygnij|wysiadam`**.
+- Uwaga dla bramki Kita: kandydat `borys/sf592-kit-statek` (2d5419a, filtr „zamknięty/otwarty” z migawki plików statków) to model sprzed decyzji Damiana 02.12 — zastąpiony tym; rekomendacja: nie wydawać 2d5419a.
+
 ## 0.24.0 (01.12.2026) — pomiar stron i źródła reklam z Kita (SF-608)
 
 Zgłoszenie dariusza 01.12 (FM-117, raport BAIC): agent pracujący wyłącznie na Kicie nie miał jak odczytać pomiaru stron, a ręcznego API nie wolno mu wołać. Dane pobrała ręcznie Agata. Kandydat stoi nad kandydatem 0.23.1 (ADVERTPR-1424), bo oba zmieniają tę samą linię przeglądu.

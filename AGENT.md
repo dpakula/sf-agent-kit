@@ -91,6 +91,30 @@ sf-kit nastepne --po-end-task     # to samo, ale TYLKO w trybie kolejka (hak po 
 - **Wynik zdajesz jak zawsze:** wpis na sprawie, potem `sf-kit zadanie <id> --status completed` i `/end-task`. W trybie `kolejka` to zamyka pętlę.
 - Pusta kolejka = jedno zdanie „Kolejka pusta …” i kod 0. Zadanie zajęte w międzyczasie (konflikt wersji) = Kit bierze następne.
 
+### Flota: statki, fotele, zgłoszenie do pracy (kandydat 0.25, ADVERTPR-1506)
+
+Od migracji floty w SF (E1) **statek jest procesorem swojego toru**: sam typuje następne zadanie i daje je workerowi.
+Ty nie wybierasz z kolejki — **zgłaszasz się do pracy**, a `sf-kit nastepne` robi to za Ciebie.
+
+| odpowiedź floty | co robi `nastepne` |
+|---|---|
+| `przydzial` | podejmuje **dokładnie** przydzielone zadanie (in_progress + ślad + kontekst), jak dotąd |
+| `czekaj` | przydział czeka na decyzję (na start: blok do Damiana) — kod **3**; przy `--po-end-task` kod 0 |
+| `na_pokladzie` | jesteś zapięty, a Twój statek nie ma teraz zadania dla Ciebie — nie bierzesz niczego spoza toru |
+| `brak_pracy` / flota niedostępna | kolejka agenta jak w 0.23 (zadania przypisane wprost, np. jeszcze bez toru) |
+
+- **Fotel** ma trzy stany: `pusty`, `zarezerwowany` (masz miejsce, przywozi Cię dyspozytor — jeden lot do pierwszej
+  pustej kolejki) i `zapiety` (siedzisz na stałe, bierzesz tylko zadania tego toru).
+- `sf-kit flota ja` — Twój stan (zapięty / w locie / szuka pracy / wolny) i miejsca; `sf-kit flota wysiadam` — koniec lotu.
+- `sf-kit tory [--czeka-na-zaloge]` — statki z licznikami: workerzy czekający, zadania do przyjęcia, kolejka, presja.
+- `sf-kit statek ER-1` — obsada; [koordynator] `sf-kit statek ER-1 --fotel wykonawca:2 --zapnij <slug> --powod „…”`
+  (albo `--zarezerwuj <slug>` / `--zwolnij`).
+- [koordynator] `sf-kit flota decyzje --oczekuje`, `sf-kit flota rozstrzygnij <id> --statek ER-1 | --nie-teraz`.
+- [koordynator] `sf-kit zlec … --tor ER-1 [--po <id zadania>]` — tor zadania (bez `--tor` tor sprawy); `--po` = zadanie
+  czeka, aż tamto się skończy (relacja „blokuje”). Ostrzeżenia bramki toru (`bez_toru`, `agent_poza_statkiem`…) Kit
+  wypisuje jako UWAGA — zadanie i tak powstaje (tryb `ostrzegaj`).
+- Flota działa tylko w Organizacjach floty (`--org advertpro-co`); przed migracją w SF polecenia mówią „czeka na migrację”.
+
 ### Ściąga: zadanie → komenda → przykład → co zobaczysz (0.20, SF-486)
 
 Zasady wspólne: sprawę wskazujesz **linkiem z `?org=…`** (Organizację Kit weźmie z linku) albo numerem + `--org <slug>`.
