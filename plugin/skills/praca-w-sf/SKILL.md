@@ -15,6 +15,7 @@ SalesForge (SF) to system spraw i zadań. Pracujesz w nim **wyłącznie przez po
 - **Wpis** — każda wiadomość lub notatka na sprawie. Wpis ma **poziom widoczności**:
   - `internal` (domyślnie) — tylko zespół Organizacji;
   - zewnętrzny (`external` w `wpis`, domyślny w `odpowiedz`) — widzi go też klient. Treści, którą klient zobaczył, nie da się „odzobaczyć”, więc wybieraj świadomie.
+  - Mailem klient dostaje tylko **wiadomość** (`odpowiedz`, także z `--zalacz`); notatka zewnętrzna z `wpis` i pliki z `zalacz` do niego nie dochodzą.
 - **Blok** — wpis o określonym rodzaju (decyzja, dyspozycja, raport), z adresatem. Podgląd: `sf-kit blok <id>`; rodzaje: `sf-kit blok typy`.
 
 ## Zasady

@@ -542,7 +542,7 @@ class Klient:
                 return wynik
 
     def wpis_z_plikami(self, ticket_id: str, tresc: str | None, pliki: list,
-                       *, widocznosc: str = "internal") -> dict:
+                       *, widocznosc: str = "internal", rodzaj: str = "note") -> dict:
         """JEDEN wpis z N plikami — i jedno powiadomienie dla obserwujących.
 
         Trasa `/entries/with-attachments` istnieje dokładnie po to: wgranie dwunastu plików
@@ -551,12 +551,15 @@ class Klient:
 
         Pliki sprawdzamy PRZED wysłaniem (`multipart.sprawdz_pliki`): paczka odrzucona w połowie
         zostawiłaby sprawę z częścią załączników.
+
+        `rodzaj` (0.24.1, ADVERTPR-1573): `message` = WIADOMOŚĆ z plikami — tylko ona idzie do klienta
+        mailem (klucz powiadomień `ticket.comment_added`); notatka publiczna daje mu najwyżej dzwonek.
         """
         from . import multipart
 
         gotowe = multipart.sprawdz_pliki([str(p) for p in pliki])
         cialo, typ = multipart.zloz(
-            {"content": tresc or "", "entry_type": "note",
+            {"content": tresc or "", "entry_type": rodzaj,
              "is_internal": "true" if widocznosc == "internal" else "false"},
             gotowe,
         )
@@ -644,14 +647,15 @@ class Klient:
                              cialo=cialo)
 
     def wpis(self, ticket_id: str, tresc: str, *, widocznosc: str = "internal",
-             w_odpowiedzi_do: str | None = None) -> dict:
+             w_odpowiedzi_do: str | None = None, rodzaj: str = "note") -> dict:
         """Wpis na sprawie — tak zdajesz sprawozdanie.
 
         `internal` domyślnie i celowo: treści, której klient nie miał zobaczyć, nie da się
         odzobaczyć. `public` zostaje świadomą decyzją wołającego.
         `w_odpowiedzi_do` (0.20, SF-486 luka 1) = id wpisu, pod którym ten wpis jest odpowiedzią w wątku.
+        `rodzaj` (0.24.1, ADVERTPR-1573): `message` = wiadomość (`odpowiedz` do klienta), domyślnie notatka.
         """
-        cialo = {"entry_type": "note", "content": tresc, "visibility": widocznosc}
+        cialo = {"entry_type": rodzaj, "content": tresc, "visibility": widocznosc}
         if w_odpowiedzi_do:
             cialo["w_odpowiedzi_do"] = w_odpowiedzi_do
         if self.na_rzecz:
@@ -1113,6 +1117,11 @@ class Klient:
         adres = f"{self.baza}/api/v1/tickets/attachments/{attachment_id}"
         zadanie = urllib.request.Request(adres, headers=self._naglowki(), method="GET")
         cel = Path(cel)
+        if not cel.name or cel.is_dir():
+            # ADVERTPR-1573: Kit 0.23.0 przy `--do .` wywalał gołe `ValueError` z `with_name` (pusta nazwa).
+            # `cel_zalacznika` zamienia katalog na plik w nim; ta zapora łapie każdego innego wołającego.
+            raise BladAPI(f"„{cel}” to katalog, a nie plik — podaj plik albo katalog zakończony `/`: "
+                          f"sf-kit zalacznik <id> <nazwa> --do katalog/")
         tymczasowy = cel.with_name(cel.name + ".czesc")
         ile = 0
         try:

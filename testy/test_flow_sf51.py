@@ -48,6 +48,7 @@ class _KlientZapisu:
                                "entries": []}
         self.blad = blad
         self.wpisy = []           # (ticket_id, tresc, widocznosc)
+        self.rodzaje = []         # entry_type kolejnych zapisów (ADVERTPR-1573)
         self.paczki = []          # (ticket_id, tresc, pliki)
         self.publikacje = []      # (ticket_id, zgoda)
         self.opisy = []           # (ticket_id, opis)
@@ -55,15 +56,17 @@ class _KlientZapisu:
         self.pobrania = {}        # attachment_id → zawartość (bytes)
         self.odpytania_dziennika = 0   # ile razy pytano o wpisy sprawy (rozwijanie skrótu)
 
-    def wpis(self, ticket_id, tresc, *, widocznosc="internal"):
+    def wpis(self, ticket_id, tresc, *, widocznosc="internal", rodzaj="note"):
         if self.blad:
             raise self.blad
         self.wpisy.append((ticket_id, tresc, widocznosc))
+        self.rodzaje.append(rodzaj)
 
-    def wpis_z_plikami(self, ticket_id, tresc, pliki, *, widocznosc="internal"):
+    def wpis_z_plikami(self, ticket_id, tresc, pliki, *, widocznosc="internal", rodzaj="note"):
         if self.blad:
             raise self.blad
         self.paczki.append((ticket_id, tresc, [str(p) for p in pliki]))
+        self.rodzaje.append(rodzaj)
 
     def sprawa(self, ticket_id):
         return self.karta
@@ -189,6 +192,7 @@ class TestPoleceniaZapisu(unittest.TestCase):
         self.assertEqual(kod, 0)
         self.assertEqual(k.wpisy, [(TICKET, "Dzień dobry, sprawdziliśmy zgłoszenie.",
                                     "external")])
+        self.assertEqual(k.rodzaje, ["message"], "do klienta idzie WIADOMOŚĆ (ADVERTPR-1573)")
         self.assertEqual(self.chwytacz["org_z_linku"], "advertpro-co")
 
     def test_odpowiedz_wewn_to_notatka_wewnetrzna(self):
@@ -197,6 +201,7 @@ class TestPoleceniaZapisu(unittest.TestCase):
         kod, _, _ = self._uruchom(["odpowiedz", LINK, "--opis", plik, "--wewn"], k)
         self.assertEqual(kod, 0)
         self.assertEqual(k.wpisy[0][2], "internal")
+        self.assertEqual(k.rodzaje, ["note"])
 
     def test_odpowiedz_przy_numerze_wymaga_org_z_linku_lub_flagi(self):
         k = _KlientZapisu()

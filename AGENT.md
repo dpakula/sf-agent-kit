@@ -105,10 +105,11 @@ Treść: `--tresc "tekst"` albo `--opis plik.md` (`-` = stdin). Kody wyjścia: `
 | sprawdzić klucz i Organizacje | `whoami` | `sf-kit whoami` | konto, Organizacje, uprawnienia klucza |
 | znaleźć sprawy | `sprawy` | `sf-kit --org fm sprawy --tylko-moje` | lista: numer, tytuł, status |
 | przeczytać sprawę z wpisami | `sprawa` | `sf-kit sprawa "<link>" --json` | karta sprawy z wpisami |
-| odpowiedzieć klientowi w sprawie | `odpowiedz` | `sf-kit odpowiedz "<link>" --tresc "Dzień dobry, …"` | „Odpowiedź wysłana (widoczna na zewnątrz).” + link |
+| odpowiedzieć klientowi w sprawie | `odpowiedz` | `sf-kit odpowiedz "<link>" --tresc "Dzień dobry, …"` | „Wiadomość wysłana do klienta (widoczna na zewnątrz).” + link |
+| wysłać klientowi pliki | `odpowiedz --zalacz` | `sf-kit odpowiedz "<link>" --opis tresc.md --zalacz lista.xlsx lista.pdf` | jedna wiadomość z plikami; klient dostaje mail z nazwami plików (pobranie w SF) |
 | notatka wewnętrzna | `odpowiedz --wewn` / `wpis` | `sf-kit wpis "<link>" --tresc "Sprawdziłem: …"` | `id wpisu: …` (stderr); domyślnie widzi tylko zespół |
 | odpowiedź **w wątku** pod wpisem | `wpis --w-odpowiedzi` | `sf-kit wpis "<link>" --w-odpowiedzi 40b86129 --tresc "Wysłane."` | wpis pod wskazanym (id, jego początek albo link `#wpis-…`) |
-| dołożyć pliki do sprawy | `zalacz` | `sf-kit zalacz "<link>" raport.pdf zrzut.png --notka "Raport i zrzut"` | „Wysłane pliki: 2” — jeden wpis, jedno powiadomienie |
+| dołożyć pliki do sprawy (dla zespołu) | `zalacz` | `sf-kit zalacz "<link>" raport.pdf zrzut.png --notka "Raport i zrzut"` | „Wysłane pliki: 2” — jedna notatka wewnętrzna; **klient tych plików nie widzi** |
 | zgłosić nową sprawę z plikiem | `nowa-sprawa` | `sf-kit --org fm nowa-sprawa --tytul "Oferta dla X gotowa" --tresc "…" --zalacz oferta.pdf` | „✓ …” numer i link nowej sprawy |
 | nowa wersja treści (dokument) | `tresc-wersja` | `sf-kit tresc-wersja "<link>" oferta.md --zmiany zmiany.md` | załącznik `oferta-vN.md` + wpis „co się zmieniło” |
 | dodać obserwującego | `obserwujacy --dodaj` | `sf-kit obserwujacy "<link>" --dodaj anna@firma.pl` | „Obserwujący (N): …” |

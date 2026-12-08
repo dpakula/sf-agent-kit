@@ -3591,19 +3591,76 @@ def polecenie_odpowiedz(args) -> int:
               "(albo `-` ze standardowego wejścia).", file=sys.stderr)
         return 2
 
+    pliki = list(getattr(args, "zalacz", None) or [])
+    if pliki and getattr(args, "blok", None):
+        print("`--zalacz` nie łączy się z `--blok` — odpowiedź na blok nie niesie plików.", file=sys.stderr)
+        return 2
+    if pliki and getattr(args, "w_odpowiedzi", None):
+        print("`--zalacz` nie łączy się z `--w-odpowiedzi`: trasa z plikami nie zna wątków. Wyślij wiadomość "
+              "z plikami bez `--w-odpowiedzi` (klient dostaje ją tak samo).", file=sys.stderr)
+        return 2
+
     sprawa_id = str(sprawa["id"])
     _ostrzez_o_szkicu(klient, sprawa_id)
     if getattr(args, "blok", None):
         return _odpowiedz_na_blok(klient, sprawa, args.blok, tresc, args)
+    # ADVERTPR-1573: na zewnątrz idzie WIADOMOŚĆ (`message`), nie notatka publiczna. Tylko wiadomość
+    # dostaje klient mailem (klucz `ticket.comment_added`); notatka publiczna = sam dzwonek, a pliki
+    # w niej klientowi nie dochodzą (SECO-286, 30.11). `--wewn` zostaje notatką.
     widocznosc = "internal" if args.wewn else "external"
+    rodzaj = "note" if args.wewn else "message"
     try:
-        klient.wpis(sprawa_id, tresc, widocznosc=widocznosc, **_watek_kw(klient, sprawa_id, args))
+        if pliki:
+            wynik = klient.wpis_z_plikami(sprawa_id, tresc, pliki, widocznosc=widocznosc, rodzaj=rodzaj)
+        else:
+            wynik = klient.wpis(sprawa_id, tresc, widocznosc=widocznosc, rodzaj=rodzaj,
+                                **_watek_kw(klient, sprawa_id, args))
+    except FileNotFoundError as blad:
+        print(f"Nie udało się odpowiedzieć: {blad}", file=sys.stderr)
+        return 2
     except (BladAPI, ValueError) as blad:
         print(f"Nie udało się odpowiedzieć: {blad}", file=sys.stderr)
         return 1
-    co = "Notatka wewnętrzna dodana." if args.wewn else "Odpowiedź wysłana (widoczna na zewnątrz)."
+    if isinstance(wynik, dict) and wynik.get("id"):
+        print(f"id wpisu: {wynik['id']}", file=sys.stderr)
+    if not args.wewn:
+        rozjazd = rozjazd_wiadomosci(wynik, len(pliki))
+        if rozjazd:
+            print(f"✗ {rozjazd}", file=sys.stderr)
+            return 3
+    if args.wewn:
+        co = "Notatka wewnętrzna dodana." + (f" Pliki: {len(pliki)}." if pliki else "")
+    else:
+        co = ("Wiadomość wysłana do klienta (widoczna na zewnątrz"
+              + (f", pliki: {len(pliki)}" if pliki else "") + ").")
     _pokaz_sprawe(konf, sprawa_id, asystent.numer_sprawy(sprawa), co_dalej=co)
     return 0
+
+
+def rozjazd_wiadomosci(odpowiedz, ile_plikow: int = 0) -> str | None:
+    """ADVERTPR-1573: czy SF zapisał to, o co prosiło `odpowiedz` — publiczną WIADOMOŚĆ z kompletem plików.
+
+    `None` = zgodnie albo SF nie powiedział (stara wersja, pusta odpowiedź). Sukces bierze się z odpowiedzi
+    serwera, nie z argumentu (lekcja SF-551): notatka albo poziom inny niż `public` znaczy, że klient
+    maila nie dostanie, a wpis już jest — to trzeba powiedzieć wprost, nie drukować „wysłana”.
+    """
+    if not isinstance(odpowiedz, dict):
+        return None
+    problemy = []
+    typ = odpowiedz.get("entry_type")
+    if typ and typ != "message":
+        problemy.append(f"rodzaj „{typ}” zamiast „message”")
+    poziom = odpowiedz.get("visibility")
+    if poziom and poziom != "public":
+        problemy.append(f"poziom „{poziom}” zamiast „public”")
+    zalaczniki = odpowiedz.get("attachments")
+    if ile_plikow and isinstance(zalaczniki, list) and len(zalaczniki) != ile_plikow:
+        problemy.append(f"plików {len(zalaczniki)} zamiast {ile_plikow}")
+    if not problemy:
+        return None
+    ident = odpowiedz.get("id") or "?"
+    return (f"SF zapisał wpis {ident}, ale nie jako wiadomość do klienta: {'; '.join(problemy)}. Klient może jej "
+            f"nie dostać. Sprawdź: sf-kit sprawa <sprawa> --wpis {ident} i powiedz o tym człowiekowi.")
 
 
 def _odpowiedz_na_blok(klient, sprawa: dict, wskazanie: str, tresc: str, args) -> int:
@@ -5291,7 +5348,11 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     ww.add_argument("--json", action="store_true", help="surowa odpowiedź SF")
     ww.set_defaults(funkcja=polecenie_wpis_wersje)
 
-    za = pod.add_parser("zalacz", help="[asystent] dołóż pliki do istniejącej sprawy")
+    za = pod.add_parser("zalacz", help="[asystent] dołóż pliki do istniejącej sprawy (notatka zespołu: "
+                                       "klient ich NIE dostaje; do klienta: odpowiedz --zalacz)",
+                        description="Pliki z `zalacz` trafiają do NOTATKI wewnętrznej: klient ich nie widzi i nie "
+                                    "dostaje mailem. Pliki dla klienta wysyłaj przy wiadomości: "
+                                    "sf-kit odpowiedz <sprawa> --opis tresc.md --zalacz PLIK…")
     za.add_argument("sprawa", help="numer (FM-12), identyfikator albo link do sprawy z ?org=…")
     za.add_argument("pliki", nargs="+", metavar="PLIK")
     za.add_argument("--notka", default=None, help="jedno zdanie, co to za pliki")
@@ -5299,7 +5360,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
 
     # ── flow odpowiedzi i treści w wersjach (SF-51, ADVERTPR-948) ─────────────
     od = pod.add_parser("odpowiedz", help="[asystent] odpowiedz w ISTNIEJĄCEJ sprawie — "
-                                           "wiadomość na zewnątrz / notatka --wewn (SF-51)")
+                                           "wiadomość na zewnątrz / notatka --wewn (SF-51)",
+                        description="Bez --wewn zapisuje WIADOMOŚĆ: klient dostaje ją mailem, a pliki z --zalacz "
+                                    "razem z nią (w mailu nazwy plików, pobranie po zalogowaniu do SF). Pliki "
+                                    "z `sf-kit zalacz` i z notatek (`wpis --zalacz`) klientowi nie dochodzą.")
     od.add_argument("sprawa", help="link do sprawy (z ?org=…) albo numer — przy numerze "
                                    "Organizację podaj przez --org")
     od.add_argument("--opis", default=None, metavar="PLIK",
@@ -5315,6 +5379,9 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                          "--opis staje się opcjonalnym komentarzem — SF-188")
     od.add_argument("--w-odpowiedzi", dest="w_odpowiedzi", default=None, metavar="WPIS",
                     help="odpowiedź W WĄTKU pod wpisem: id, jego początek (≥ 6 znaków) albo link …#wpis-<id>")
+    od.add_argument("--zalacz", nargs="+", default=None, metavar="PLIK",
+                    help="pliki przy tej WIADOMOŚCI — klient dostaje je razem z nią (mail z nazwami plików, "
+                         "pobranie w SF); z --wewn trafiają do notatki — ADVERTPR-1573")
     od.set_defaults(funkcja=polecenie_odpowiedz)
 
     tv = pod.add_parser("tresc-wersja", help="[asystent] kolejna wersja treści: załącznik "

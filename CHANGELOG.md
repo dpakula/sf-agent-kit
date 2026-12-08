@@ -2,6 +2,20 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.24.1 (kandydat) — `odpowiedz` wysyła klientowi wiadomość, także z plikami (ADVERTPR-1573)
+
+Zgłoszenie klaudiusza-seco 08.12 (SECO-286): 30.11 listy do potwierdzenia poszły do klienta jako publiczna notatka z załącznikami (wpis 5b56a16a). Klient ich nie dostał, bo mailem idzie tylko wiadomość. Notatka publiczna trafia pod klucz powiadomień `ticket.wpis_dodany`, a domyślnie człowiek dostaje przy nim sam dzwonek. `odpowiedz` nie miał opcji plików i od SF-51 zapisywał każdą odpowiedź „na zewnątrz” jako notatkę publiczną, więc żadna z nich nie szła mailem.
+
+- **`odpowiedz` bez `--wewn` zapisuje WIADOMOŚĆ** (`entry_type=message`, poziom `public`), a nie notatkę. Klient dostaje ją mailem, tak jak wiadomość z panelu. `--wewn` zostaje notatką wewnętrzną.
+- **`sf-kit odpowiedz <sprawa> --opis tresc.md --zalacz PLIK [PLIK…]`**: jedna wiadomość z plikami. Idzie istniejącą trasą `POST /tickets/{id}/entries/with-attachments` z `entry_type=message`, czyli jedno żądanie i jedno powiadomienie, bez zmian w SF. W mailu klient widzi nazwy plików, a pobiera je po zalogowaniu (reguła SF: mail nie zawiera linków do plików). Z `--wewn` pliki trafiają do notatki wewnętrznej.
+  - `--zalacz` z `--w-odpowiedzi` albo z `--blok` daje kod 2 i niczego nie zapisuje, bo trasa z plikami nie zna wątków.
+  - Brak pliku daje kod 2 przed wysyłką.
+- **Sukces z odpowiedzi SF.** Kit sprawdza, czy SF zapisał wiadomość z poziomem `public` i z kompletem plików. Gdy SF zapisał coś innego (notatkę, `konsola`, mniej plików), Kit wypisuje ✗ z id wpisu i kończy kodem 3. Nie drukuje wtedy „wysłana”.
+- **Pomoc mówi wprost, kto widzi pliki.** `sf-kit pomoc zalacz`: „Pliki z `zalacz` trafiają do NOTATKI wewnętrznej: klient ich nie widzi i nie dostaje mailem”. `sf-kit pomoc odpowiedz` opisuje wiadomość z plikami. Te same zdania są w `AGENT.md` (ściąga) i w skillach `oddawanie-pracy` i `praca-w-sf` wszystkich pakietów.
+- **`zalacznik <id> --do .`** zapisuje do bieżącego katalogu. W Kicie 0.23.0 to polecenie kończyło się gołym `ValueError` (`Path('.').with_name`). Katalog jako cel naprawił już 0.24.0 (`cel_zalacznika`). Teraz dochodzi zapora w `Klient.pobierz_zalacznik`: katalog podany wprost daje `BladAPI` ze zdaniem i nie wysyła żądania.
+- `Klient.wpis(…, rodzaj=)` i `Klient.wpis_z_plikami(…, rodzaj=)` przyjmują rodzaj wpisu. Domyślnie `note`, jak dotąd.
+- Nowy plik: `testy/test_odpowiedz_zalaczniki_1573.py` (16 testów, mutanty 6/6).
+
 ## 0.24.0 (01.12.2026) — pomiar stron i źródła reklam z Kita (SF-608)
 
 Zgłoszenie dariusza 01.12 (FM-117, raport BAIC): agent pracujący wyłącznie na Kicie nie miał jak odczytać pomiaru stron, a ręcznego API nie wolno mu wołać. Dane pobrała ręcznie Agata. Kandydat stoi nad kandydatem 0.23.1 (ADVERTPR-1424), bo oba zmieniają tę samą linię przeglądu.
