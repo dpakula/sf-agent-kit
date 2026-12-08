@@ -2,7 +2,7 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
-## 0.24.1 (kandydat) — `odpowiedz` wysyła klientowi wiadomość, także z plikami (ADVERTPR-1573)
+## 0.24.1 (08.12.2026) — `odpowiedz` wysyła klientowi wiadomość, także z plikami (ADVERTPR-1573)
 
 Zgłoszenie klaudiusza-seco 08.12 (SECO-286): 30.11 listy do potwierdzenia poszły do klienta jako publiczna notatka z załącznikami (wpis 5b56a16a). Klient ich nie dostał, bo mailem idzie tylko wiadomość. Notatka publiczna trafia pod klucz powiadomień `ticket.wpis_dodany`, a domyślnie człowiek dostaje przy nim sam dzwonek. `odpowiedz` nie miał opcji plików i od SF-51 zapisywał każdą odpowiedź „na zewnątrz” jako notatkę publiczną, więc żadna z nich nie szła mailem.
 
