@@ -6,10 +6,11 @@ Czyste funkcje (okno dat, czas wydarzenia, linie wydruku) — polecenie w `cli.p
 Trasy SF: `/api/v1/calendar…` (kod `app/modules/calendar`, kontrakty `API-KALENDARZ-V2-589.md`,
 `API-KALENDARZE-ZEWNETRZNE-589.md`).
 
-DWIE RZECZY, KTÓRYCH KIT ŚWIADOMIE NIE ROBI
-1. **Nie dodaje kalendarza zewnętrznego.** Adres `.ics` (Google „tajny adres”, link Outlooka, publiczny iCloud) daje
-   pełny odczyt czyjegoś kalendarza każdemu, kto go zna. Wpisany w polecenie zostaje w historii powłoki i w kontekście
-   agenta. Dodaje się go w SF (Kalendarz → Moje kalendarze). Kit pokazuje listę z maską adresu i umie odświeżyć.
+DWIE RZECZY, KTÓRE KIT ROBI INACZEJ NIŻ ZWYKLE
+1. **Nie bierze adresu kalendarza zewnętrznego z argumentu.** Adres `.ics` (Google „tajny adres”, link Outlooka,
+   publiczny iCloud) daje pełny odczyt czyjegoś kalendarza każdemu, kto go zna. W argumencie zostałby w historii powłoki
+   i w kontekście agenta. `moje-kalendarze --dodaj NAZWA --z-pliku PLIK` czyta go z pliku i nigdzie nie drukuje.
+   (SF nie ma ekranu „Moje kalendarze” — kontrakt 589 dla frontu nie został zrobiony — więc Kit jest dziś jedyną drogą.)
 2. **Nie drukuje adresu subskrypcji.** Adres feedu ICS niesie token, który działa jak hasło do kalendarza. `--nowa`
    zapisuje go do pliku 600 i drukuje tylko ścieżkę.
 """

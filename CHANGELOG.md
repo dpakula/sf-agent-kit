@@ -7,9 +7,9 @@ Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z
 09.12 Agata odpowiedziała Damianowi „SF nie ma kalendarza”, a `sf-kit pomoc terminy` kończył się „nie ma tematu”. SF ma kalendarz od 26.08 (moduł `calendar`) i kalendarze zewnętrzne ICS od 02.09. Kit o nich nie wiedział.
 
 - **`sf-kit kalendarz`**: siatka sprawy/zadania/kamienie/wydarzenia (`--od`, `--do`, `--dni`, `--typy` po polsku albo w API, `--zewnetrzne`, `--moje`, `--json`). Podpolecenia: `nadchodzace`, `terminy`, `wydarzenie` (czas „RRRR-MM-DD HH:MM” w strefie Organizacji, koniec domyślnie +1 h, `--caly-dzien`), `subskrypcje`, `moje-kalendarze` (`--odswiez ID`).
-- **Sekrety nie przechodzą przez Kit.** `subskrypcje --nowa` zapisuje adres feedu z tokenem do pliku 600 (`--do PLIK`, bez nadpisywania) i nie drukuje go. Kalendarza zewnętrznego Kit nie dodaje: adres `.ics` daje odczyt cudzego kalendarza, więc dodaje się go w SF. Kit pokazuje maskę i stan pobrania.
+- **Sekrety nie przechodzą przez Kit.** `subskrypcje --nowa` zapisuje adres feedu z tokenem do pliku 600 (`--do PLIK`, bez nadpisywania) i nie drukuje go. Kalendarz zewnętrzny Kit dodaje tylko z pliku: `moje-kalendarze --dodaj NAZWA --z-pliku PLIK`. Adres `.ics` daje odczyt cudzego kalendarza, więc nie wolno go podawać w argumencie. Kit go nie drukuje i pokazuje maskę z odpowiedzi SF. Panel SF nie ma ekranu „Moje kalendarze” (front kontraktu 589 nie powstał), więc Kit jest dziś jedyną drogą bez ręcznego API.
 - **Temat w AGENT.md** „`sf-kit kalendarz` — kalendarz SF: terminy, wydarzenia, subskrypcje Apple/Google, moje kalendarze”: `pomoc kalendarz`, `pomoc terminy` i `pomoc apple` trafiają w niego. Opisuje też, czego SF jeszcze nie ma (zasoby, wolne terminy, rezerwacje, CalDAV — tor SF-629).
-- Testy: `testy/test_kalendarz_sf628.py` (12), cały zestaw 1053 OK. Przegląd ma 80 linii (`kalendarz` w linii łączonej z leadami i pomiarem).
+- Testy: `testy/test_kalendarz_sf628.py` (13), cały zestaw 1054 OK. Przegląd ma 80 linii (`kalendarz` w linii łączonej z leadami i pomiarem).
 
 ## 0.24.1 (08.12.2026) — `odpowiedz` wysyła klientowi wiadomość, także z plikami (ADVERTPR-1573)
 

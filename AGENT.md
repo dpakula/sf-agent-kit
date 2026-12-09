@@ -1841,7 +1841,7 @@ Co jest w SF dziś:
 | rejestr terminów | `sf-kit kalendarz terminy [--od] [--do] [--stan otwarte]` | |
 | nowe wydarzenie | `sf-kit kalendarz wydarzenie --tytul "…" --start "2026-12-10 09:00" [--koniec …] [--caly-dzien] [--miejsce …]` | czas w strefie Organizacji; koniec domyślnie +1 h |
 | **SF → Apple/Google** (feed ICS) | `sf-kit kalendarz subskrypcje` (lista), `--nowa "iPhone" --do ~/.sf-feed.txt` | adres z tokenem trafia **tylko do pliku 600**; Apple: Plik → Nowa subskrypcja kalendarza; Google: Inne kalendarze → Z adresu URL (Google odświeża rzadko, nawet co kilkanaście godzin) |
-| **Apple/Google/Outlook → SF** (kalendarze ICS osoby) | `sf-kit kalendarz moje-kalendarze [--odswiez ID]`, warstwa w siatce: `--zewnetrzne` | dodaje się **w SF** (Kalendarz → Moje kalendarze), nie w Kicie: adres `.ics` to sekret. SF pobiera co 30 min, tylko odczyt, widzi go wyłącznie właściciel |
+| **Apple/Google/Outlook → SF** (kalendarze ICS osoby) | `sf-kit kalendarz moje-kalendarze [--odswiez ID]`; dodanie: `--dodaj "Nazwa" --z-pliku PLIK`; warstwa w siatce: `--zewnetrzne` | adres `.ics` to sekret: **tylko w pliku**, nigdy w poleceniu ani we wpisie; Kit go nie drukuje, SF trzyma zaszyfrowany i oddaje maskę. Panel SF nie ma jeszcze ekranu „Moje kalendarze”, więc dziś dodaje się je Kitem (albo API). SF pobiera co 30 min, tylko odczyt, warstwę widzi wyłącznie właściciel |
 
 Czego SF **jeszcze nie ma** (tor SF-629, bramka 1 u Damiana): zasobów z godzinami pracy (np. „Garaż SPA Łódź”),
 wolnych terminów i rezerwacji dla formularzy na stronach klientów, kalendarza zewnętrznego Organizacji ani zapisu do

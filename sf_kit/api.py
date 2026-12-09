@@ -579,6 +579,15 @@ class Klient:
         odp = self._wywolaj("GET", "calendar/moje-kalendarze")
         return odp if isinstance(odp, list) else []
 
+    def dodaj_moj_kalendarz(self, *, nazwa: str, url: str, kolor: str | None = None) -> dict:
+        """`POST /calendar/moje-kalendarze` — adres idzie TYLKO w ciele żądania; dziennik Kita zapisuje ścieżkę,
+        a odpowiedź niesie wyłącznie `url_maska`."""
+        cialo = {"nazwa": nazwa, "url": url}
+        if kolor:
+            cialo["kolor"] = kolor
+        odp = self._wywolaj("POST", "calendar/moje-kalendarze", cialo=cialo)
+        return odp if isinstance(odp, dict) else {}
+
     def odswiez_moj_kalendarz(self, zrodlo_id: str) -> dict:
         odp = self._wywolaj("POST", f"calendar/moje-kalendarze/{urllib.parse.quote(zrodlo_id, safe='')}/odswiez")
         return odp if isinstance(odp, dict) else {}

@@ -11,7 +11,8 @@ CZEGO PILNUJĄ
 · `subskrypcje --nowa`: bez --do = kod 2 i ZERO zapytań; adres z tokenem trafia do pliku 600, NIGDY na stdout/stderr;
   istniejący plik nie jest nadpisywany;
 · `moje-kalendarze`: maska adresu, stan błędu widoczny; --odswiez = POST …/odswiez, błąd pobrania = kod 3;
-· polecenie nie ma opcji przyjmującej adres .ics (sekret) — test parsera.
+· `moje-kalendarze --dodaj` czyta adres z PLIKU: brak pliku/adresu = kod 2 bez zapytania; adres tylko w ciele POST,
+  nigdy na stdout/stderr; parser nie ma opcji przyjmującej adres wprost.
 
 Uruchomienie: `python3 -m unittest testy.test_kalendarz_sf628`
 """
@@ -202,6 +203,27 @@ class TestPolecenie(unittest.TestCase):
         kod, _, _ = uruchom(["kalendarz", "nadchodzace", "--dni", "30"], klient_z(odpowiedzi(), wywolania))
         self.assertEqual(kod, 0)
         self.assertIn("dni=30", [s for _, s, _ in wywolania if s.startswith("calendar/nadchodzace")][0])
+
+    def test_dodanie_kalendarza_z_pliku_bez_echa(self):
+        adres = "webcal://p42-caldav.icloud.com/published/2/SEKRET-ICLOUD"
+        k = {"id": "k9", "nazwa": "Garaż", "url_maska": "p42-caldav.icloud.com/…/ICLOUD", "enabled": True,
+             "last_status": "ok", "last_event_count": 3}
+        with tempfile.TemporaryDirectory() as kat:
+            plik = Path(kat) / "adres.txt"
+            plik.write_text("\n" + adres + "\n")
+            wywolania: list = []
+            kod, out, err = uruchom(["kalendarz", "moje-kalendarze", "--dodaj", "Garaż", "--z-pliku", str(plik)],
+                                    klient_z(odpowiedzi(**{"calendar/moje-kalendarze": k}), wywolania))
+            self.assertEqual(kod, 0)
+            self.assertEqual(wywolania, [("POST", "calendar/moje-kalendarze", {"nazwa": "Garaż", "url": adres})])
+            self.assertNotIn("SEKRET", out + err)
+            self.assertIn("p42-caldav.icloud.com/…/ICLOUD", out)
+            plik.write_text("to nie adres\n")
+            for argv in (["--dodaj", "Garaż", "--z-pliku", str(plik)], ["--dodaj", "Garaż"],
+                         ["--dodaj", "G", "--z-pliku", str(Path(kat) / "brak.txt")]):
+                wywolania = []
+                kod, out, err = uruchom(["kalendarz", "moje-kalendarze", *argv], klient_z(odpowiedzi(), wywolania))
+                self.assertEqual((kod, wywolania), (2, []), argv)
 
     def test_brak_opcji_na_adres_ics(self):
         pomoc = cli.zbuduj_parser().parse_args(["kalendarz", "moje-kalendarze"])

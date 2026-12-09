@@ -4559,6 +4559,8 @@ def polecenie_kalendarz_subskrypcje(args) -> int:
 
 def polecenie_kalendarz_moje(args) -> int:
     """SF-628: Twoje kalendarze ICS w SF (świat → SF): lista z maską adresu, stan pobrania, `--odswiez ID`."""
+    if args.dodaj is not None or args.z_pliku:
+        return _kalendarz_dodaj(args)
     klient, org = _kalendarz_klient(args)
     try:
         if args.odswiez:
@@ -4579,8 +4581,42 @@ def polecenie_kalendarz_moje(args) -> int:
         return 0
     print(f"Moje kalendarze zewnętrzne (ICS → SF) · Organizacja {org.slug}")
     print("\n".join(kalendarz.linia_kalendarza_zewn(k) for k in lista) if lista else "(brak)")
-    print("Dodanie: w SF (Kalendarz → Moje kalendarze). Kit nie przyjmuje adresu .ics — to sekret.")
+    print("Dodanie: sf-kit kalendarz moje-kalendarze --dodaj \"Nazwa\" --z-pliku PLIK (adres .ics w pliku, nie w poleceniu).")
     return 0
+
+
+def _kalendarz_dodaj(args) -> int:
+    """Adres `.ics` daje odczyt cudzego kalendarza — czytamy go z PLIKU (nie z argumentu: historia powłoki, kontekst
+    agenta), wysyłamy tylko w ciele żądania i nigdzie nie drukujemy. Na ekran idzie maska z odpowiedzi SF."""
+    if not args.dodaj or not args.z_pliku:
+        print("Dodanie wymaga obu: --dodaj NAZWA i --z-pliku PLIK (w pliku sam adres .ics/webcal://).", file=sys.stderr)
+        return 2
+    try:
+        linie = [l.strip() for l in Path(args.z_pliku).expanduser().read_text(encoding="utf-8").splitlines()]
+    except OSError as blad:
+        print(f"Nie mogę przeczytać pliku z adresem: {blad.strerror}", file=sys.stderr)
+        return 2
+    adres = next((l for l in linie if l), "")
+    if not adres.lower().startswith(("https://", "http://", "webcal://")):
+        print("W pliku nie ma adresu kalendarza (oczekuję https://… albo webcal://… w pierwszej niepustej linii).",
+              file=sys.stderr)
+        return 2
+    klient, org = _kalendarz_klient(args)
+    try:
+        k = klient.dodaj_moj_kalendarz(nazwa=args.dodaj, url=adres, kolor=args.kolor)
+    except BladAPI as blad:
+        # Treść odmowy pochodzi z SF (422: zły adres, sieć wewnętrzna, duplikat, limit) — SF nie odsyła w niej adresu.
+        print(f"SF nie dodał kalendarza: {blad}", file=sys.stderr)
+        return 1
+    if not k.get("id"):
+        print("SF nie potwierdził zapisu (brak id w odpowiedzi).", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(k, ensure_ascii=False, indent=2))
+    else:
+        print(f"Dodano w Organizacji {org.slug}: {kalendarz.linia_kalendarza_zewn(k)}")
+        print("Plik z adresem możesz usunąć — SF trzyma adres zaszyfrowany.")
+    return 0 if k.get("last_status") != "blad" else 3
 
 
 def polecenie_zrodla(args) -> int:
@@ -5710,6 +5746,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     ks.set_defaults(funkcja=polecenie_kalendarz_subskrypcje)
     km = ka_pod.add_parser("moje-kalendarze", help="Twoje kalendarze ICS w SF (świat → SF): stan pobrania, --odswiez ID")
     km.add_argument("--odswiez", default=None, metavar="ID", help="odśwież teraz (najwyżej raz na 60 s)")
+    km.add_argument("--dodaj", default=None, metavar="NAZWA", help="dodaj kalendarz (adres z --z-pliku)")
+    km.add_argument("--z-pliku", dest="z_pliku", default=None, metavar="PLIK",
+                    help="plik z adresem .ics/webcal:// — adresu NIE podaje się w poleceniu (to sekret)")
+    km.add_argument("--kolor", default=None, metavar="#RRGGBB")
     km.add_argument("--json", action="store_true")
     km.set_defaults(funkcja=polecenie_kalendarz_moje)
     zr = pod.add_parser("zrodla", help="[wykonawca] źródła danych (reklamy): kampanie z leadami SF, dane dzienne, "
