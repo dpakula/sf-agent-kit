@@ -530,6 +530,17 @@ class Klient:
         odp = self._wywolaj("GET", sciezka)
         return odp if isinstance(odp, dict) else {"_blad": "nieoczekiwana odpowiedź"}
 
+    def komponenty(self, *, rodzaje: list[str] | None = None, szukaj: str | None = None) -> dict:
+        """`GET /super-admin/komponenty` (SF-631) — rejestr komponentów SF składany z rejestrów procesu; tylko superadmin."""
+        parametry: dict = {}
+        if rodzaje:
+            parametry["rodzaj"] = ",".join(rodzaje)
+        if szukaj:
+            parametry["q"] = szukaj
+        sciezka = "super-admin/komponenty" + (f"?{urllib.parse.urlencode(parametry)}" if parametry else "")
+        odp = self._wywolaj("GET", sciezka)
+        return odp if isinstance(odp, dict) else {}
+
     def zrodla_danych(self) -> list[dict]:
         """`GET /zrodla` (SF-608, FM-118) — rejestr źródeł Organizacji, wszystkie strony (po 200)."""
         wynik: list[dict] = []

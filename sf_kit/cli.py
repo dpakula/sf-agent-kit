@@ -4416,6 +4416,31 @@ def polecenie_pomiar_stron(args) -> int:
     return 3 if bledy else 0
 
 
+def polecenie_komponenty(args) -> int:
+    """SF-631: rejestr komponentów SalesForge (moduły, kontrakty, konektory, kanały, uprawnienia…) — tylko superadmin."""
+    konf = konfiguracja.wczytaj()
+    klient, org = _klient_i_organizacja(konf, args)
+    rodzaje = [r.strip() for r in (args.rodzaj or "").split(",") if r.strip()] or None
+    try:
+        w = klient.komponenty(rodzaje=rodzaje, szukaj=args.szukaj)
+    except BladAPI as blad:
+        print(f"Nie udało się pobrać rejestru komponentów: {blad}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(w, ensure_ascii=False, indent=2))
+        return 0
+    nazwy = w.get("rodzaje") or {}
+    bledy = [r for r in w.get("rejestry") or [] if r.get("blad")]
+    print("Rejestry: " + ", ".join(f"{nazwy.get(r['rodzaj'], r['rodzaj'])} {r['liczba']}" for r in w.get("rejestry") or []))
+    for k in w.get("komponenty") or []:
+        stan = "" if k.get("stan") == "aktywny" else f"  [{k['stan']}]"
+        print(f"{k['rodzaj']:22} {k['kod']:40} {k.get('nazwa') or ''}{stan}")
+    for r in bledy:
+        print(f"UWAGA: rejestr {r['rodzaj']} nieczytelny: {r['blad']}", file=sys.stderr)
+    print(f"\n{len(w.get('komponenty') or [])} komponentów. Filtr: --rodzaj modul,kanal · --szukaj TEKST · --json")
+    return 3 if bledy else 0
+
+
 def polecenie_zrodla(args) -> int:
     """SF-608 / FM-118: źródła danych bez ręcznego API — kampanie (Meta + leady SF), dane dzienne, podział, przebiegi.
 
@@ -5502,6 +5527,12 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     ps.add_argument("--zapisz", default=None, metavar="PLIK|KATALOG/",
                     help="zapisz pełny wynik JSON do pliku (katalog → pomiar-<do>.json)")
     ps.set_defaults(funkcja=polecenie_pomiar_stron)
+    kp = pod.add_parser("komponenty", help="[koordynator] rejestr komponentów SF z rejestrów w kodzie: moduły, kontrakty, "
+                                           "konektory, kanały, uprawnienia… (superadmin)")
+    kp.add_argument("--rodzaj", default=None, metavar="LISTA", help="np. modul,kanal,konektor (kody z odpowiedzi `rodzaje`)")
+    kp.add_argument("--szukaj", default=None, metavar="TEKST", help="w kodzie, nazwie, module, opisie")
+    kp.add_argument("--json", action="store_true")
+    kp.set_defaults(funkcja=polecenie_komponenty)
     zr = pod.add_parser("zrodla", help="[wykonawca] źródła danych (reklamy): kampanie z leadami SF, dane dzienne, "
                                        "podział kampania→zestaw→reklama, przebiegi")
     zr.add_argument("zrodla", nargs="*", metavar="ZRODLO",

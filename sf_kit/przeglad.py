@@ -56,6 +56,8 @@ LACZONE = (
      "zakładka Leady: lista albo karta leada (`leady`) / lustro sklepu w SF: integracje, licznik 24 h, zdarzenia "
      "i odrzuty (`sklep-lustro`, owner/admin) / pomiar stron: szereg, kampanie, dziennik zmian, zgody (`pomiar-stron`) / "
      "źródła reklam: kampanie z leadami SF, dane, podział, przebiegi (`zrodla`)"),
+    (("flota", "komponenty"), "agenci tej Organizacji, `flota wersje`, `flota rejestr PLIK` (`flota`) / rejestr komponentów SF "
+                              "z rejestrów w kodzie: moduły, kontrakty, konektory, kanały, uprawnienia (`komponenty`, superadmin)"),
     (("relacje", "przypnij", "odepnij"), "sprawa w sprawie: co sprawa zawiera i czego jest częścią; przypnij / odepnij relację"),
     (("krok", "tura"), "kroki rozgrywki (nowy, zamknij) i zamknięcie tury jednym poleceniem: stan, kickoffy, pomiar, "
                        "ślad decyzji, closed, dziennik, commit"),
