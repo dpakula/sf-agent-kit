@@ -565,6 +565,11 @@ class Klient:
         pozycje = odp.get("pozycje") if isinstance(odp, dict) else None
         return [p for p in pozycje or [] if isinstance(p, dict)]
 
+    def podepnij_konto_poczty(self, cialo: dict, *, super_admin: bool = False) -> dict:
+        """SF-633: `POST /poczta/konta` z `owner_user_id` (owner/admin Organizacji) albo `POST /super-admin/poczta/konta`
+        (superadmin, `organizacja_id` w ciele). Ciało niesie hasło — nie logować, nie drukować."""
+        return self._wywolaj("POST", "super-admin/poczta/konta" if super_admin else "poczta/konta", cialo=cialo)
+
     def szkic_poczty(self, ticket_id: str) -> dict | None:
         """`GET /poczta/sprawy/{id}/szkic` — aktywny szkic sprawy albo None (404 = szkicu nie ma)."""
         try:

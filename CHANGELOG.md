@@ -15,6 +15,10 @@ Incydent 01.12 (SF-491): odpowiedź na mail klienta poszła poza wątkiem, a age
   - treść z pliku jako escapowany HTML (akapity, `<br>`).
 - `Klient._wywolaj(dodatkowe=)` — nagłówki pojedynczego żądania.
 - Nowe pliki: `sf_kit/poczta.py`, `testy/test_poczta_sf491.py` (19 testów).
+- **SF-633 `sf-kit poczta konto <adres> --dla <email|uuid> [--haslo-z-pliku PLIK|-] [--wlasciciel osoba|oba] [--super-admin --organizacja-id <uuid>]`**:
+  owner/admin Organizacji (człowiek: sesja albo jego klucz osobisty; klucz agenta = 403) podpina skrzynkę DLA członka.
+  Właścicielem zostaje wskazana osoba i dostaje mail. Hasło nigdy nie jest argumentem: plik, stdin albo pytanie bez echa.
+  Superadmin działa w dowolnej Organizacji (`--dla` jako UUID). Testy `testy/test_poczta_konto_sf633.py` (8).
 
 ## 0.24.0 (01.12.2026) — pomiar stron i źródła reklam z Kita (SF-608)
 
