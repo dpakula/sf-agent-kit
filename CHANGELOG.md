@@ -2,6 +2,24 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## Kandydat 0.25.0 (11.12.2026) — `sf-kit alert`: alert czujki z eskalacją jednym poleceniem (SF-607 etap 1)
+
+Inwentaryzacja czujek floty (SF-607, wpis 0934b4c6) pokazała 15 czujek i cztery drogi alarmu: mail na jeden adres, Telegram, wpis w SF, sam dziennik. Do koordynatora dochodziły 4 czujki, a dwie z nich gubiły alarm, bo z crona `sf-kit` nie miał klucza. SF od SF-598 ma dla każdej Organizacji jedną drogę, `POST /api/v1/console/alerty`, ale Kit jej nie znał.
+
+- **`sf-kit [--org X] alert [SPRAWA] --tytul "…" [--tresc -|--opis PLIK] [--priorytet urgent|high|medium|low] [--do EMAIL|ID]… [--autor imię@maszyna] [--zrodlo NAZWA] [--bez-wpisu] [--json]`**
+  - SF zakłada blok `info` w Konsoli każdego adresata i prowadzi drabinę push → e-mail → SMS według priorytetu i ustawień eskalacji Organizacji.
+  - Bez `--do` adresatami są osoby z ustawień eskalacji Organizacji.
+  - Bez zmian w SF.
+- **Adresat tylko członek Organizacji.** E-mail rozwiązuje `tenants/biezaca/czlonek`. Nie-członek daje kod 2 i niczego nie wysyła.
+- **Treść ze stdin** (`--tresc -`), żeby szczegóły czujki nie trafiały do argumentów procesu. Klucz w cronie podajesz przez `SF_KIT_KEY` w środowisku, wczytany z pliku 600.
+- **Podpis `imię@maszyna`** (Damian 11.12) to prefiks SMS-a i podpis bloku.
+  - Imię: slug agenta, a przy kluczu osobistym część adresu konta przed `@`.
+  - Maszyna: nowe ustawienie lokalne `maszyna`, potem `SF_KIT_MASZYNA`, potem nazwa hosta. Dla VPS OVH skrót wygląda tak: `vps-b5c3dac1-…` → `b5c3`.
+- **Ze sprawą** blok kotwiczy na niej, a po alercie Kit dopisuje wpis wewnętrzny (dziennik na osi). Błąd wpisu daje kod 3, ale alert zostaje wysłany. `--bez-wpisu` pomija wpis.
+- **Sukces z odpowiedzi SF.** Pusta lista `bloki` oznacza ✗ i kod 3. Odrzucenie przez SF (422: eskalacja wyłączona, brak adresatów) daje kod 1 z komunikatem SF.
+- W przeglądzie `alert` stoi w jednej linii z `wpis`, bo przegląd ma limit 80 linii.
+- Nowe pliki: `sf_kit/alerty.py`, `testy/test_alert_sf607.py` (13 testów).
+
 ## 0.24.1 (08.12.2026) — `odpowiedz` wysyła klientowi wiadomość, także z plikami (ADVERTPR-1573)
 
 Zgłoszenie klaudiusza-seco 08.12 (SECO-286): 30.11 listy do potwierdzenia poszły do klienta jako publiczna notatka z załącznikami (wpis 5b56a16a). Klient ich nie dostał, bo mailem idzie tylko wiadomość. Notatka publiczna trafia pod klucz powiadomień `ticket.wpis_dodany`, a domyślnie człowiek dostaje przy nim sam dzwonek. `odpowiedz` nie miał opcji plików i od SF-51 zapisywał każdą odpowiedź „na zewnątrz” jako notatkę publiczną, więc żadna z nich nie szła mailem.
