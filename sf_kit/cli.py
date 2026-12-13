@@ -1686,6 +1686,15 @@ def polecenie_nastepne(args) -> int:
     if not kandydaci:
         return _koniec("pusta", zdanie=f"Kolejka pusta — {konf.slug} nie ma zadań w kolejce "
                                         f"({len(organizacje)} Organizacji).")
+    # ADVERTPR-1615: zadania z bramką startu („CZEKA NA START”) i spoza `queued` nie idą do brania.
+    kandydaci, pominiete = kolejka.odsiej_bramki(kandydaci)
+    for z, powod in pominiete:
+        print(f"  pomijam {z.get('external_id')}: {powod} — czeka na kickoff, nie biorę",
+              file=sys.stderr)
+    if not kandydaci:
+        return _koniec("bramka", zdanie=f"Nic do wzięcia: {len(pominiete)} w kolejce czeka na start "
+                                         f"(bramka) — czekam na kickoff.",
+                       pominiete=[{"external_id": z.get("external_id"), "powod": p} for z, p in pominiete])
 
     sprawy: dict[str, str | None] = {}
 
@@ -1737,7 +1746,8 @@ def polecenie_nastepne(args) -> int:
         if jako_json:
             print(nawyki.wynik_json({
                 "podjete": {k: z.get(k) for k in ("id", "external_id", "title", "priority", "deadline", "ticket_id")},
-                "org": org.slug, "tryb": tr.tryb, "w_kolejce": len(ulozone), "uwagi": uwagi_}))
+                "org": org.slug, "tryb": tr.tryb, "w_kolejce": len(ulozone), "uwagi": uwagi_,
+                "pominiete": [{"external_id": p.get("external_id"), "powod": w} for p, w in pominiete]}))
             return 0
         print(f"Podjęte: {z.get('external_id')} [{z.get('priority') or '—'}] w {org.slug} "
               f"(z {len(ulozone)} w kolejce, tryb {tr.tryb})\n")
@@ -5740,12 +5750,17 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     zs.add_argument("--json", action="store_true",
                     help="{ok, sprawa, razem, kompletne, liczby, pokazano, zadania[]}; kod 3 = lista może być niepełna")
     zs.set_defaults(funkcja=polecenie_zadania)
-    nx = pod.add_parser("nastepne", help="[wykonawca] weź następne zadanie z kolejki (wszystkie Organizacje; 0.23)")
+    nx = pod.add_parser("nastepne", help="[wykonawca] weź następne zadanie z kolejki (wszystkie Organizacje; 0.23)",
+                        description="Bierze tylko `queued`. Pomija zadania z bramką startu (ADVERTPR-1615): "
+                                    "identyfikator `czeka-na-start-…`, tytuł `[czeka na start] …` albo linia treści "
+                                    "zaczynająca się od „CZEKA NA START” (5 pierwszych niepustych). Pominięte wypisuje "
+                                    "z powodem; gdy nic nie zostaje — „Nic do wzięcia”, kod 0.")
     nx.add_argument("--po-end-task", action="store_true", dest="po_end_task",
                     help="wołane przez hak po /end-task: bierze TYLKO w trybie `kolejka`")
     nx.add_argument("--sucho", action="store_true", help="pokaż, co bym wziął, niczego nie zmieniaj")
     nx.add_argument("--mimo-to", action="store_true", dest="mimo_to", help="weź mimo trybu `stop` (świadomie)")
-    nx.add_argument("--json", action="store_true", help="{podjete, org, tryb, w_kolejce, uwagi} albo {podjete: null, powod}")
+    nx.add_argument("--json", action="store_true", help="{podjete, org, tryb, w_kolejce, uwagi, pominiete} albo "
+                                                         "{podjete: null, powod, pominiete?}")
     nx.set_defaults(funkcja=polecenie_nastepne)
     ty = pod.add_parser("tryb", help="[wykonawca] tryb agenta: kolejka | zlecenia | stop (0.23)")
     ty.add_argument("wartosc", nargs="?", choices=list(kolejka.TRYBY), default=None,

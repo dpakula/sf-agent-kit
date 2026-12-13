@@ -2,6 +2,12 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.x (kandydat, niewydane; numer nadaje wydający) — linia 0.24.2 ireneusza nad 0.25.0: `nastepne` z bramką startu (ADVERTPR-1615)
+
+- `sf-kit nastepne` bierze tylko `queued` i pomija zadania czekające na start: identyfikator `czeka-na-start-…`, tytuł `[czeka na start] …` albo linia treści zaczynająca się od „CZEKA NA START” (5 pierwszych niepustych, także pogrubiona pod nagłówkiem). Pominięte wypisuje z powodem; `--json` ma pole `pominiete`; gdy nic nie zostaje — „Nic do wzięcia: N czeka na start”, kod 0.
+- Powód: 12.12 `nastepne` wzięło dariuszowi D05 (ADVERTPR-1425) z „CZEKA NA START” w treści, a odłożyć się nie dało (403).
+- SF nie ma pola bramki (PROD 08f91413) — heurystyka działa do czasu pola po stronie SF.
+
 ## 0.25.0 (kandydat zbiorczy, 13.12.2026) — flota, Poczta z Kita, alert czujki, kalendarz, komponenty, zgody
 
 Złożył arek-sf na `arek/kit-025-kandydat` nad v0.24.1 (scalenia gałęzi Kita, tor ADVERTPR-1601). Dziewięć paczek z `homes/*/outgoing`

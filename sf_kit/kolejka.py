@@ -34,6 +34,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable
@@ -178,3 +180,57 @@ def tempo(slug: str, katalog: str = "") -> Tempo:
 def wolno_brac(zadanie: dict, t: Tempo) -> bool:
     """Hamulec tempa: zadanie pilne (instant / instant-urgent) przechodzi zawsze, reszta tylko przy `wolno`."""
     return t.wolno or pilne(zadanie)
+
+# ── bramka startu (ADVERTPR-1615, 13.12.2026 - ireneusz) ───────────────────────────────────────────
+#
+# INCYDENT 12.12: `nastepne` (0.24.1) wzięło dariuszowi D05 przy ADVERTPR-1425, choć treść mówiła
+# „CZEKA NA START: nie podejmuj, dopóki nie dostaniesz kickoffu od Agaty”. Odłożyć z powrotem się nie dało
+# (403: `tasks:own` nie obejmuje powrotu na on_hold w tej konfiguracji) — więc zadanie utknęło w toku.
+#
+# POLE KANONICZNE: SF (PROD 08f91413) nie ma kolumny bramki w `tasks`; statusy to queued / in_progress /
+# on_hold / completed / failed. Kanoniczne „nie bierz” = `status != queued` (on_hold). Bramka w TREŚCI jest
+# dziś jedynym śladem „czeka na start” — heurystyka do czasu pola po stronie SF (wymaganie w wpisie na 1615).
+#
+# DLACZEGO „POCZĄTEK LINII”, A NIE „FRAZA GDZIEKOLWIEK”: opis samego ADVERTPR-1615 zawiera „CZEKA NA START”
+# w cudzysłowie, w środku zdania. Szukanie frazy gdziekolwiek pominęłoby zadanie, które naprawia bramkę.
+# W D05 fraza stoi w trzeciej linii, pogrubiona, pod nagłówkiem — stąd kilka pierwszych linii i zdjęcie znaczników.
+
+FRAZA_BRAMKI = "czeka na start"
+#: Ile pierwszych NIEPUSTYCH linii treści sprawdzamy (nagłówek + pusta + bramka w D05 = linia 2 niepusta).
+LINII_BRAMKI = 5
+_ZNACZNIKI_MD = re.compile(r"^[\s#>*_\-\[\]`~|]+")
+
+
+def _normalizuj(tekst: str) -> str:
+    bez_ogonkow = unicodedata.normalize("NFKD", tekst or "").encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"[\s_\-]+", " ", bez_ogonkow).strip().lower()
+
+
+def bramka_startu(zadanie: dict) -> str | None:
+    """Powód pominięcia albo `None`. Status ≠ queued też tu, bo `nastepne` ma brać TYLKO kolejkę."""
+    status = str(zadanie.get("status") or "queued").strip().lower()
+    if status != "queued":
+        return f"status {status} — nie z kolejki"
+    if _normalizuj(zadanie.get("external_id") or "").startswith(FRAZA_BRAMKI):
+        return "bramka startu w identyfikatorze („czeka-na-start-…”)"
+    tytul = _normalizuj(_ZNACZNIKI_MD.sub("", zadanie.get("title") or ""))
+    if tytul.startswith(FRAZA_BRAMKI):
+        return "bramka startu w tytule („[czeka na start] …”)"
+    niepuste = [l for l in (zadanie.get("body_md") or "").splitlines() if l.strip()][:LINII_BRAMKI]
+    for nr, linia in enumerate(niepuste, 1):
+        if _normalizuj(_ZNACZNIKI_MD.sub("", linia)).startswith(FRAZA_BRAMKI):
+            return f"bramka startu w treści (linia {nr}: „{linia.strip()[:80]}”)"
+    return None
+
+
+def odsiej_bramki(zadania: Iterable[dict]) -> tuple[list[dict], list[tuple[dict, str]]]:
+    """(do wzięcia, [(pominięte, powód)]) — kolejność zachowana."""
+    brac: list[dict] = []
+    pominiete: list[tuple[dict, str]] = []
+    for z in zadania:
+        powod = bramka_startu(z)
+        if powod:
+            pominiete.append((z, powod))
+        else:
+            brac.append(z)
+    return brac, pominiete

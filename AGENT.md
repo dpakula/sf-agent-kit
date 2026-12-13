@@ -88,6 +88,11 @@ sf-kit nastepne --po-end-task     # to samo, ale TYLKO w trybie kolejka (hak po 
   - termin (wcześniejszy pierwszy, bez terminu na końcu);
   - priorytet sprawy-matki (tylko przy remisie na czele);
   - data zlecenia.
+- **Bramka startu (0.24.2, ADVERTPR-1615):** Kit NIE bierze zadania, które czeka na start, i mówi, które pominął i dlaczego.
+  - Bierze tylko `queued`; `on_hold` i każdy inny status odpada (to jest pole kanoniczne SF).
+  - Bramka zapisana w zadaniu (do czasu pola w SF): identyfikator zaczyna się od `czeka-na-start-`, tytuł od `[czeka na start]`, albo jedna z 5 pierwszych niepustych linii treści ZACZYNA SIĘ od „CZEKA NA START” (także pogrubione albo pod nagłówkiem).
+  - Fraza w środku zdania (np. cytat w opisie zgłoszenia) bramką nie jest.
+  - Wszystko w kolejce za bramką = „Nic do wzięcia: N w kolejce czeka na start” i kod 0. Zdejmuje bramkę zlecający (kickoff albo zmiana tytułu/treści), nie wykonawca.
 - **Hamulec tempa:** plik czujki `~/tracking/tempo/<agent>.json` (`{"wolno": false, "powod": "…"}`; inna ścieżka: `tempo_katalog` w ustawieniach albo `SF_KIT_TEMPO`).
   - Przy `wolno: false` Kit bierze tylko `urgent`.
   - Brak pliku albo plik nieczytelny = wolno.
