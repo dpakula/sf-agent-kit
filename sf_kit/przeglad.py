@@ -53,10 +53,11 @@ LACZONE = (
     (("tasks", "zadania", "nastepne", "tryb"), "moje zadania (`tasks`) / wszystkie zadania sprawy (`zadania <sprawa>`) / "
                                               "weź następne z kolejki (`nastepne`) / tryb kolejka|zlecenia|stop (`tryb`)"),
     (("plugin", "codex", "kimi", "gemini"), "pakiet Kita dla Claude Code / Codex / Kimi / Gemini: stan, --zainstaluj, --odswiez"),
-    (("leady", "sklep-lustro", "pomiar-stron", "zrodla"),
+    (("leady", "sklep-lustro", "pomiar-stron", "zrodla", "zgody-zaloz"),
      "zakładka Leady: lista albo karta leada (`leady`) / lustro sklepu w SF: integracje, licznik 24 h, zdarzenia "
      "i odrzuty (`sklep-lustro`, owner/admin) / pomiar stron: szereg, kampanie, dziennik zmian, zgody (`pomiar-stron`) / "
-     "źródła reklam: kampanie z leadami SF, dane, podział, przebiegi (`zrodla`)"),
+     "źródła reklam: kampanie z leadami SF, dane, podział, przebiegi (`zrodla`) / konfiguracja zgód nowego serwisu, "
+     "pusta albo kopia (`zgody-zaloz`, administrator stron)"),
     (("odpowiedz", "poczta"), "odpowiedz w ISTNIEJĄCEJ sprawie: wpis na zewnątrz / notatka --wewn (`odpowiedz`) / "
                               "e-mail w wątku: wiadomości sprawy, szkic odpowiedzi → akcept albo wysyłka (`poczta`, SF-491)"),
     (("relacje", "przypnij", "odepnij"), "sprawa w sprawie: co sprawa zawiera i czego jest częścią; przypnij / odepnij relację"),

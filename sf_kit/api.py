@@ -529,6 +529,14 @@ class Klient:
         odp = self._wywolaj("GET", "sites")
         return odp if isinstance(odp, list) else []
 
+    def zaloz_konfiguracje_zgod(self, site_id: str, *, z_serwisu: str | None = None,
+                                z_narzedziami: bool = False) -> dict:
+        """`POST /sites/{id}/zgody/konfiguracja` (ADVERTPR-1429) — pierwsza konfiguracja zgód serwisu: pusta albo kopia
+        z serwisu tej Organizacji. Kopia bez narzędzi wzoru, chyba że `z_narzedziami`; Consent Mode podstawowy."""
+        cialo = {"z_serwisu": z_serwisu, "z_narzedziami": z_narzedziami} if z_serwisu else {}
+        odp = self._wywolaj("POST", f"sites/{urllib.parse.quote(site_id, safe='')}/zgody/konfiguracja", cialo=cialo)
+        return odp if isinstance(odp, dict) else {}
+
     def odczyt_pomiaru(self, sciezka: str) -> dict:
         """SF-608: jedna z tras pomiaru strony (`pomiar_stron.sciezki`) — tylko GET, odpowiedź bez zmian."""
         odp = self._wywolaj("GET", sciezka)
