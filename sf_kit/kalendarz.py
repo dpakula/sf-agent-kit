@@ -182,9 +182,8 @@ def linia_subskrypcji(s: dict) -> str:
 
 #: Statusy rezerwacji w API i ich etykiety na wydruku.
 STATUSY_REZERWACJI = {"potwierdzone": "potwierdzona", "do_potwierdzenia": "do potwierdzenia", "odwolane": "ODWOŁANA"}
-#: Akcja Kita → (ścieżka akcji w API, status, którego oczekujemy w odpowiedzi, słowo do śladu na osi).
-AKCJE_REZERWACJI = {"odwolaj": ("odwolaj", "odwolane", "odwołana"),
-                    "potwierdz": ("potwierdz", "potwierdzone", "potwierdzona")}
+#: Akcja Kita (= ostatni segment trasy API) → (status, którego oczekujemy w odpowiedzi, słowo do śladu na osi).
+AKCJE_REZERWACJI = {"odwolaj": ("odwolane", "odwołana"), "potwierdz": ("potwierdzone", "potwierdzona")}
 MAKS_NOTKA = 500
 
 
@@ -244,10 +243,32 @@ def tresc_sladu(r: dict, akcja: str, tz: ZoneInfo, notka: str | None) -> str:
     start = _czas(r.get("starts_at"), tz)
     kiedy = f"{start:%d.%m.%Y %H:%M}" if start else "(bez daty)"
     linie = [f"Rezerwacja {r.get('zasob_nazwa') or r.get('zasob_slug') or 'zasobu'} na {kiedy} "
-             f"{AKCJE_REZERWACJI[akcja][2]} (sf-kit rezerwacja, id {r.get('id')})."]
+             f"{AKCJE_REZERWACJI[akcja][1]} {znacznik_sladu(r.get('id'))}."]
     if notka:
         linie.append(f"Notka: {notka}")
     return "\n\n".join(linie)
+
+
+def znacznik_sladu(rezerwacja_id) -> str:
+    """Stały fragment śladu — po nim Kit rozpoznaje własne ślady tej rezerwacji w dzienniku sprawy."""
+    return f"(sf-kit rezerwacja, id {rezerwacja_id})"
+
+
+def slad_juz_jest(pozycje: list[dict], rezerwacja_id: str, akcja: str, notka: str | None) -> str | None:
+    """Id wpisu, gdy NAJNOWSZY ślad tej rezerwacji opisuje tę samą akcję (i notka nic nie dokłada) — wtedy powtórne
+    `--odwolaj` nie dopisuje drugiego identycznego śladu (uwaga 3 bramki 2b3cfc4d). Inna akcja w międzyczasie
+    (odwołana → potwierdzona → odwołana) albo nowa notka = nowy ślad."""
+    znacznik = znacznik_sladu(rezerwacja_id)
+    moje = [p for p in pozycje if isinstance(p, dict) and znacznik in str(p.get("content") or "")]
+    if not moje:
+        return None
+    ostatni = max(moje, key=lambda p: str(p.get("created_at") or ""))
+    tresc = str(ostatni.get("content") or "")
+    if f"{AKCJE_REZERWACJI[akcja][1]} {znacznik}" not in tresc:
+        return None
+    if notka and f"Notka: {notka}" not in tresc:
+        return None
+    return str(ostatni.get("id") or "") or None
 
 
 def sprawdz_notke(notka: str | None) -> str | None:

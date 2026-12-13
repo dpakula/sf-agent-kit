@@ -4874,6 +4874,21 @@ def polecenie_rezerwacje(args) -> int:
     return 0
 
 
+def _slad_rezerwacji_jest(klient, r: dict, akcja: str, notka: str | None) -> str | None:
+    """Dziennik sprawy (do 5 stron po 100). Błąd odczytu = brak wiedzy → piszemy ślad (dubel lepszy niż brak)."""
+    pozycje: list[dict] = []
+    try:
+        for strona in range(5):
+            odp = klient.wpisy_sprawy(r["ticket_id"], limit=100, offset=strona * 100) or {}
+            czesc = odp.get("pozycje") or []
+            pozycje += czesc
+            if len(czesc) < 100:
+                break
+    except BladAPI:
+        return None
+    return kalendarz.slad_juz_jest(pozycje, str(r.get("id")), akcja, notka)
+
+
 def polecenie_rezerwacja(args) -> int:
     """SF-652: odwołanie / potwierdzenie rezerwacji po PEŁNYM id. Sukces = status z odpowiedzi SF. API kalendarza nie
     zostawia śladu na osi, więc Kit dopisuje wewnętrzny wpis na sprawie rezerwacji (z `--notka`, jeśli podana)."""
@@ -4888,7 +4903,7 @@ def polecenie_rezerwacja(args) -> int:
         print(str(blad), file=sys.stderr)
         return 2
     klient, org = _kalendarz_klient(args)
-    _, oczekiwany, slowo = kalendarz.AKCJE_REZERWACJI[akcja]
+    oczekiwany, slowo = kalendarz.AKCJE_REZERWACJI[akcja]
     try:
         r = klient.zmien_rezerwacje(args.rezerwacja.strip().lower(), akcja)
     except BladAPI as blad:
@@ -4905,8 +4920,12 @@ def polecenie_rezerwacja(args) -> int:
         tz = _strefa_kalendarza(klient)
     except BladAPI:
         tz = kalendarz.strefa(None)
-    wpis_id, uwaga = None, None
+    wpis_id, uwaga, byl = None, None, None
     if r.get("ticket_id"):
+        byl = _slad_rezerwacji_jest(klient, r, akcja, notka)
+    if byl:
+        wpis_id = byl
+    elif r.get("ticket_id"):
         try:
             w = klient.wpis(r["ticket_id"], kalendarz.tresc_sladu(r, akcja, tz, notka), widocznosc="internal")
             wpis_id = (w or {}).get("id")
@@ -4917,11 +4936,14 @@ def polecenie_rezerwacja(args) -> int:
     elif notka:
         uwaga = "Rezerwacja nie jest związana ze sprawą — notki nie ma gdzie zapisać (zmiana statusu się udała)."
     if args.json:
-        print(json.dumps({"rezerwacja": r, "wpis_sladu": wpis_id, "uwaga": uwaga}, ensure_ascii=False, indent=2))
+        print(json.dumps({"rezerwacja": r, "wpis_sladu": wpis_id, "slad_istnial": bool(byl), "uwaga": uwaga},
+                         ensure_ascii=False, indent=2))
     else:
         print(f"Rezerwacja {slowo} · Organizacja {org.slug}")
         print(kalendarz.linia_rezerwacji(r, tz))
-        if wpis_id:
+        if byl:
+            print(f"Ślad na sprawie {r['ticket_id']} już jest: wpis {wpis_id} (ta sama zmiana — bez drugiego wpisu).")
+        elif wpis_id:
             print(f"Ślad na sprawie {r['ticket_id']}: wpis {wpis_id} (wewnętrzny).")
         if r.get("kolizja") and r.get("status") != "odwolane":
             print("UWAGA: rezerwacja koliduje z inną w tym slocie — rozstrzygnij, którą zostawić.")

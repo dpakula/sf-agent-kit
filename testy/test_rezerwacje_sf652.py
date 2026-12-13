@@ -1,5 +1,7 @@
 """Kit: `sf-kit rezerwacje` / `sf-kit rezerwacja <id> --odwolaj|--potwierdz` — rezerwacje zasobów bez ręcznego API (SF-652).
 
+v1.1.0 (13.12.2026) - APro Agents / borys-sf · uwagi bramki 2b3cfc4d: niejednoznaczna nazwa zasobu, bez drugiego
+  identycznego śladu przy powtórnym --odwolaj
 v1.0.0 (13.12.2026) - APro Agents / borys-sf
 
 CZEGO PILNUJĄ
@@ -10,7 +12,9 @@ CZEGO PILNUJĄ
   sukces = status z ODPOWIEDZI SF (inny status = kod 1, bez śladu); 404 = kod 1;
 · ślad na osi: wewnętrzny wpis na sprawie rezerwacji z zasobem, terminem w strefie Organizacji i --notka;
   wpis nieudany albo rezerwacja bez sprawy z --notka = kod 3 (zmiana statusu się udała, ślad nie);
-· --notka pusta albo > 500 znaków = kod 2 bez zapytań.
+· --notka pusta albo > 500 znaków = kod 2 bez zapytań;
+· dwa zasoby o tej samej nazwie = kod 2 (nie pierwszy z listy); powtórne --odwolaj, gdy NAJNOWSZY ślad tej rezerwacji
+  to ta sama akcja bez nowej notki = bez drugiego wpisu (wskazany istniejący); błąd odczytu dziennika = ślad i tak.
 
 Uruchomienie: `python3 -m unittest testy.test_rezerwacje_sf652`
 """
@@ -99,6 +103,26 @@ class TestCzysteFunkcje(unittest.TestCase):
         with self.assertRaises(kalendarz.ZleWejscie) as e:
             kalendarz.zasob_po_nazwie(ZASOBY, "garaz")                       # bez dopasowań częściowych
         self.assertIn("garaz-spa (Garaż SPA Łódź)", str(e.exception))
+
+    def test_zasob_niejednoznaczny_to_blad_nie_pierwszy_z_listy(self):
+        dwa = ZASOBY + [{"id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", "slug": "myjnia-2", "nazwa": "Myjnia"}]
+        with self.assertRaises(kalendarz.ZleWejscie):
+            kalendarz.zasob_po_nazwie(dwa, "myjnia ")
+        self.assertEqual(kalendarz.zasob_po_nazwie(dwa, "myjnia-2")["slug"], "myjnia-2")   # slug rozstrzyga
+
+    def test_slad_juz_jest_tylko_gdy_najnowszy_to_ta_sama_akcja(self):
+        z = kalendarz.znacznik_sladu(REZ_ID)
+        odw = {"id": "w1", "created_at": "2026-12-13T10:00:00Z", "content": f"Rezerwacja X na T odwołana {z}."}
+        pot = {"id": "w2", "created_at": "2026-12-13T11:00:00Z", "content": f"Rezerwacja X na T potwierdzona {z}."}
+        cudzy = {"id": "w3", "created_at": "2026-12-13T12:00:00Z",
+                 "content": f"Rezerwacja X na T odwołana {kalendarz.znacznik_sladu(SPRAWA)}."}
+        self.assertIsNone(kalendarz.slad_juz_jest([], REZ_ID, "odwolaj", None))
+        self.assertEqual(kalendarz.slad_juz_jest([odw, cudzy], REZ_ID, "odwolaj", None), "w1")
+        self.assertIsNone(kalendarz.slad_juz_jest([pot, odw], REZ_ID, "odwolaj", None))    # najnowszy = potwierdzenie
+        self.assertEqual(kalendarz.slad_juz_jest([pot, odw], REZ_ID, "potwierdz", None), "w2")
+        self.assertIsNone(kalendarz.slad_juz_jest([odw], REZ_ID, "odwolaj", "nowy powód"))
+        z_notka = {**odw, "content": odw["content"] + "\n\nNotka: test"}
+        self.assertEqual(kalendarz.slad_juz_jest([z_notka], REZ_ID, "odwolaj", "test"), "w1")
 
     def test_notka(self):
         self.assertIsNone(kalendarz.sprawdz_notke(None))
@@ -219,6 +243,23 @@ class TestZmiana(unittest.TestCase):
         self.assertEqual(kod, 3)
         self.assertIn("Rezerwacja odwołana", out)
         self.assertIn("nie zapisał się", err)
+
+    def test_powtorne_odwolanie_bez_drugiego_sladu(self):
+        slad = {"id": "w-stary", "created_at": "2026-12-13T10:00:00Z",
+                "content": f"Rezerwacja Garaż na 19.12.2026 10:00 odwołana {kalendarz.znacznik_sladu(REZ_ID)}."}
+        w = []
+        o = {f"tickets/{SPRAWA}/entries?": {"pozycje": [slad]}, **odpowiedzi()}     # GET dziennika przed POST-em
+        kod, out, _ = uruchom(["rezerwacja", REZ_ID, "--odwolaj"], klient_z(o, w))
+        self.assertEqual(kod, 0)
+        self.assertIn("już jest: wpis w-stary", out)
+        self.assertNotIn(f"tickets/{SPRAWA}/entries", sciezki(w, "POST"))
+
+    def test_dziennik_nieczytelny_slad_i_tak(self):
+        w = []
+        o = {f"tickets/{SPRAWA}/entries?": BladAPI("x", kod=500), **odpowiedzi()}
+        kod, _, _ = uruchom(["rezerwacja", REZ_ID, "--odwolaj"], klient_z(o, w))
+        self.assertEqual(kod, 0)
+        self.assertIn(f"tickets/{SPRAWA}/entries", sciezki(w, "POST"))
 
     def test_json(self):
         kod, out, _ = uruchom(["rezerwacja", REZ_ID, "--potwierdz", "--json"], klient_z(odpowiedzi(), []))

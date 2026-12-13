@@ -1885,7 +1885,8 @@ Co jest w SF dziś:
 
 Uprawnienie: `tickets:update` (notatka rezerwacji niesie kontakt klienta). Kit uznaje zmianę dopiero po statusie
 z odpowiedzi SF. API kalendarza nie zapisuje zmiany na osi, więc **Kit dopisuje wewnętrzny wpis na sprawie
-rezerwacji** (zasób, termin, co zrobiono, `--notka`). Rezerwacja bez sprawy: zmiana idzie, notki nie ma gdzie zapisać
+rezerwacji** (zasób, termin, co zrobiono, `--notka`). Powtórzona ta sama zmiana (najnowszy ślad tej
+rezerwacji to ta sama akcja, bez nowej notki) nie dopisuje drugiego wpisu, tylko wskazuje istniejący. Rezerwacja bez sprawy: zmiana idzie, notki nie ma gdzie zapisać
 (kod 3). **Rezerwacji testowych na cudzym PROD nie ruszaj bez zgody właściciela** — odwołanie widzi klient w kalendarzu.
 Przeniesienia na inny termin Kit jeszcze nie ma (API: `POST /calendar/rezerwacje/{id}/przenies`).
 

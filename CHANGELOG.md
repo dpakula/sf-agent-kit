@@ -64,9 +64,10 @@ Kilka serwisów na jednym szablonie (MG Plaza / Warszawa / Łódź): pierwszą k
 - **`sf-kit rezerwacja <PEŁNE-ID> --odwolaj | --potwierdz [--notka "…"]`**: zmiana po pełnym id. Skrótu Kit nie przyjmuje, bo to zmiana u klienta. Sukces Kit ocenia po statusie z odpowiedzi SF.
 - **Ślad na osi.** API kalendarza nie zapisuje zmiany statusu na sprawie, więc Kit dopisuje wewnętrzny wpis na sprawie rezerwacji: zasób, termin, co zrobiono i `--notka`.
   - Kod 3 oznacza, że status się zmienił, ale śladu nie dało się zapisać (wpis odrzucony albo rezerwacja bez sprawy z `--notka`).
+  - Powtórzona zmiana (najnowszy ślad tej rezerwacji opisuje tę samą akcję, a notka nic nie dokłada) nie dopisuje drugiego identycznego wpisu, tylko wskazuje istniejący. Gdy dziennika sprawy nie da się odczytać, Kit i tak pisze ślad.
 - Uprawnienie jak w API: `tickets:update`. Przy 403 i 503 (brak migracji SF-629) Kit wypisuje zdanie z przyczyną.
 - AGENT.md, temat „kalendarz”: tabela rezerwacji. Zdanie „SF nie ma zasobów ani rezerwacji” zastępuje opis toru SF-629, który jest już na PROD.
-- Testy: `testy/test_rezerwacje_sf652.py` (19), cały zestaw 1073 OK. Mutanty 5/5. Przegląd mieści się w 80 liniach (`rezerwacje`, `rezerwacja` w linii łączonej z kalendarzem).
+- Testy: `testy/test_rezerwacje_sf652.py` (23), cały zestaw nad 0.25.0 zielony. Mutanty 8/8 (biegi bez plików `.pyc`). Przegląd mieści się w 80 liniach (`rezerwacje`, `rezerwacja` dopisane do linii z kalendarzem). Uwagi bramki 2b3cfc4d: test niejednoznacznej nazwy zasobu, usunięte martwe pole `AKCJE_REZERWACJI`, bez drugiego śladu przy powtórzonej zmianie.
 
 ### Kandydat (gałąź `borys/sf628-kit-kalendarz`, 09.12.2026) — `sf-kit kalendarz` i temat „kalendarz” (SF-628, tor SF-629)
 
