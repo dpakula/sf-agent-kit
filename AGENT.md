@@ -1858,7 +1858,7 @@ workery dołączają do nowej wersji w swoim następnym takcie (albo przy najbli
 usługi). Jeśli któryś z nich nie może spaść (np. stoi na własnych łatkach śledzonych), jego
 kolejny takt kończy się odmową i wpisem w dzienniku — kod wspólny jest, decyzje per worker.
 
-#### `sf-kit kalendarz` — kalendarz SF: terminy, wydarzenia, subskrypcje Apple/Google, moje kalendarze (SF-628)
+#### `sf-kit kalendarz` — kalendarz SF: terminy, wydarzenia, subskrypcje Apple/Google, moje kalendarze (SF-628), rezerwacje zasobów (SF-652)
 
 **SF MA KALENDARZ.** Gdy ktoś pyta „czy SF ma kalendarz / terminy / połączenie z Apple albo Google”,
 odpowiedź brzmi: tak, od 26.08.2026 (moduł `calendar`, w panelu „Kalendarz”). 09.12 padła błędna
@@ -1875,13 +1875,25 @@ Co jest w SF dziś:
 | **SF → Apple/Google** (feed ICS) | `sf-kit kalendarz subskrypcje` (lista), `--nowa "iPhone" --do ~/.sf-feed.txt` | adres z tokenem trafia **tylko do pliku 600**; Apple: Plik → Nowa subskrypcja kalendarza; Google: Inne kalendarze → Z adresu URL (Google odświeża rzadko, nawet co kilkanaście godzin) |
 | **Apple/Google/Outlook → SF** (kalendarze ICS osoby) | `sf-kit kalendarz moje-kalendarze [--odswiez ID]`; dodanie: `--dodaj "Nazwa" --z-pliku PLIK`; warstwa w siatce: `--zewnetrzne` | adres `.ics` to sekret: **tylko w pliku**, nigdy w poleceniu ani we wpisie; Kit go nie drukuje, SF trzyma zaszyfrowany i oddaje maskę. Panel SF nie ma jeszcze ekranu „Moje kalendarze”, więc dziś dodaje się je Kitem (albo API). SF pobiera co 30 min, tylko odczyt, warstwę widzi wyłącznie właściciel |
 
-Czego SF **jeszcze nie ma** (tor SF-629, bramka 1 u Damiana): zasobów z godzinami pracy (np. „Garaż SPA Łódź”),
-wolnych terminów i rezerwacji dla formularzy na stronach klientów, kalendarza zewnętrznego Organizacji ani zapisu do
-kalendarza klienta (CalDAV iCloud, Google). **Nie wpisuj wolnych terminów na stronie z głowy** (reguły w HTML,
-`terminy.js`): do czasu toru terminy uzgadnia człowiek, a formularz zbiera prośbę o kontakt.
+**Rezerwacje zasobów (SF-652, moduł SF-629: zasoby z godzinami pracy, np. „Garaż SPA Łódź”, rezerwacja z leada):**
+
+| Co | Polecenie | Uwagi |
+|---|---|---|
+| lista | `sf-kit rezerwacje [--od RRRR-MM-DD] [--do RRRR-MM-DD] [--zasob SLUG\|NAZWA\|ID] [--status do_potwierdzenia\|potwierdzone\|odwolane]` | bez `--od` od wczoraj; `--do` włącznie; najwyżej 500; `KOLIZJA` przy statusie = dwie rezerwacje w jednym slocie |
+| odwołanie | `sf-kit rezerwacja <PEŁNE-ID> --odwolaj [--notka "powód"]` | tylko pełne id (bez skrótów); w feedzie ICS zasobu zostaje 7 dni jako `[odwołane]` |
+| potwierdzenie | `sf-kit rezerwacja <PEŁNE-ID> --potwierdz [--notka "…"]` | kolizja liczona od nowa (przywrócona odwołana może trafić w zajęty slot) |
+
+Uprawnienie: `tickets:update` (notatka rezerwacji niesie kontakt klienta). Kit uznaje zmianę dopiero po statusie
+z odpowiedzi SF. API kalendarza nie zapisuje zmiany na osi, więc **Kit dopisuje wewnętrzny wpis na sprawie
+rezerwacji** (zasób, termin, co zrobiono, `--notka`). Rezerwacja bez sprawy: zmiana idzie, notki nie ma gdzie zapisać
+(kod 3). **Rezerwacji testowych na cudzym PROD nie ruszaj bez zgody właściciela** — odwołanie widzi klient w kalendarzu.
+Przeniesienia na inny termin Kit jeszcze nie ma (API: `POST /calendar/rezerwacje/{id}/przenies`).
+
+Czego SF **jeszcze nie ma**: zapisu do kalendarza klienta (CalDAV iCloud, Google). **Nie wpisuj wolnych terminów na
+stronie z głowy** (reguły w HTML, `terminy.js`): wolne terminy daje SF — `GET /api/v1/public/terminy/{serwis}` (SF-629).
 
 Kody: 0 ok · 1 SF odmówił albo nie potwierdził zapisu · 2 złe dane (nic nie wysłano) · 3 odświeżenie kalendarza
-zewnętrznego zakończone błędem pobrania (treść błędu w wydruku). Pełne trasy API: `API-KALENDARZ-V2-589.md`,
+zewnętrznego zakończone błędem pobrania albo (rezerwacja) status zmieniony, ale ślad na sprawie się nie zapisał. Pełne trasy API: `API-KALENDARZ-V2-589.md`,
 `API-KALENDARZE-ZEWNETRZNE-589.md` w repo SF.
 
 #### `sf-kit os` — oś sprawy (v0.8)

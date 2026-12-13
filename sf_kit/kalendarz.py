@@ -1,5 +1,7 @@
-"""Kalendarz SF w Kicie (SF-628, tor SF-629): siatka, nadchodzące, terminy, wydarzenie, subskrypcje, moje kalendarze.
+"""Kalendarz SF w Kicie (SF-628, tor SF-629): siatka, nadchodzące, terminy, wydarzenie, subskrypcje, moje kalendarze,
+rezerwacje zasobów (SF-652).
 
+v1.1.0 (13.12.2026) - APro Agents / borys-sf · SF-652: rezerwacje zasobów — lista, odwołanie, potwierdzenie
 v1.0.0 (09.12.2026) - APro Agents / borys-sf
 
 Czyste funkcje (okno dat, czas wydarzenia, linie wydruku) — polecenie w `cli.polecenie_kalendarz*`, HTTP w `api.Klient`.
@@ -174,3 +176,86 @@ def linia_subskrypcji(s: dict) -> str:
     stan = "unieważniona" if s.get("revoked_at") else "aktywna"
     uzyta = s.get("last_used_at") or "nigdy"
     return f"{s.get('label') or '(bez etykiety)'}  zakres: {s.get('scope')}  {stan}, ostatnio pobrana: {uzyta}  id: {s.get('id')}"
+
+
+# ── rezerwacje zasobów (SF-652) — trasy `/calendar/rezerwacje…` (SF-629, `router_zasoby.py`) ──
+
+#: Statusy rezerwacji w API i ich etykiety na wydruku.
+STATUSY_REZERWACJI = {"potwierdzone": "potwierdzona", "do_potwierdzenia": "do potwierdzenia", "odwolane": "ODWOŁANA"}
+#: Akcja Kita → (ścieżka akcji w API, status, którego oczekujemy w odpowiedzi, słowo do śladu na osi).
+AKCJE_REZERWACJI = {"odwolaj": ("odwolaj", "odwolane", "odwołana"),
+                    "potwierdz": ("potwierdz", "potwierdzone", "potwierdzona")}
+MAKS_NOTKA = 500
+
+
+def czy_uuid(tekst: str | None) -> bool:
+    """Rezerwację zmieniamy TYLKO po pełnym id — prefiks mógłby trafić w cudzą rezerwację, a to operacja na kliencie."""
+    import uuid
+    try:
+        return str(uuid.UUID(str(tekst or ""))) == str(tekst or "").strip().lower()
+    except ValueError:
+        return False
+
+
+def granica_dnia(tekst: str, nazwa: str, tz: ZoneInfo) -> str:
+    """„RRRR-MM-DD” → początek tego dnia w strefie Organizacji, ISO ze strefą (API filtruje po `starts_at`)."""
+    return datetime.combine(_data(tekst, nazwa), time(0, 0), tzinfo=tz).isoformat()
+
+
+def okno_rezerwacji(od: str | None, do: str | None, tz: ZoneInfo) -> tuple[str | None, str | None]:
+    """`--do` jest WŁĄCZNIE (cały dzień), więc do API idzie początek dnia następnego. Bez `--od` serwer bierze
+    „od wczoraj” — przeszłe rezerwacje trzeba poprosić jawnie."""
+    od_iso = granica_dnia(od, "--od", tz) if od else None
+    do_iso = None
+    if do:
+        koniec = _data(do, "--do") + timedelta(days=1)
+        do_iso = datetime.combine(koniec, time(0, 0), tzinfo=tz).isoformat()
+        if od and _data(do, "--do") < _data(od, "--od"):
+            raise ZleWejscie("--do jest przed --od.")
+    return od_iso, do_iso
+
+
+def zasob_po_nazwie(zasoby: list[dict], wskazanie: str) -> dict:
+    """`--zasob` = id, slug albo dokładna nazwa (bez wielkości liter). Brak/niejednoznaczne = ZleWejscie z listą."""
+    w = wskazanie.strip().lower()
+    trafione = [z for z in zasoby if w in (str(z.get("id", "")).lower(), str(z.get("slug", "")).lower(),
+                                           str(z.get("nazwa", "")).strip().lower())]
+    if len(trafione) == 1:
+        return trafione[0]
+    znane = ", ".join(f"{z.get('slug')} ({z.get('nazwa')})" for z in zasoby) or "(Organizacja nie ma zasobów)"
+    raise ZleWejscie(f"Nie znam zasobu „{wskazanie}”. Zasoby Organizacji: {znane}.")
+
+
+def linia_rezerwacji(r: dict, tz: ZoneInfo) -> str:
+    """„pt 19.12 10:00–11:00  do potwierdzenia  Garaż SPA  Tytuł  · sprawa <id>  id: <id>” (+ [KOLIZJA])."""
+    start, koniec = _czas(r.get("starts_at"), tz), _czas(r.get("ends_at"), tz)
+    kiedy = f"{DNI_TYGODNIA[start.weekday()]} {start:%d.%m %H:%M}" if start else "(bez daty)"
+    if start and koniec and koniec.date() == start.date():
+        kiedy += f"–{koniec:%H:%M}"
+    stan = STATUSY_REZERWACJI.get(r.get("status"), r.get("status") or "?")
+    if r.get("kolizja") and r.get("status") != "odwolane":
+        stan = "KOLIZJA, " + stan
+    sprawa = f"  · sprawa {r['ticket_id']}" if r.get("ticket_id") else ""
+    return f"{kiedy:<20}  {stan:<26} {r.get('zasob_nazwa') or r.get('zasob_slug') or ''}  {r.get('title') or ''}{sprawa}  id: {r.get('id')}"
+
+
+def tresc_sladu(r: dict, akcja: str, tz: ZoneInfo, notka: str | None) -> str:
+    """Wewnętrzny wpis na sprawie rezerwacji — API kalendarza nie zostawia śladu na osi przy zmianie statusu."""
+    start = _czas(r.get("starts_at"), tz)
+    kiedy = f"{start:%d.%m.%Y %H:%M}" if start else "(bez daty)"
+    linie = [f"Rezerwacja {r.get('zasob_nazwa') or r.get('zasob_slug') or 'zasobu'} na {kiedy} "
+             f"{AKCJE_REZERWACJI[akcja][2]} (sf-kit rezerwacja, id {r.get('id')})."]
+    if notka:
+        linie.append(f"Notka: {notka}")
+    return "\n\n".join(linie)
+
+
+def sprawdz_notke(notka: str | None) -> str | None:
+    if notka is None:
+        return None
+    n = notka.strip()
+    if not n:
+        raise ZleWejscie("--notka jest pusta.")
+    if len(n) > MAKS_NOTKA:
+        raise ZleWejscie(f"--notka ma {len(n)} znaków (najwyżej {MAKS_NOTKA}). Dłuższe ustalenia dopisz wpisem na sprawie.")
+    return n

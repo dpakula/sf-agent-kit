@@ -4834,6 +4834,103 @@ def polecenie_kalendarz_moje(args) -> int:
     return 0
 
 
+def _strefa_kalendarza(klient):
+    return kalendarz.strefa(klient.kalendarz_ustawienia().get("domyslna_strefa"))
+
+
+def _blad_rezerwacji(blad: BladAPI, co: str) -> str:
+    if getattr(blad, "kod", None) == 503:
+        return f"{co}: zasoby kalendarza czekają w tej Organizacji na migrację bazy (SF-629)."
+    if getattr(blad, "kod", None) == 403:
+        return (f"{co}: brak uprawnienia tickets:update (lista i zmiany rezerwacji są dla obsługujących leady — "
+                "notatka rezerwacji niesie kontakt klienta).")
+    return f"{co}: {blad}"
+
+
+def polecenie_rezerwacje(args) -> int:
+    """SF-652: rezerwacje zasobów kalendarza (SF-629) — lista z filtrami, `GET /calendar/rezerwacje`."""
+    klient, org = _kalendarz_klient(args)
+    try:
+        tz = _strefa_kalendarza(klient)
+        od, do = kalendarz.okno_rezerwacji(args.od, args.do, tz)
+        zasob = kalendarz.zasob_po_nazwie(klient.kalendarz_zasoby(), args.zasob)["id"] if args.zasob else None
+        lista = klient.rezerwacje(od=od, do=do, zasob=zasob, status=args.status)
+    except kalendarz.ZleWejscie as blad:
+        print(str(blad), file=sys.stderr)
+        return 2
+    except BladAPI as blad:
+        print(_blad_rezerwacji(blad, "Nie udało się pobrać rezerwacji"), file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(lista, ensure_ascii=False, indent=2))
+        return 0
+    okno = f"{args.od or 'od wczoraj'} – {args.do or 'bez końca'}"
+    print(f"Rezerwacje · Organizacja {org.slug} · {okno}" + (f" · {args.status}" if args.status else ""))
+    print("\n".join(kalendarz.linia_rezerwacji(r, tz) for r in lista) if lista else "(brak rezerwacji)")
+    if len(lista) >= 500:
+        print("UWAGA: serwer oddaje najwyżej 500 rezerwacji — zawęź --od/--do albo --zasob.")
+    if lista:
+        print("Zmiana: sf-kit rezerwacja <id> --odwolaj|--potwierdz [--notka \"…\"]")
+    return 0
+
+
+def polecenie_rezerwacja(args) -> int:
+    """SF-652: odwołanie / potwierdzenie rezerwacji po PEŁNYM id. Sukces = status z odpowiedzi SF. API kalendarza nie
+    zostawia śladu na osi, więc Kit dopisuje wewnętrzny wpis na sprawie rezerwacji (z `--notka`, jeśli podana)."""
+    akcja = "odwolaj" if args.odwolaj else "potwierdz"
+    if not kalendarz.czy_uuid(args.rezerwacja):
+        print("Podaj PEŁNE id rezerwacji (uuid z `sf-kit rezerwacje`). Skrótu nie przyjmuję: to zmiana u klienta.",
+              file=sys.stderr)
+        return 2
+    try:
+        notka = kalendarz.sprawdz_notke(args.notka)
+    except kalendarz.ZleWejscie as blad:
+        print(str(blad), file=sys.stderr)
+        return 2
+    klient, org = _kalendarz_klient(args)
+    _, oczekiwany, slowo = kalendarz.AKCJE_REZERWACJI[akcja]
+    try:
+        r = klient.zmien_rezerwacje(args.rezerwacja.strip().lower(), akcja)
+    except BladAPI as blad:
+        if getattr(blad, "kod", None) == 404:
+            print(f"Nie ma takiej rezerwacji w Organizacji {org.slug}.", file=sys.stderr)
+        else:
+            print(_blad_rezerwacji(blad, "SF odmówił zmiany rezerwacji"), file=sys.stderr)
+        return 1
+    if r.get("status") != oczekiwany:
+        print(f"SF nie potwierdził zmiany (status w odpowiedzi: {r.get('status')!r}) — sprawdź `sf-kit rezerwacje`.",
+              file=sys.stderr)
+        return 1
+    try:
+        tz = _strefa_kalendarza(klient)
+    except BladAPI:
+        tz = kalendarz.strefa(None)
+    wpis_id, uwaga = None, None
+    if r.get("ticket_id"):
+        try:
+            w = klient.wpis(r["ticket_id"], kalendarz.tresc_sladu(r, akcja, tz, notka), widocznosc="internal")
+            wpis_id = (w or {}).get("id")
+            if not wpis_id:
+                uwaga = "SF nie potwierdził wpisu-śladu na sprawie (brak id w odpowiedzi)."
+        except BladAPI as blad:
+            uwaga = f"Ślad na sprawie {r['ticket_id']} nie zapisał się: {blad}"
+    elif notka:
+        uwaga = "Rezerwacja nie jest związana ze sprawą — notki nie ma gdzie zapisać (zmiana statusu się udała)."
+    if args.json:
+        print(json.dumps({"rezerwacja": r, "wpis_sladu": wpis_id, "uwaga": uwaga}, ensure_ascii=False, indent=2))
+    else:
+        print(f"Rezerwacja {slowo} · Organizacja {org.slug}")
+        print(kalendarz.linia_rezerwacji(r, tz))
+        if wpis_id:
+            print(f"Ślad na sprawie {r['ticket_id']}: wpis {wpis_id} (wewnętrzny).")
+        if r.get("kolizja") and r.get("status") != "odwolane":
+            print("UWAGA: rezerwacja koliduje z inną w tym slocie — rozstrzygnij, którą zostawić.")
+    if uwaga:
+        print(f"UWAGA: {uwaga}", file=sys.stderr)
+        return 3
+    return 0
+
+
 def _kalendarz_dodaj(args) -> int:
     """Adres `.ics` daje odczyt cudzego kalendarza — czytamy go z PLIKU (nie z argumentu: historia powłoki, kontekst
     agenta), wysyłamy tylko w ciele żądania i nigdzie nie drukujemy. Na ekran idzie maska z odpowiedzi SF."""
@@ -6261,6 +6358,21 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     km.add_argument("--kolor", default=None, metavar="#RRGGBB")
     km.add_argument("--json", action="store_true")
     km.set_defaults(funkcja=polecenie_kalendarz_moje)
+    rz = pod.add_parser("rezerwacje", help="[wykonawca] rezerwacje zasobów kalendarza (np. Garaż): lista z filtrami")
+    rz.add_argument("--od", default=None, metavar="RRRR-MM-DD", help="od tego dnia (domyślnie: od wczoraj)")
+    rz.add_argument("--do", default=None, metavar="RRRR-MM-DD", help="do tego dnia WŁĄCZNIE")
+    rz.add_argument("--zasob", default=None, metavar="SLUG|NAZWA|ID", help="tylko ten zasób")
+    rz.add_argument("--status", default=None, choices=tuple(kalendarz.STATUSY_REZERWACJI))
+    rz.add_argument("--json", action="store_true")
+    rz.set_defaults(funkcja=polecenie_rezerwacje)
+    rj = pod.add_parser("rezerwacja", help="[wykonawca] odwołaj albo potwierdź rezerwację zasobu (ślad na sprawie)")
+    rj.add_argument("rezerwacja", metavar="ID", help="PEŁNE id rezerwacji z `sf-kit rezerwacje`")
+    rj_co = rj.add_mutually_exclusive_group(required=True)
+    rj_co.add_argument("--odwolaj", action="store_true", help="odwołaj (w feedzie ICS zasobu zostaje 7 dni jako [odwołane])")
+    rj_co.add_argument("--potwierdz", action="store_true", help="potwierdź (kolizja liczona od nowa)")
+    rj.add_argument("--notka", default=None, metavar="TEKST", help="powód — trafia do wewnętrznego wpisu na sprawie (≤ 500)")
+    rj.add_argument("--json", action="store_true")
+    rj.set_defaults(funkcja=polecenie_rezerwacja)
     zr = pod.add_parser("zrodla", help="[wykonawca] źródła danych (reklamy): kampanie z leadami SF, dane dzienne, "
                                        "podział kampania→zestaw→reklama, przebiegi")
     zr.add_argument("zrodla", nargs="*", metavar="ZRODLO",
