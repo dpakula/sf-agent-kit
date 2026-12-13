@@ -1,5 +1,8 @@
 """Poczta sprawy — logika bez sieci dla `sf-kit poczta wiadomosci|odpowiedz` (SF-491 1b).
 
+v1.1.0 (10.12.2026) - APro Agents / borys-sf · SF-633: `cialo_konta` + `haslo_z_pliku` — `sf-kit poczta konto ADRES --dla`
+  (owner/admin Organizacji albo superadmin podpina skrzynkę dla członka). Hasło NIGDY z argumentu wiersza poleceń
+  (widać je w `ps` i historii powłoki): plik, standardowe wejście albo pytanie bez echa.
 v1.0.0 (01.12.2026) - APro Agents / borys-sf
 
 Odpowiedź e-mailem na wiadomość sprawy idzie tą samą drogą co edytor w panelu: szkic (`POST /poczta/sprawy/{id}/
@@ -112,3 +115,37 @@ def wiersz(p: dict) -> str:
     strzalka = "←" if p.get("kierunek") == "in" else "→"
     kto = p.get("od") if p.get("kierunek") == "in" else ", ".join(p.get("adresaci") or [])
     return f"{kiedy}  {strzalka} {kto or '?'}  [{p.get('stan')}]  {p.get('temat') or '(bez tematu)'}\n    id: {p.get('id')}"
+
+
+# ── SF-633: skrzynka dla wskazanego członka ───────────────────────────────────────────────────
+
+_UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+
+def to_uuid(wartosc: str) -> bool:
+    return bool(_UUID.match((wartosc or "").strip()))
+
+
+def haslo_z_pliku(tekst: str) -> str:
+    """Hasło z pliku albo standardowego wejścia: pierwsza linia bez końcowego `\\n`/`\\r` (spacje w środku i na brzegach
+    zostają — to część hasła). Pusta = ValueError (bez treści w komunikacie)."""
+    haslo = (tekst or "").split("\n", 1)[0].rstrip("\r")
+    if not haslo:
+        raise ValueError("Pusty plik hasła — pierwsza linia ma zawierać hasło skrzynki.")
+    return haslo
+
+
+def cialo_konta(adres_skrzynki: str, haslo: str, owner_user_id: str, *, wlasciciel: str = "osoba",
+                nazwa: str | None = None, login: str | None = None, imap_host: str | None = None,
+                smtp_host: str | None = None, organizacja_id: str | None = None) -> dict:
+    """Ciało `POST /poczta/konta` (albo `/super-admin/poczta/konta` z `organizacja_id`). Puste pola pomijamy:
+    serwery z domeny adresu wylicza SF (`konta.serwery`), tak samo jak w panelu."""
+    a = adres(adres_skrzynki)
+    if not a:
+        raise ValueError(f"To nie jest adres e-mail: {adres_skrzynki}")
+    if wlasciciel not in ("osoba", "oba"):
+        raise ValueError("--wlasciciel: osoba albo oba (skrzynka Organizacji nie ma osoby-właściciela)")
+    cialo = {"adres": a, "haslo": haslo, "owner_user_id": owner_user_id, "wlasciciel": wlasciciel,
+             "nazwa_wyswietlana": nazwa, "login": login, "imap_host": imap_host, "smtp_host": smtp_host,
+             "organizacja_id": organizacja_id}
+    return {k: v for k, v in cialo.items() if v is not None}

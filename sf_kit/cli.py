@@ -4526,6 +4526,54 @@ def polecenie_poczta_wiadomosci(args) -> int:
     return 0
 
 
+def _haslo_skrzynki(args) -> str:
+    """SF-633: hasło z `--haslo-z-pliku PLIK|-`; bez opcji na terminalu — pytanie bez echa. Nigdy z argumentu."""
+    import getpass
+    if args.haslo_z_pliku == "-":
+        return mod_poczta.haslo_z_pliku(sys.stdin.read())
+    if args.haslo_z_pliku:
+        try:
+            return mod_poczta.haslo_z_pliku(Path(args.haslo_z_pliku).read_text(encoding="utf-8"))
+        except OSError:
+            raise ValueError(f"Nie odczytałem pliku hasła: {args.haslo_z_pliku}") from None
+    if not sys.stdin.isatty():
+        raise ValueError("Podaj hasło: --haslo-z-pliku PLIK (albo `-` = standardowe wejście).")
+    return mod_poczta.haslo_z_pliku(getpass.getpass(f"Hasło skrzynki {args.adres} (bez echa): "))
+
+
+def polecenie_poczta_konto(args) -> int:
+    """SF-633: podepnij skrzynkę DLA członka Organizacji (owner/admin, człowiek) albo — `--super-admin` — w dowolnej
+    Organizacji (`--organizacja-id`). SF loguje się do IMAP i SMTP przed zapisem; złe hasło = nic nie zapisane."""
+    if args.super_admin and not (args.organizacja_id and mod_poczta.to_uuid(args.organizacja_id)
+                                 and mod_poczta.to_uuid(args.dla)):
+        print("--super-admin wymaga --organizacja-id UUID i --dla UUID (członek WSKAZANEJ Organizacji).",
+              file=sys.stderr)
+        return 2
+    try:
+        konf = konfiguracja.wczytaj()
+        klient = _klient(konf, args)
+        if mod_poczta.to_uuid(args.dla):
+            owner = args.dla.strip()
+        else:
+            owner = str(klient.czlonek(mod_poczta.adres(args.dla) or args.dla)["user_id"])
+        haslo = _haslo_skrzynki(args)
+        cialo = mod_poczta.cialo_konta(args.adres, haslo, owner, wlasciciel=args.wlasciciel, nazwa=args.nazwa,
+                                       login=args.login, imap_host=args.imap_host, smtp_host=args.smtp_host,
+                                       organizacja_id=args.organizacja_id if args.super_admin else None)
+        del haslo
+        wynik = klient.podepnij_konto_poczty(cialo, super_admin=args.super_admin)
+    except (ValueError, BladAPI) as blad:
+        print(f"Nie podpiąłem skrzynki: {blad}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(wynik, ensure_ascii=False, indent=2, default=str))
+        return 0
+    print(f"✓ skrzynka {wynik.get('adres')} podpięta dla {args.dla} (konto {wynik.get('id')}, stan {wynik.get('stan')}).")
+    print("  Właściciel " + ("dostał mail" if wynik.get("powiadomiono_wlasciciela") else "NIE dostał maila")
+          + " — hasło zmienia i skrzynkę odłącza on (Poczta → Ustawienia skrzynek).")
+    return 0
+
+
 def polecenie_poczta_odpowiedz(args) -> int:
     """SF-491 1b: odpowiedź e-mailem na wiadomość sprawy — szkic w wątku, opcjonalnie akcept albo wysyłka.
 
@@ -5631,6 +5679,24 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     pq.add_argument("--wyslij", action="store_true", help="po zapisie wyślij (skrzynka bez wymogu akceptu)")
     pq.add_argument("--json", action="store_true", help="wynik JSON na stdout")
     pq.set_defaults(funkcja=polecenie_poczta_odpowiedz)
+    pk = po_pod.add_parser("konto", help="[admin] podepnij skrzynkę DLA członka Organizacji (--dla); hasło z pliku "
+                                         "albo bez echa — SF-633")
+    pk.add_argument("adres", help="adres skrzynki, np. jan@firma.pl")
+    pk.add_argument("--dla", required=True, metavar="EMAIL|UUID", help="właściciel skrzynki: członek Organizacji")
+    pk.add_argument("--haslo-z-pliku", dest="haslo_z_pliku", default=None, metavar="PLIK|-",
+                    help="hasło skrzynki: pierwsza linia pliku (albo `-` = standardowe wejście); bez — pytanie bez "
+                         "echa. Hasła NIE podaje się w argumencie")
+    pk.add_argument("--wlasciciel", default="osoba", choices=("osoba", "oba"),
+                    help="osoba (prywatna) albo oba (udostępniona zespołowi)")
+    pk.add_argument("--nazwa", default=None, help="nazwa wyświetlana nadawcy")
+    pk.add_argument("--login", default=None, help="login, gdy inny niż adres")
+    pk.add_argument("--imap-host", dest="imap_host", default=None, help="serwer IMAP (domyślnie domena adresu)")
+    pk.add_argument("--smtp-host", dest="smtp_host", default=None, help="serwer SMTP (domyślnie domena adresu)")
+    pk.add_argument("--super-admin", dest="super_admin", action="store_true",
+                    help="superadmin: dowolna Organizacja (z --organizacja-id; --dla jako UUID)")
+    pk.add_argument("--organizacja-id", dest="organizacja_id", default=None, metavar="UUID")
+    pk.add_argument("--json", action="store_true", help="wynik JSON na stdout")
+    pk.set_defaults(funkcja=polecenie_poczta_konto)
 
     # ── profil KOORDYNATOR ────────────────────────────────────────────────────
     fl = pod.add_parser("flota", help="[koordynator] agenci tej Organizacji; `flota wersje` — wersje Kita; "
