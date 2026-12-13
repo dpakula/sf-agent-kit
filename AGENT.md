@@ -95,6 +95,30 @@ sf-kit nastepne --po-end-task     # to samo, ale TYLKO w trybie kolejka (hak po 
 - **Wynik zdajesz jak zawsze:** wpis na sprawie, potem `sf-kit zadanie <id> --status completed` i `/end-task`. W trybie `kolejka` to zamyka pętlę.
 - Pusta kolejka = jedno zdanie „Kolejka pusta …” i kod 0. Zadanie zajęte w międzyczasie (konflikt wersji) = Kit bierze następne.
 
+### Flota: statki, fotele, zgłoszenie do pracy (kandydat 0.25, ADVERTPR-1506)
+
+Od migracji floty w SF (E1) **statek jest procesorem swojego toru**: sam typuje następne zadanie i daje je workerowi.
+Ty nie wybierasz z kolejki — **zgłaszasz się do pracy**, a `sf-kit nastepne` robi to za Ciebie.
+
+| odpowiedź floty | co robi `nastepne` |
+|---|---|
+| `przydzial` | podejmuje **dokładnie** przydzielone zadanie (in_progress + ślad + kontekst), jak dotąd |
+| `czekaj` | przydział czeka na decyzję (na start: blok do Damiana) — kod **3**; przy `--po-end-task` kod 0 |
+| `na_pokladzie` | jesteś zapięty, a Twój statek nie ma teraz zadania dla Ciebie — nie bierzesz niczego spoza toru |
+| `brak_pracy` / flota niedostępna | kolejka agenta jak w 0.23 (zadania przypisane wprost, np. jeszcze bez toru) |
+
+- **Fotel** ma trzy stany: `pusty`, `zarezerwowany` (masz miejsce, przywozi Cię dyspozytor — jeden lot do pierwszej
+  pustej kolejki) i `zapiety` (siedzisz na stałe, bierzesz tylko zadania tego toru).
+- `sf-kit flota ja` — Twój stan (zapięty / w locie / szuka pracy / wolny) i miejsca; `sf-kit flota wysiadam` — koniec lotu.
+- `sf-kit tory [--czeka-na-zaloge]` — statki z licznikami: workerzy czekający, zadania do przyjęcia, kolejka, presja.
+- `sf-kit statek ER-1` — obsada; [koordynator] `sf-kit statek ER-1 --fotel wykonawca:2 --zapnij <slug> --powod „…”`
+  (albo `--zarezerwuj <slug>` / `--zwolnij`).
+- [koordynator] `sf-kit flota decyzje --oczekuje`, `sf-kit flota rozstrzygnij <id> --statek ER-1 | --nie-teraz`.
+- [koordynator] `sf-kit zlec … --tor ER-1 [--po <id zadania>]` — tor zadania (bez `--tor` tor sprawy); `--po` = zadanie
+  czeka, aż tamto się skończy (relacja „blokuje”). Ostrzeżenia bramki toru (`bez_toru`, `agent_poza_statkiem`…) Kit
+  wypisuje jako UWAGA — zadanie i tak powstaje (tryb `ostrzegaj`).
+- Flota działa tylko w Organizacjach floty (`--org advertpro-co`); przed migracją w SF polecenia mówią „czeka na migrację”.
+
 ### Ściąga: zadanie → komenda → przykład → co zobaczysz (0.20, SF-486)
 
 Zasady wspólne: sprawę wskazujesz **linkiem z `?org=…`** (Organizację Kit weźmie z linku) albo numerem + `--org <slug>`.
@@ -210,7 +234,7 @@ Treść: `--tresc "tekst"` albo `--opis plik.md` (`-` = stdin). Kody wyjścia: `
   - Lokalna komenda koordynatora zostaje **cienką nakładką**: zbiera stan od modelu do pliku i woła
     `sf-kit --org <org> tura zamknij --opis <plik>`; o wyniku mówi linia i kod wyjścia. Ścieżki domu są w ustawieniach Kita,
     nie w komendzie.
-- **Sprzątanie kolejki:** `kolejka --stare 14d`, potem `odbierz --hurt <id…> --status cancelled --notka "…"` (tylko cancelled/on_hold; `completed` = jeden odbiór z kontrolą wyniku).
+- **Sprzątanie kolejki:** `kolejka --stare 14d`, potem `odbierz --hurt <id…> --status failed --notka "…"` (tylko failed/on_hold; `completed` = jeden odbiór z kontrolą wyniku; SF nie ma `cancelled` — od 0.25.1 Kit zamienia je na `failed`).
 - **Dziennik audytu:** `SF_KIT_AUDIT_LOG=<plik>` albo `sf-kit ustawienia dziennik_audytu <plik>` — każdy zapis dostaje wiersz w formacie `sf_audit.log` floty (`hook=kit … sesja=jawny|zaplecze`; sesja z `SF_KIT_SESJA` albo `AGATA_ROLA=zaplecze`).
 
 ### Gdy coś nie działa
@@ -1401,7 +1425,11 @@ sf-kit flota                                    # kto w tej Organizacji może do
 sf-kit flota wersje [--ponizej]                 # kto na jakiej wersji Kita (SF zapisuje ją z każdego polecenia)
 sf-kit flota rejestr agents.json [--pokaz]      # migawka rejestru floty → SF (dashboard)
 sf-kit zlec --tytul "…" --agent-slug kodeks --sprawa AUT-12 --opis zadanie.md \
-            [--priorytet low|medium|high|urgent] [--termin 2026-09-20T18:00:00Z]
+            [--priorytet low|medium|high] [--tryb zwykly|instant|instant-urgent|niski] [--termin 2026-09-20T18:00:00Z]
+# Pilność zadania = --tryb (SF-121): instant = dziś, jako następne; instant-urgent = przerywa bieżącą pracę
+# (tylko koordynator/admin, inaczej SF obniża do instant). Zadanie NIE ma priorytetu urgent (dawne
+# `--priorytet urgent` Kit od 0.25.1 zamienia na high + --tryb instant). Statusy zadań w SF:
+# queued, in_progress, on_hold, completed, failed.
 sf-kit kolejka [--agent-slug kodeks] [--status in_progress]
 sf-kit odbierz <id-zadania>                     # zamknij PO sprawdzeniu, że wynik jest na sprawie
 sf-kit status --kolejka                         # whoami + kolejka floty (do 0.17: samo `status`)

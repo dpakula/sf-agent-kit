@@ -1078,7 +1078,8 @@ class Klient:
     def zaloz_zadanie(self, *, tytul: str, agent_id: str, ticket_id: str,
                       tresc: str | None = None, skrot: str | None = None,
                       priorytet: str = "medium", termin: str | None = None,
-                      projekt: str | None = None, kategoria: str | None = None) -> dict:
+                      projekt: str | None = None, kategoria: str | None = None,
+                      tor: str | None = None, tryb_wykonania: str | None = None) -> dict:
         """Zadanie dla agenta, ZAWSZE na sprawie. To jedyna droga zakładania zadań w SF.
 
         `ticket_id` jest tu wymagany po stronie Kitu, choć API pozwala go pominąć — twarda
@@ -1092,10 +1093,47 @@ class Klient:
         }
         for klucz, wartosc in (("body_md", tresc), ("short_desc", skrot),
                                ("deadline", termin), ("project_code", projekt),
-                               ("category", kategoria)):
+                               ("category", kategoria), ("tor", tor), ("tryb_wykonania", tryb_wykonania)):
             if wartosc:
                 cialo[klucz] = wartosc
         return self._wywolaj("POST", "tasks", cialo=cialo)
+
+    def relacja(self, *, zrodlo: tuple[str, str], cel: tuple[str, str], rodzaj: str) -> dict:
+        """`POST /relacje` (SF-399): `zrodlo` <rodzaj> `cel`, np. zadanie A `blokuje` zadanie B (0.25, ADVERTPR-1506)."""
+        return self._wywolaj("POST", "relacje", cialo={
+            "zrodlo": {"typ": zrodlo[0], "id": zrodlo[1]}, "cel": {"typ": cel[0], "id": cel[1]}, "rodzaj": rodzaj})
+
+    # ── flota: statki, fotele, zgłoszenia, dyspozytor (0.25, ADVERTPR-1506 E2) ─────────────────────
+
+    def flota_zglos(self) -> dict:
+        """`POST /flota/zgloszenia` — „szukam pracy”: przydzial | czekaj | brak_pracy | na_pokladzie."""
+        return self._wywolaj("POST", "flota/zgloszenia")
+
+    def flota_ja(self) -> dict:
+        return self._wywolaj("GET", "flota/ja")
+
+    def flota_statki(self) -> list:
+        return self._wywolaj("GET", "flota/statki")
+
+    def flota_statek(self, znak: str) -> dict:
+        return self._wywolaj("GET", f"flota/statki/{urllib.parse.quote(znak)}")
+
+    def flota_fotel(self, znak: str, miejsce: str, *, stan: str, agent: str | None, powod: str,
+                    uslugowy: bool = False) -> dict:
+        return self._wywolaj("PUT", f"flota/statki/{urllib.parse.quote(znak)}/fotele/{urllib.parse.quote(miejsce)}",
+                             cialo={"stan": stan, "agent": agent, "powod": powod, "uslugowy": uslugowy})
+
+    def flota_tory(self) -> list:
+        return self._wywolaj("GET", "flota/tory")
+
+    def flota_decyzje(self, *, wynik: str | None = None) -> list:
+        return self._wywolaj("GET", "flota/decyzje" + (f"?wynik={urllib.parse.quote(wynik)}" if wynik else ""))
+
+    def flota_rozstrzygnij(self, decyzja_id: int, statek: str | None) -> dict:
+        return self._wywolaj("POST", f"flota/decyzje/{int(decyzja_id)}", cialo={"statek": statek})
+
+    def flota_wysiadam(self) -> dict:
+        return self._wywolaj("POST", "flota/loty/biezacy/koniec")
 
     def wpisy_sprawy(self, ticket_id: str, *, limit: int = 100, offset: int = 0) -> dict:
         """Dziennik sprawy — do sprawdzenia, czy wynik zadania w ogóle na niej wylądował."""

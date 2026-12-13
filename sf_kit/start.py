@@ -1,5 +1,7 @@
 """`sf-kit start` — przygotuj bieżący katalog do pracy z asystentem (ADVERTPR-987, 0.15.1).
 
+v1.3.0 (02.12.2026) - APro Agents / borys-sf · Kit 0.25.1 (ADVERTPR-1523 AU-1 U1): niespójne znaczniki = odmowa
+    zapisu tego pliku zamiast kasowania tekstu człowieka; kopia `.sf-kit-bak` i zapis atomowy
 v1.2.0 (12.11.2026) - APro Agents / arek · Kit 0.20.2 (SF-486 pkt 18): w sekcji przegląd Kita generowany z parsera,
     nagłówek zależny od profilu (asystent / agent), zapamiętane katalogi → `start --odswiez` po `update`
 v1.1.0 (09.10.2026) - APro Agents / borys-sf · instrukcja dla agenta = AGENT.md (SF-282)
@@ -22,7 +24,8 @@ które Claude Code i Codex czytają same:
 CUDZA TREŚĆ ZOSTAJE
 ═══════════════════
 Nasza sekcja siedzi między znacznikami `<!-- sf-kit:start -->` i `<!-- sf-kit:end -->`.
-Ponowne `start` podmienia tylko ją; resztę pliku zostawia bajt w bajt. `settings.json`
+Ponowne `start` podmienia tylko ją; resztę pliku zostawia bajt w bajt. Niespójne znaczniki = plik
+bez zmian i komunikat; przed zmianą kopia `CLAUDE.md.sf-kit-bak` (0.25.1, moduł `sekcja`). `settings.json`
 czytamy i dopisujemy regułę; zepsutego JSON-a NIE nadpisujemy (człowiek mógł tam mieć
 coś ważnego) — mówimy, co dopisać ręcznie.
 """
@@ -30,6 +33,8 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+
+from . import sekcja as _sekcja
 
 ZNACZNIK_START = "<!-- sf-kit:start — tę sekcję zapisuje `sf-kit start`; zmiany w niej nadpisze -->"
 ZNACZNIK_KONIEC = "<!-- sf-kit:end -->"
@@ -139,17 +144,12 @@ W PowerShellu (Windows bez Git Bash) heredoc nie istnieje — ten sam tekst poda
 
 
 def wstaw_sekcje(istniejacy: str | None, sekcja: str) -> str:
-    """Plik z naszą sekcją: podmiana między znacznikami albo dopisanie na końcu."""
-    if not istniejacy:
-        return sekcja
-    poczatek = istniejacy.find(ZNACZNIK_START)
-    koniec = istniejacy.find(ZNACZNIK_KONIEC, poczatek if poczatek >= 0 else 0)
-    if poczatek >= 0 and koniec > poczatek:
-        koniec += len(ZNACZNIK_KONIEC)
-        if istniejacy[koniec:koniec + 1] == "\n":
-            koniec += 1
-        return istniejacy[:poczatek] + sekcja + istniejacy[koniec:]
-    return istniejacy.rstrip("\n") + "\n\n" + sekcja
+    """Plik z naszą sekcją: podmiana między znacznikami albo dopisanie na końcu.
+
+    Niespójne znaczniki (osierocony start, zdublowana sekcja) → `sekcja.NiespojneZnaczniki`: do 0.25.0 drugi
+    przebieg kasował tu tekst człowieka od starego znacznika do końca nowej sekcji (AU-1 U1, ADVERTPR-1523).
+    """
+    return _sekcja.wstaw(istniejacy or "", sekcja, ZNACZNIK_START, ZNACZNIK_KONIEC)
 
 
 class ZepsutyPlik(Exception):
@@ -233,9 +233,14 @@ def przygotuj(katalog: Path, *, org_slug: str, org_nazwa: str, readme: Path,
     for nazwa in PLIKI_INSTRUKCJI:
         plik = katalog / nazwa
         stary = plik.read_text(encoding="utf-8") if plik.exists() else None
-        nowy = wstaw_sekcje(stary, sekcja)
+        try:
+            nowy = wstaw_sekcje(stary, sekcja)
+        except _sekcja.NiespojneZnaczniki as blad:
+            raport.append(f"  {nazwa:<22} NIE ZMIENIONY ({blad}) — "
+                          f"{_sekcja.jak_naprawic(ZNACZNIK_START, ZNACZNIK_KONIEC)}")
+            continue
         if nowy != stary:
-            plik.write_text(nowy, encoding="utf-8")
+            _sekcja.zapisz(plik, nowy, stary)
         raport.append(f"  {nazwa:<22} {'zapisany' if stary is None else ('bez zmian' if nowy == stary else 'zaktualizowana sekcja Kita')}")
 
     ustawienia = katalog / ".claude" / "settings.json"
