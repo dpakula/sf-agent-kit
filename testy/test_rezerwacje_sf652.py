@@ -1,5 +1,6 @@
 """Kit: `sf-kit rezerwacje` / `sf-kit rezerwacja <id> --odwolaj|--potwierdz` — rezerwacje zasobów bez ręcznego API (SF-652).
 
+v1.1.1 (13.12.2026) - APro Agents / borys-sf · luka z bramki a7858a70: akcja polecenia w kontroli śladu
 v1.1.0 (13.12.2026) - APro Agents / borys-sf · uwagi bramki 2b3cfc4d: niejednoznaczna nazwa zasobu, bez drugiego
   identycznego śladu przy powtórnym --odwolaj
 v1.0.0 (13.12.2026) - APro Agents / borys-sf
@@ -253,6 +254,18 @@ class TestZmiana(unittest.TestCase):
         self.assertEqual(kod, 0)
         self.assertIn("już jest: wpis w-stary", out)
         self.assertNotIn(f"tickets/{SPRAWA}/entries", sciezki(w, "POST"))
+
+    def test_inna_akcja_w_dzienniku_daje_nowy_slad(self):
+        """Luka z bramki a7858a70: polecenie musi przekazać do kontroli śladu SWOJĄ akcję — najnowszy ślad
+        „potwierdzona” nie wstrzymuje śladu odwołania (mutant z zamienioną akcją przeżywał)."""
+        slad = {"id": "w-pot", "created_at": "2026-12-13T10:00:00Z",
+                "content": f"Rezerwacja Garaż na 19.12.2026 10:00 potwierdzona {kalendarz.znacznik_sladu(REZ_ID)}."}
+        for argv, pisze in ((["--odwolaj"], True), (["--potwierdz"], False)):
+            w = []
+            o = {f"tickets/{SPRAWA}/entries?": {"pozycje": [slad]}, **odpowiedzi()}
+            kod, _, _ = uruchom(["rezerwacja", REZ_ID, *argv], klient_z(o, w))
+            self.assertEqual(kod, 0, argv)
+            self.assertEqual(f"tickets/{SPRAWA}/entries" in sciezki(w, "POST"), pisze, argv)
 
     def test_dziennik_nieczytelny_slad_i_tak(self):
         w = []
