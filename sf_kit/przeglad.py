@@ -65,6 +65,8 @@ LACZONE = (
                               "z rejestrów w kodzie: moduły, kontrakty, konektory, kanały, uprawnienia (`komponenty`, superadmin)"),
     (("kalendarz",), "kalendarz SF: siatka, nadchodzące, terminy, wydarzenie, subskrypcje Apple/Google, moje kalendarze ICS"),
     (("relacje", "przypnij", "odepnij"), "sprawa w sprawie: co sprawa zawiera i czego jest częścią; przypnij / odepnij relację"),
+    (("wpis", "alert"), "dopisz postęp albo odpowiedź do sprawy (`wpis`) / alert czujki: blok w Konsoli + push → e-mail → SMS "
+                        "u członków Organizacji, ślad na sprawie (`alert`)"),
     (("krok", "tura"), "kroki rozgrywki (nowy, zamknij) i zamknięcie tury jednym poleceniem: stan, kickoffy, pomiar, "
                        "ślad decyzji, closed, dziennik, commit"),
 )

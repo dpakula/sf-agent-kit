@@ -116,6 +116,9 @@ class Konfiguracja:
     rejestr_floty: str = ""
     #: 0.23: katalog czujki tempa (`<katalog>/<slug>.json`). Pusty = env `SF_KIT_TEMPO`, potem `~/tracking/tempo`.
     tempo_katalog: str = ""
+    #: SF-607 e1 (0.25): krótka nazwa tej maszyny w podpisie alertu `imię@maszyna` (np. `M5`, `b5c3`). Pusty =
+    #: env `SF_KIT_MASZYNA`, potem nazwa hosta (VPS OVH `vps-b5c3dac1-…` → `b5c3`).
+    maszyna: str = ""
 
     def braki(self) -> list[str]:
         """Czego brakuje, żeby worker mógł ruszyć. Pusta lista = wszystko jest.

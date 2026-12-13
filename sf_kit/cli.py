@@ -27,6 +27,7 @@ from . import config as konfiguracja
 #: Trzy profile opisuje i wybiera `onboarding` — w Kicie od rundy 2 ADVERTPR-960
 #: (26.09) logika `init` tam mieszka, a `cli` tylko ją woła.
 from . import klucz as magazyn_klucza
+from . import alerty
 from . import asystent
 from . import flow
 from . import os_czasu
@@ -2224,6 +2225,71 @@ def _adresat_bloku(klient: Klient, konf, wskazanie: str | None) -> str | None:
     if konsola._UUID.match(wskazanie):
         return wskazanie
     return str(klient.czlonek(wskazanie)["user_id"])
+
+
+def _adresaci_alertu(klient: Klient, wskazania: list[str]) -> list[str]:
+    """`--do` → id kont członków TEJ Organizacji. E-mail spoza Organizacji = `alerty.ZleWejscie` (kod 2, nic nie wysłane);
+    id konta sprawdza SF (422 `adresat_spoza_organizacji`)."""
+    ids: list[str] = []
+    for w in wskazania:
+        w = (w or "").strip()
+        if not w:
+            continue
+        if alerty.czy_uuid(w):
+            ids.append(w)
+            continue
+        try:
+            ids.append(str(klient.czlonek(w)["user_id"]))
+        except BladAPI as blad:
+            if getattr(blad, "kod", None) == 404:
+                raise alerty.ZleWejscie(f"{w} nie jest członkiem tej Organizacji — alert idzie tylko do członków") from None
+            raise
+    return ids
+
+
+def polecenie_alert(args) -> int:
+    """`sf-kit alert [SPRAWA] --tytul …` — alert z eskalacją (SF-607 e1 nad SF-598); opis w `alerty.py`."""
+    konf = konfiguracja.wczytaj()
+    tresc = _opis_z_wejscia(args)          # PRZED siecią: zła ścieżka / pusty stdin = kod 2 bez ruchu w SF
+    org_z_linku = flow.organizacja_z_linku(args.sprawa) or "" if args.sprawa and flow.sprawa_z_linku(args.sprawa) else ""
+    klient, org = _klient_dla_zapisu(konf, args, org_z_linku)
+    try:
+        slug, email = getattr(org, "agent_slug", None), None
+        if not slug and not (args.autor or "").strip():
+            email = _tozsamosc(klient).konto_email     # klucz osobisty: SF nie podaje sluga agenta
+        podpis = alerty.autor(podany=args.autor, slug=slug, email=email,
+                              maszyna_=alerty.maszyna(getattr(konf, "maszyna", "") or ""))
+        sprawa_id = str(_sprawa_dla_zapisu(klient, args.sprawa)[0]["id"]) if args.sprawa else None
+        cialo = alerty.cialo(tytul=args.tytul, tresc=tresc, priorytet=args.priorytet, autor_=podpis,
+                             zrodlo=args.zrodlo, adresaci=_adresaci_alertu(klient, args.do or []),
+                             ticket_id=sprawa_id)
+    except (alerty.ZleWejscie, ValueError) as blad:
+        return nawyki.blad(args, str(blad), 2)
+    except BladAPI as blad:
+        return nawyki.blad(args, f"alert nie wysłany: {blad}", 1)
+    try:
+        odp = klient.alert(cialo)
+    except BladAPI as blad:
+        return nawyki.blad(args, f"alert nie wysłany: {blad}", 1)
+    ok, zdanie = alerty.podsumowanie(odp, len(cialo["adresaci"]))
+    braki: list[str] = []
+    wpis_id = None
+    if ok and sprawa_id and not args.bez_wpisu:
+        # Wpis po alercie: alert jest ważniejszy; brak wpisu = kod 3 (częściowo), nie cofanie alertu.
+        try:
+            wpis_id = (klient.wpis(sprawa_id, alerty.tresc_wpisu(cialo), widocznosc="internal") or {}).get("id")
+        except BladAPI as blad:
+            braki.append(f"wpis na sprawie: {blad}")
+    if args.json:
+        print(json.dumps({**(odp if isinstance(odp, dict) else {}), "autor": cialo["autor"], "wpis_id": wpis_id,
+                          "braki": braki}, ensure_ascii=False, indent=2, default=str))
+    else:
+        print(("✓ " if ok else "✗ ") + zdanie + f" · {cialo['autor']}")
+        for b in braki:
+            print(f"UWAGA {b}", file=sys.stderr)
+    if not ok:
+        return 3
+    return 3 if braki else 0
 
 
 def polecenie_krok_nowy(args) -> int:
@@ -5924,6 +5990,28 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                     help="odpowiedź W WĄTKU pod wpisem: id, jego początek (≥ 6 znaków) albo link …#wpis-<id> "
                          "(np. pod szkicem, który człowiek zaakceptował); bez --zalacz")
     wp.set_defaults(funkcja=polecenie_wpis)
+
+    # SF-607 e1 (0.25): alert z eskalacją dla czujek każdej Organizacji (SF-598 `POST /console/alerty`).
+    al = pod.add_parser("alert", help="[agent] alert czujki: blok w Konsoli + push → e-mail → SMS u członków "
+                                      "Organizacji, ślad na sprawie")
+    al.add_argument("sprawa", nargs="?", default=None,
+                    help="sprawa systemu (numer, identyfikator albo link z ?org=…): kotwica bloku + wpis w dzienniku; "
+                         "bez sprawy blok kotwiczy na Organizacji")
+    al.add_argument("--tytul", required=True, metavar="TEKST", help="sedno alertu (≤ 200 znaków; trafia też do SMS)")
+    al.add_argument("--tresc", default=None, metavar="TEKST|PLIK|-",
+                    help="szczegóły; `-` = ze standardowego wejścia (szczegóły czujki NIE w argumencie procesu)")
+    al.add_argument("--opis", default=None, metavar="PLIK", help="szczegóły z pliku (albo `-` = stdin)")
+    al.add_argument("--priorytet", choices=alerty.PRIORYTETY, default=None,
+                    help="urgent | high | medium | low; brak = priorytet domyślny Organizacji")
+    al.add_argument("--do", action="append", default=[], metavar="EMAIL|ID",
+                    help="adresat — członek Organizacji (można powtórzyć); brak = adresaci z ustawień eskalacji")
+    al.add_argument("--autor", default=None, metavar="IMIĘ@MASZYNA",
+                    help="kto mówi (prefiks SMS-a); domyślnie <slug agenta>@<maszyna> (ustawienie `maszyna`)")
+    al.add_argument("--zrodlo", default=None, metavar="NAZWA", help="identyfikator czujki do śladu, np. disk-alert-b5c3")
+    al.add_argument("--bez-wpisu", dest="bez_wpisu", action="store_true",
+                    help="nie dopisuj wpisu wewnętrznego na sprawie (sam blok i drabina)")
+    al.add_argument("--json", action="store_true", help="wynik jako JSON (bloki, priorytet, plan, wpis_id)")
+    al.set_defaults(funkcja=polecenie_alert)
 
     # SF-184: raport (SITREP i podobne) — dane w blokach, nie HTML; styl renderuje SF.
     rp = pod.add_parser("raport", help="[asystent] raport na sprawie: Markdown z blokami "

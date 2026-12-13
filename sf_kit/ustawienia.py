@@ -46,6 +46,7 @@ LOKALNE = {
     "tura_dziennik": "dziennik dnia dla `tura zamknij`, {data} = RRRR-MM-DD; pusty = brak (SF-574)",
     "tura_repo": "repozytorium, w którym `tura zamknij` zatwierdza zmiany; pusty = bez commita (SF-574)",
     "tura_commit": "pliki | wszystko — co zatwierdza `tura zamknij` (SF-574)",
+    "maszyna": "krótka nazwa maszyny w podpisie `sf-kit alert` (imię@maszyna, np. M5); pusty = nazwa hosta (SF-607)",
 }
 AUTO_UPDATE = ("off", "patch")
 TURA_COMMIT = ("pliki", "wszystko")

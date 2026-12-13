@@ -18,6 +18,7 @@ sf-kit zglos --tytul "Konspekt kursu: moduł 3" --opis opis.md --zalacz konspekt
 
 ## Praca do istniejącej sprawy
 - Postęp / wynik dla zespołu: `sf-kit wpis <sprawa> --opis plik.md` (albo `--opis -` i treść na wejściu).
+- Alarm czujki (coś przestało działać): `echo "$SZCZEGOLY" | sf-kit alert <sprawa systemu> --tytul "…" --priorytet high --tresc -`. Adresaci dostają blok w Konsoli i drabinę push → e-mail → SMS. Nie wysyłaj alarmu samym mailem ani Telegramem.
 - Odpowiedź w sprawie: `sf-kit odpowiedz <sprawa> --opis plik.md` — **domyślnie widzi ją klient**; notatka tylko dla zespołu: `--wewn`. Odpowiedź na blok „Do Ciebie”: `--blok #NUMER`.
 - Pliki dla klienta: `sf-kit odpowiedz <sprawa> --opis plik.md --zalacz plik1 plik2` — jedna WIADOMOŚĆ z plikami, klient dostaje ją mailem.
 - Pliki dla zespołu: `sf-kit zalacz <sprawa> plik1 plik2` (opcjonalnie `--notka "…"`) — notatka wewnętrzna, **klient tych plików nie widzi**. Odmowę SF (rozmiar, rodzaj pliku) Kit pokaże wprost — wtedy powiedz o tym człowiekowi, nie zmieniaj rozszerzenia „na siłę”.

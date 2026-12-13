@@ -452,6 +452,11 @@ class Klient:
     #: Sufit strony `GET /tickets` (`per_page` ≤ 100 po stronie SF).
     SPRAW_NA_STRONE = 100
 
+    def alert(self, cialo: dict) -> dict:
+        """SF-598/SF-607 e1: `POST /console/alerty` — blok `info` u adresatów + drabina push → e-mail → SMS.
+        → `{priorytet, bloki: [{id, numer, adresat}], plan}`; 422 = adresat spoza Organizacji / eskalacja wyłączona."""
+        return self._wywolaj("POST", "console/alerty", cialo=cialo)
+
     def czlonek(self, email: str) -> dict:
         """SF-170: członek TEJ Organizacji po adresie → `{user_id, email, nazwa}`; 404 = nie członek."""
         return self._wywolaj("GET", "tenants/biezaca/czlonek?" + urllib.parse.urlencode({"email": email}))
