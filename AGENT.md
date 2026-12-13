@@ -2039,6 +2039,81 @@ Chodzą na atrapie SalesForge — bez sieci i bez dotykania czyichkolwiek spraw.
 
 ---
 
+### 10b. Czujki, alerty i zdrowie systemów (moduł Czujki, SF-607 · SF-639)
+
+Na pytania właściciela typu „czy alerty systemów trafiają do SalesForge?”, „jakie mamy czujki?”, „gdzie to widać?”
+odpowiadasz z tego rozdziału. Stan wdrożenia pochodzi z paczki PROD 11.12 nr 2. Gdy rozdział mówi „nie ma na PROD”,
+nie obiecuj tego użytkownikowi, tylko podaj sprawę, na której to powstaje.
+
+**Czym jest moduł Czujki.** Biblioteka SalesForge dla każdej Organizacji. Pilnuje, czy serwisy i usługi
+(strona klienta, API, kopia zapasowa, dysk serwera) żyją, a gdy przestają, powiadamia ludzi. Składa się z dwóch warstw:
+
+1. **Alerty z eskalacją (SF-598): są na PROD.** Każda czujka, skrypt albo agent może zgłosić alert. SalesForge
+   zakłada wtedy blok `info` w Konsoli adresatów i prowadzi **drabinę eskalacji**, czyli kolejne kanały aż do reakcji:
+
+   | priorytet | co wychodzi |
+   |---|---|
+   | `urgent` | push + e-mail + SMS od razu, także w ciszy nocnej |
+   | `high` | push → po 5 min bez reakcji e-mail → po kolejnych 5 min SMS |
+   | `medium` (domyślny) | push → po 15 min e-mail → po kolejnych 15 min SMS |
+   | `low` | sam push, bez eskalacji |
+
+   Reakcją jest **otwarcie albo zamknięcie bloku w Konsoli**. Od tej chwili kolejne kroki nie idą. Cisza nocna
+   (23–07 czasu PL) wstrzymuje SMS dla `high` i `medium` do 07:00. Dobowy limit SMS jest ustawieniem Organizacji.
+   Progi, domyślnych adresatów i priorytet domyślny ustawia owner albo admin: `GET/PUT /api/v1/console/alerty/ustawienia`.
+
+2. **Rejestr czujek (SF-607 E1–E5): NIE ma go na PROD.** Obejmuje węzły (serwery z sondą), usługi per Organizacja,
+   sondy z pulsem, odbiorców per usługa, log wyników, awarie z histerezą (2 błędy otwierają, 2 × OK zamyka), kanarka
+   i webhook UptimeRobot. Kod czeka na gałęziach `borys/sf607-*` na migrację i wdrożenie, a panel „Czujki” (E3) czeka
+   na akcept makiety. Do tego czasu trasy `/api/v1/czujki/*` na PROD odpowiadają 404. To jest stan wdrożenia, a nie awaria.
+
+**Jak zgłosić alert (działa dziś):**
+
+```bash
+# czujka dysku na serwerze — szczegóły ze stdin, nie w argumencie procesu
+df -h / | sf-kit alert SF-607 --tytul "b5c3: dysk 95 %" --tresc - --priorytet high --zrodlo disk-alert-b5c3
+# bez sprawy: blok zakotwiczony na Organizacji, adresaci z ustawień eskalacji
+sf-kit alert --tytul "SECO PROD: digest nie wyszedł" --priorytet medium --zrodlo seco-digest
+```
+
+`sf-kit alert` woła `POST /api/v1/console/alerty` i potrzebuje uprawnienia `console:write` albo `console:box:create`.
+Adresat (`--do`) musi być członkiem tej samej Organizacji, inaczej SF odmawia. Bez `--do` alert dostają adresaci
+z ustawień eskalacji. Na sprawie Kit dopisuje wpis wewnętrzny (`--bez-wpisu` go wyłącza).
+
+**Dokąd idą alerty dzisiaj.** Trafiają **do SalesForge tylko wtedy, gdy czujka woła `sf-kit alert` albo
+`POST /console/alerty`**. Stare czujki skryptowe na serwerach (cron, `disk-alert.sh`, `backup-check`, iris-notify)
+w większości tego nie robią. Inwentaryzacja z 11.12 na SF-607 (wpis 0934b4c6) znalazła:
+- cron bez klucza Kita (`HOME` inny niż konta agenta), przez co „Nie mam klucza” ginie w `>/dev/null`;
+- brak polecenia `mail` na serwerze, przez co alarm o dysku nie wychodzi;
+- kopię zapasową bez `pipefail`, czyli 20-bajtowy plik i wynik „OK”;
+- iris-notify jako plik w skrzynce, który nikt nie czyta.
+
+Jeśli właściciel pyta o konkretny alert, sprawdź, czy jego czujka woła SF. Nie wnioskuj z tego, że skrypt się uruchomił.
+
+**Jak dodać czujkę (dziś, bez modułu E1):** skrypt sprawdza warunek i przy błędzie woła `sf-kit alert` z `--zrodlo`
+(stały identyfikator czujki) i sprawą systemu. Trzy warunki, bez których czujka milczy:
+1. Uruchom ją z tym samym środowiskiem co cron (`env -i HOME=<dom agenta> …`) i sprawdź, że widzi klucz Kita.
+2. Nie łykaj błędów (`set -o pipefail`, bez `>/dev/null 2>&1` na wywołaniu alertu).
+3. Raz wywołaj ją z wymuszonym błędem i zobacz blok w Konsoli adresata. Czujka bez sprawdzonego doręczenia się nie liczy.
+
+Po wdrożeniu SF-607 E1 czujki będą się zakładać jako usługi w panelu „Czujki”, a sonda (E2) sama zgłosi wynik i puls.
+Ten rozdział zostanie wtedy uzupełniony.
+
+| pojęcie czujek | jednym zdaniem |
+|---|---|
+| **Czujka** | sprawdzenie jednego warunku (czy strona odpowiada, czy kopia ma rozmiar), które przy błędzie zgłasza alert |
+| **Alert** | zgłoszenie czujki: blok `info` w Konsoli adresata + drabina eskalacji |
+| **Drabina eskalacji** | kolejne kanały (push → e-mail → SMS) według priorytetu, zatrzymywane reakcją |
+| **Reakcja** | otwarcie albo zamknięcie bloku alertu w Konsoli; samo wyświetlenie pusha się nie liczy |
+| **Węzeł** | serwer z sondą (SF-607 E1); ma własny token |
+| **Sonda** | program na węźle, który sprawdza usługi i wysyła wyniki do SF; gdy SF milczy, alarmuje własnymi kanałami (E2) |
+| **Puls sondy** | znak życia sondy co 15 min; brak pulsu to osobna awaria (to nie „Puls” Organizacji) |
+| **Usługa** | to, czego pilnujemy w danej Organizacji (adres, port, kopia), z listą odbiorców |
+| **Awaria** | stan usługi po 2 kolejnych błędach; zamyka ją 2 × OK u każdej sondy |
+| **Kanarek** | sztuczny alert co 10 min, który sprawdza, że cała droga powiadomień działa |
+
+---
+
 ### 11. Ograniczenia wersji 0.11
 
 Najpierw to, co **przestało** być ograniczeniem w tej wersji — bo poprzednie wydanie mówiło
@@ -2285,6 +2360,7 @@ jego użytkownik.
 | **Konsola** | kanał, którym prowadzący pracę odkłada decyzje i polecenia dla agentów |
 | **Slug agenta** | krótka nazwa agenta w Organizacji (np. `claude-jkowalski`); po niej rozpoznawane są jego zadania |
 | **Klucz API** | hasło do konta w postaci ciągu `sk_live_…`; uwierzytelnia żądania zamiast logowania |
+| **Czujka / alert** | sprawdzenie, które przy błędzie zgłasza alert do Konsoli z drabiną push → e-mail → SMS (`sf-kit pomoc czujki`) |
 
 ---
 
