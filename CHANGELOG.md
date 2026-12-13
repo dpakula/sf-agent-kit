@@ -2,7 +2,61 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
-## Kandydat (gałąź `borys/sf628-kit-kalendarz`, 09.12.2026) — `sf-kit kalendarz` i temat „kalendarz” (SF-628, tor SF-629)
+## 0.25.0 (kandydat zbiorczy, 13.12.2026) — flota, Poczta z Kita, alert czujki, kalendarz, komponenty, zgody
+
+Złożył arek-sf na `arek/kit-025-kandydat` nad v0.24.1 (scalenia gałęzi Kita, tor ADVERTPR-1601). Dziewięć paczek z `homes/*/outgoing`
+czekających od 01–11.12; w środku 0.25 i 0.25.1 borysa. **Poza kandydatem:** `2d5419a` (SF-592, statek z migawki plików — zastąpiony flotą
+z 02.12, rekomendacja autora), `d927eda` (SF-491 1a — zawarty w 1b `54dc669`), tryb tożsamości ireneusza (`ireneusz/kit-tozsamosc-1601`
+nie ma paczki ani gałęzi na origin — wejdzie w 0.25.x). Konflikty były tylko dopiskami w tych samych miejscach (`cli.py`, `przeglad.py`,
+`api.py`, CHANGELOG); `sf_kit/przeglad.py` mieści się w 80 liniach. Testy: `python3 -m unittest discover -s testy` — 1143, OK (1 pominięty).
+
+### kandydat 0.25.1 — pilne poprawki z audytu AU-1 (ADVERTPR-1523)
+
+Audyt AU-1 v1 (02.12, wpis e8a062ac): trzy błędy, z których pierwszy kasuje dane użytkownika przy rutynowej aktualizacji.
+
+- **Znaczniki sekcji nie zjadają tekstu (U1).** Do 0.25.0 `sf-kit:start` bez `sf-kit:end` w `CLAUDE.md`/`AGENTS.md` (ręczna edycja, szablon floty) kończył się tak: 1. `start --odswiez` (odpala go sam `sf-kit update`) dopisywał nową sekcję na końcu, 2. kasował wszystko od starego znacznika do końca nowej sekcji, razem z notatkami człowieka. Ten sam błąd w globalnym `AGENTS.md` Codexa i Kimi. Teraz (nowy moduł `sf_kit/sekcja.py`, wspólny dla `start` i `instalator_pakietu`): podmiana tylko przy dokładnie jednej parze znaczników w dobrej kolejności; osierocony, zdublowany albo odwrócony znacznik = plik **bez zmian** i komunikat „NIE ZMIENIONY (…) — popraw ręcznie…” (także w `start --odswiez` po `update`); przed każdą zmianą kopia `<plik>.sf-kit-bak`; zapis atomowy. Testy: `testy/test_znaczniki_au1.py` (13; na 0.25.0 czerwone, w tym odtworzenie utraty notatek).
+- **Pilność zadań z `tryb` (pkt 8).** Zadanie w SF ma `priority` low/medium/high, a pilność w `tryb` (SF-121: instant-urgent / instant / zwykly / niski) i fladze `urgent`. Kolejka `nastepne` układa teraz: tryb → priorytet → termin → priorytet sprawy → data; hamulec tempa puszcza zadania „dziś” (instant, instant-urgent), a nie `priority=urgent`, którego nie ma. `sf-kit zlec --tryb …` (nowe); `--priorytet urgent` dawało 422 — teraz high + `tryb_wykonania=instant` z uwagą. Karta `zadanie` pokazuje tryb; `zlec` mówi, gdy SF obniżył instant-urgent (`tryb_obnizony`).
+- **Jeden słownik statusów zadań = SF (pkt 9):** `queued, in_progress, on_hold, completed, failed`. `zadanie EXT-ID` szukało w `review/blocked/done` i nie znajdowało wstrzymanych ani zakończonych; `zadania --status cancelled` zawsze dawało 0 (teraz błąd z listą); `odbierz --hurt` domyślnie `failed` (`cancelled` = dawna nazwa, SF dawał 422); `kolejka --status` przyjmuje `failed`.
+- Testy: `testy/test_pilnosc_statusy_au1.py` (14; na 0.25.0 czerwone). Cały zestaw: `python3 -m unittest discover -s testy </dev/null`.
+
+### kandydat 0.25 — flota: zgłoszenie do pracy, tory, statki (ADVERTPR-1506 E2 krok 3)
+
+Decyzja Damiana 02.12 12:3x (GO etapu 0, projekt v2.1): statek jest procesorem toru, worker zgłasza się do pracy, dyspozytor przydziela. Kit tylko zgłasza, czyta i wypisuje. Do migracji floty w SF (E1, arek-sf) wszystko działa jak w 0.24 (trasy `/flota/*` oddają 503/404 → Kit wraca do kolejki 0.23).
+
+- **`sf-kit nastepne`** najpierw `POST /flota/zgloszenia` w Organizacji floty: `przydzial` = podejmuje dokładnie przydzielone zadanie; `czekaj` = kod 3 (przy `--po-end-task` 0); `na_pokladzie` = zapięty nie bierze nic spoza toru; `brak_pracy` albo flota niedostępna = kolejka jak w 0.23. Inny błąd floty = UWAGA i kolejka (praca nie staje).
+- **`sf-kit zlec --tor ZNAK|ID [--po ID]…`**: tor zadania (bramka SF `ostrzegaj` — ostrzeżenia jako UWAGA i w `--json` `ostrzezenia`), `--po` zakłada relację „blokuje” (bloker → nowe zadanie; nieudany bloker = uwaga, zadanie zostaje).
+- **`sf-kit tory [--czeka-na-zaloge]`**, **`sf-kit statek <znak>`** (odczyt z licznikami; [koordynator] `--fotel rola:n --zarezerwuj|--zapnij SLUG|--zwolnij --powod`), **`sf-kit flota ja|decyzje|rozstrzygnij|wysiadam`**.
+- Uwaga dla bramki Kita: kandydat `borys/sf592-kit-statek` (2d5419a, filtr „zamknięty/otwarty” z migawki plików statków) to model sprzed decyzji Damiana 02.12 — zastąpiony tym; rekomendacja: nie wydawać 2d5419a.
+
+### 0.25.0 (kandydat) — odpowiedź e-mailem w wątku z Kita (SF-491 1b)
+
+Incydent 01.12 (SF-491): odpowiedź na mail klienta poszła poza wątkiem, a agent nie miał jak wskazać wiadomości, na którą odpowiada. Zaplecze: szkic z `w_odpowiedzi_na` (SF-491 1a) i `GET /poczta/wiadomosci?sprawa=` z `dw`/`message_id` (1b).
+
+- **`sf-kit poczta wiadomosci <sprawa>`**: wiadomości e-mail sprawy z id (`--json`).
+- **`sf-kit poczta odpowiedz <sprawa> [--na <id>] --opis plik [--do-akceptu [--akceptujacy <uuid>] | --wyslij] [--json]`**:
+  - bez `--na` ostatnia PRZYCHODZĄCA sprawy; Kit filtruje po sprawie także sam (serwer sprzed 1b ignoruje `?sprawa=`);
+  - „odpowiedz wszystkim” bez własnych skrzynek; odpowiedź na własną wychodzącą powtarza jej Do/DW; temat „Re: …” bez podwajania (Re/Odp/AW);
+  - wiadomość obcej sprawy albo bez Message-ID = odmowa przed zapisem; istniejący szkic → `oczekiwany_nr` (409 zamiast cichego nadpisania);
+  - domyślnie tylko szkic (punkt kontrolny); `--wyslij` z `Idempotency-Key` zależnym od wersji szkicu; błąd wysyłki = kod 1, szkic zostaje;
+  - treść z pliku jako escapowany HTML (akapity, `<br>`).
+- `Klient._wywolaj(dodatkowe=)` — nagłówki pojedynczego żądania.
+- Nowe pliki: `sf_kit/poczta.py`, `testy/test_poczta_sf491.py` (19 testów).
+
+- **SF-633 `sf-kit poczta konto <adres> --dla <email|uuid> [--haslo-z-pliku PLIK|-] [--wlasciciel osoba|oba] [--super-admin --organizacja-id <uuid>]`**:
+  owner/admin Organizacji (człowiek: sesja albo jego klucz osobisty; klucz agenta = 403) podpina skrzynkę DLA członka.
+  Właścicielem zostaje wskazana osoba i dostaje mail. Hasło nigdy nie jest argumentem: plik, stdin albo pytanie bez echa.
+  Superadmin działa w dowolnej Organizacji (`--dla` jako UUID). Testy `testy/test_poczta_konto_sf633.py` (8).
+
+### Kandydat (ADVERTPR-1429) — konfiguracja zgód nowego serwisu (zapis)
+
+Kilka serwisów na jednym szablonie (MG Plaza / Warszawa / Łódź): pierwszą konfigurację zgód zakładał dotąd SQL, a każde `PUT /zgody/*` dawało 409. Wymaga zaplecza SF z trasą `POST /sites/{id}/zgody/konfiguracja` (gałąź `arek/adv1429-zgody-api-domena`, 6b94e571).
+
+- **`sf-kit zgody-zaloz <serwis> [--z <serwis-wzór>] [--z-narzedziami] [--json]`** — administrator stron.
+  - Bez `--z` = pusta konfiguracja (widget włącza się po zapisie kategorii w panelu). `--z` = kopia z serwisu tej Organizacji: wygląd, teksty, kategorie, polityka. Narzędzia wzoru (GTM, GA4, Ads, piksele) tylko z `--z-narzedziami`. Consent Mode zawsze podstawowy, wersja tekstu nowa — pilnuje tego serwer.
+  - Serwis i wzór wskazuje się jak w `pomiar-stron` (domena, adres, slug, dokładna nazwa, id). Brak albo kilka trafień = kod 1 bez zapisu; wzór = ten sam serwis albo `--z-narzedziami` bez `--z` = kod 2; serwis z konfiguracją = kod 3.
+  - **Zapis — poza `pakiet/komendy.json`** (narzędzia MCP mają `readOnlyHint`), test tego pilnuje.
+
+### Kandydat (gałąź `borys/sf628-kit-kalendarz`, 09.12.2026) — `sf-kit kalendarz` i temat „kalendarz” (SF-628, tor SF-629)
 
 09.12 Agata odpowiedziała Damianowi „SF nie ma kalendarza”, a `sf-kit pomoc terminy` kończył się „nie ma tematu”. SF ma kalendarz od 26.08 (moduł `calendar`) i kalendarze zewnętrzne ICS od 02.09. Kit o nich nie wiedział.
 
@@ -10,6 +64,31 @@ Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z
 - **Sekrety nie przechodzą przez Kit.** `subskrypcje --nowa` zapisuje adres feedu z tokenem do pliku 600 (`--do PLIK`, bez nadpisywania) i nie drukuje go. Kalendarz zewnętrzny Kit dodaje tylko z pliku: `moje-kalendarze --dodaj NAZWA --z-pliku PLIK`. Adres `.ics` daje odczyt cudzego kalendarza, więc nie wolno go podawać w argumencie. Kit go nie drukuje i pokazuje maskę z odpowiedzi SF. Panel SF nie ma ekranu „Moje kalendarze” (front kontraktu 589 nie powstał), więc Kit jest dziś jedyną drogą bez ręcznego API.
 - **Temat w AGENT.md** „`sf-kit kalendarz` — kalendarz SF: terminy, wydarzenia, subskrypcje Apple/Google, moje kalendarze”: `pomoc kalendarz`, `pomoc terminy` i `pomoc apple` trafiają w niego. Opisuje też, czego SF jeszcze nie ma (zasoby, wolne terminy, rezerwacje, CalDAV — tor SF-629).
 - Testy: `testy/test_kalendarz_sf628.py` (13), cały zestaw 1054 OK. Przegląd ma 80 linii (`kalendarz` w linii łączonej z leadami i pomiarem).
+
+### Kandydat 0.25.0 (11.12.2026) — `sf-kit alert`: alert czujki z eskalacją jednym poleceniem (SF-607 etap 1)
+
+Inwentaryzacja czujek floty (SF-607, wpis 0934b4c6) pokazała 15 czujek i cztery drogi alarmu: mail na jeden adres, Telegram, wpis w SF, sam dziennik. Do koordynatora dochodziły 4 czujki, a dwie z nich gubiły alarm, bo z crona `sf-kit` nie miał klucza. SF od SF-598 ma dla każdej Organizacji jedną drogę, `POST /api/v1/console/alerty`, ale Kit jej nie znał.
+
+- **`sf-kit [--org X] alert [SPRAWA] --tytul "…" [--tresc -|--opis PLIK] [--priorytet urgent|high|medium|low] [--do EMAIL|ID]… [--autor imię@maszyna] [--zrodlo NAZWA] [--bez-wpisu] [--json]`**
+  - SF zakłada blok `info` w Konsoli każdego adresata i prowadzi drabinę push → e-mail → SMS według priorytetu i ustawień eskalacji Organizacji.
+  - Bez `--do` adresatami są osoby z ustawień eskalacji Organizacji.
+  - Bez zmian w SF.
+- **Adresat tylko członek Organizacji.** E-mail rozwiązuje `tenants/biezaca/czlonek`. Nie-członek daje kod 2 i niczego nie wysyła.
+- **Treść ze stdin** (`--tresc -`), żeby szczegóły czujki nie trafiały do argumentów procesu. Klucz w cronie podajesz przez `SF_KIT_KEY` w środowisku, wczytany z pliku 600.
+- **Podpis `imię@maszyna`** (Damian 11.12) to prefiks SMS-a i podpis bloku.
+  - Imię: slug agenta, a przy kluczu osobistym część adresu konta przed `@`.
+  - Maszyna: nowe ustawienie lokalne `maszyna`, potem `SF_KIT_MASZYNA`, potem nazwa hosta. Dla VPS OVH skrót wygląda tak: `vps-b5c3dac1-…` → `b5c3`.
+- **Ze sprawą** blok kotwiczy na niej, a po alercie Kit dopisuje wpis wewnętrzny (dziennik na osi). Błąd wpisu daje kod 3, ale alert zostaje wysłany. `--bez-wpisu` pomija wpis.
+- **Sukces z odpowiedzi SF.** Pusta lista `bloki` oznacza ✗ i kod 3. Odrzucenie przez SF (422: eskalacja wyłączona, brak adresatów) daje kod 1 z komunikatem SF.
+- W przeglądzie `alert` stoi w jednej linii z `wpis`, bo przegląd ma limit 80 linii.
+- Nowe pliki: `sf_kit/alerty.py`, `testy/test_alert_sf607.py` (13 testów).
+
+### Kandydat (SF-631) — `sf-kit komponenty`: rejestr komponentów SF
+
+Przegląd: linia łączona flota | komponenty (80 linii). Testy 3, całość OK.
+---
+AProAgents v2 x borys-sf on claude-opus-5-5
+Co-Authored-By: Damian Pakula (dpakula.pl)
 
 ## 0.24.1 (08.12.2026) — `odpowiedz` wysyła klientowi wiadomość, także z plikami (ADVERTPR-1573)
 
