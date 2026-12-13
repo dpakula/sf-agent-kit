@@ -542,6 +542,68 @@ class Klient:
         odp = self._wywolaj("GET", sciezka)
         return odp if isinstance(odp, dict) else {"_blad": "nieoczekiwana odpowiedź"}
 
+    # ── kalendarz (SF-628) — trasy `/calendar…`, kontrakty API-KALENDARZ-V2-589 i API-KALENDARZE-ZEWNETRZNE-589 ──
+
+    def kalendarz_siatka(self, od: str, do: str, *, typy: list[str] | None = None, moje: bool = False) -> dict:
+        """`GET /calendar?from&to` — siatka: sprawy, zadania, kamienie, wydarzenia (+ `external` tylko jawnie)."""
+        parametry: dict = {"from": od, "to": do}
+        if typy:
+            parametry["types"] = ",".join(typy)
+        if moje:
+            parametry["mine"] = "true"
+        odp = self._wywolaj("GET", f"calendar?{urllib.parse.urlencode(parametry)}")
+        return odp if isinstance(odp, dict) else {}
+
+    def kalendarz_nadchodzace(self, *, dni: int = 60, limit: int = 20) -> list[dict]:
+        odp = self._wywolaj("GET", f"calendar/nadchodzace?{urllib.parse.urlencode({'dni': dni, 'limit': limit})}")
+        return odp if isinstance(odp, list) else []
+
+    def kalendarz_terminy(self, *, od: str | None = None, do: str | None = None, stan: str = "wszystkie",
+                          na_strone: int = 200) -> list[dict]:
+        parametry: dict = {"stan": stan, "per_page": na_strone}
+        if od:
+            parametry["from"] = od
+        if do:
+            parametry["to"] = do
+        odp = self._wywolaj("GET", f"calendar/terminy?{urllib.parse.urlencode(parametry)}")
+        return odp if isinstance(odp, list) else []
+
+    def kalendarz_dodaj_wydarzenie(self, cialo: dict) -> dict:
+        odp = self._wywolaj("POST", "calendar/wydarzenia", cialo=cialo)
+        return odp if isinstance(odp, dict) else {}
+
+    def kalendarz_ustawienia(self) -> dict:
+        """`GET /calendar/ustawienia` — strefa Organizacji (Kit liczy w niej „RRRR-MM-DD HH:MM”)."""
+        odp = self._wywolaj("GET", "calendar/ustawienia")
+        return odp if isinstance(odp, dict) else {}
+
+    def kalendarz_subskrypcje(self) -> list[dict]:
+        odp = self._wywolaj("GET", "calendar/subskrypcje")
+        return odp if isinstance(odp, list) else []
+
+    def kalendarz_nowa_subskrypcja(self, etykieta: str | None) -> dict:
+        """Odpowiedź niesie `url` z tokenem — POKAZYWANY RAZ. Wołający nie drukuje go (zapis do pliku 600)."""
+        odp = self._wywolaj("POST", "calendar/subskrypcje", cialo={"label": etykieta})
+        return odp if isinstance(odp, dict) else {}
+
+    def moje_kalendarze(self) -> list[dict]:
+        """`GET /calendar/moje-kalendarze` — kalendarze ICS osoby; adres tylko jako `url_maska`."""
+        odp = self._wywolaj("GET", "calendar/moje-kalendarze")
+        return odp if isinstance(odp, list) else []
+
+    def dodaj_moj_kalendarz(self, *, nazwa: str, url: str, kolor: str | None = None) -> dict:
+        """`POST /calendar/moje-kalendarze` — adres idzie TYLKO w ciele żądania; dziennik Kita zapisuje ścieżkę,
+        a odpowiedź niesie wyłącznie `url_maska`."""
+        cialo = {"nazwa": nazwa, "url": url}
+        if kolor:
+            cialo["kolor"] = kolor
+        odp = self._wywolaj("POST", "calendar/moje-kalendarze", cialo=cialo)
+        return odp if isinstance(odp, dict) else {}
+
+    def odswiez_moj_kalendarz(self, zrodlo_id: str) -> dict:
+        odp = self._wywolaj("POST", f"calendar/moje-kalendarze/{urllib.parse.quote(zrodlo_id, safe='')}/odswiez")
+        return odp if isinstance(odp, dict) else {}
+
     def zrodla_danych(self) -> list[dict]:
         """`GET /zrodla` (SF-608, FM-118) — rejestr źródeł Organizacji, wszystkie strony (po 200)."""
         wynik: list[dict] = []

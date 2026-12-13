@@ -36,7 +36,7 @@ from . import konsola
 from . import koordynacja
 from . import nawyki
 from . import kolejka
-from . import pomiar_stron
+from . import kalendarz, pomiar_stron
 from . import zrodla_danych
 from . import poczta as mod_poczta
 from . import statki_floty
@@ -4599,6 +4599,209 @@ def polecenie_pomiar_stron(args) -> int:
     return 3 if bledy else 0
 
 
+def _kalendarz_klient(args):
+    konf = konfiguracja.wczytaj()
+    return _klient_i_organizacja(konf, args)
+
+
+def polecenie_kalendarz(args) -> int:
+    """SF-628: siatka kalendarza SF — sprawy, zadania, kamienie, wydarzenia (`--zewnetrzne`: Twoje kalendarze ICS)."""
+    try:
+        od, do = kalendarz.okno(args.od, args.do, dni=args.dni)
+        typy = kalendarz.typy(args.typy, zewnetrzne=args.zewnetrzne)
+    except kalendarz.ZleWejscie as blad:
+        print(str(blad), file=sys.stderr)
+        return 2
+    klient, org = _kalendarz_klient(args)
+    try:
+        odp = klient.kalendarz_siatka(od.isoformat(), do.isoformat(), typy=typy, moje=args.moje)
+    except BladAPI as blad:
+        print(f"Nie udało się pobrać kalendarza Organizacji {org.slug}: {blad}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(odp, ensure_ascii=False, indent=2))
+        return 0
+    linie = kalendarz.linie_siatki(odp)
+    print(f"Kalendarz · Organizacja {org.slug} · {od.isoformat()} – {do.isoformat()} · strefa {odp.get('timezone')}")
+    print("\n".join(linie) if linie else "(nic w tym oknie)")
+    return 0
+
+
+def polecenie_kalendarz_nadchodzace(args) -> int:
+    """SF-628: „moje nadchodzące” — terminy i wydarzenia, które czekają (zamknięte odsiane)."""
+    klient, org = _kalendarz_klient(args)
+    try:
+        pozycje = klient.kalendarz_nadchodzace(dni=args.dni_przod, limit=args.limit)
+        tz = kalendarz.strefa(klient.kalendarz_ustawienia().get("domyslna_strefa"))
+    except BladAPI as blad:
+        print(f"Nie udało się pobrać nadchodzących: {blad}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(pozycje, ensure_ascii=False, indent=2))
+        return 0
+    print(f"Nadchodzące · Organizacja {org.slug} · {args.dni_przod} dni")
+    print("\n".join(kalendarz.linia_pozycji(p, tz) for p in pozycje) if pozycje else "(nic nie czeka)")
+    return 0
+
+
+def polecenie_kalendarz_terminy(args) -> int:
+    """SF-628: rejestr terminów i wydarzeń (do przeglądania i edycji) — `GET /calendar/terminy`."""
+    klient, org = _kalendarz_klient(args)
+    try:
+        for nazwa, wartosc in (("--od", args.od), ("--do", args.do)):
+            if wartosc:
+                kalendarz._data(wartosc, nazwa)
+    except kalendarz.ZleWejscie as blad:
+        print(str(blad), file=sys.stderr)
+        return 2
+    try:
+        pozycje = klient.kalendarz_terminy(od=args.od, do=args.do, stan=args.stan)
+        tz = kalendarz.strefa(klient.kalendarz_ustawienia().get("domyslna_strefa"))
+    except BladAPI as blad:
+        print(f"Nie udało się pobrać terminów: {blad}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(pozycje, ensure_ascii=False, indent=2))
+        return 0
+    print(f"Terminy · Organizacja {org.slug} · stan: {args.stan}")
+    print("\n".join(kalendarz.linia_pozycji(p, tz) for p in pozycje) if pozycje else "(brak terminów)")
+    return 0
+
+
+def polecenie_kalendarz_wydarzenie(args) -> int:
+    """SF-628: nowe wydarzenie w kalendarzu SF (`POST /calendar/wydarzenia`). Czas „RRRR-MM-DD HH:MM” = strefa Organizacji."""
+    klient, org = _kalendarz_klient(args)
+    try:
+        tz = kalendarz.strefa(klient.kalendarz_ustawienia().get("domyslna_strefa"))
+    except BladAPI as blad:
+        print(f"Nie udało się odczytać strefy kalendarza Organizacji {org.slug}: {blad}", file=sys.stderr)
+        return 1
+    try:
+        cialo = kalendarz.cialo_wydarzenia(tytul=args.tytul, start=args.start, koniec=args.koniec,
+                                           caly_dzien=args.caly_dzien, opis=args.opis, miejsce=args.miejsce, tz=tz)
+    except kalendarz.ZleWejscie as blad:
+        print(str(blad), file=sys.stderr)
+        return 2
+    try:
+        w = klient.kalendarz_dodaj_wydarzenie(cialo)
+    except BladAPI as blad:
+        print(f"Nie udało się dodać wydarzenia: {blad}", file=sys.stderr)
+        return 1
+    if not w.get("id"):
+        print("SF nie potwierdził zapisu (brak id w odpowiedzi) — sprawdź `sf-kit kalendarz`.", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(w, ensure_ascii=False, indent=2))
+        return 0
+    print(f"Dodano wydarzenie w Organizacji {org.slug}: {kalendarz.linia_pozycji({**w, 'type': 'event'}, tz)}")
+    print(f"id: {w['id']}")
+    return 0
+
+
+def polecenie_kalendarz_subskrypcje(args) -> int:
+    """SF-628: adresy feedu ICS (SF → Apple/Google). `--nowa` zapisuje adres z tokenem do pliku 600, nie na ekran."""
+    klient, org = _kalendarz_klient(args)
+    if args.nowa is not None:
+        if not args.do_pliku:
+            print("--nowa wymaga --do PLIK: adres niesie token (działa jak hasło do kalendarza), więc Kit go nie "
+                  "drukuje. Plik dostaje prawa 600.", file=sys.stderr)
+            return 2
+        cel = Path(args.do_pliku).expanduser()
+        if cel.exists():
+            print(f"{cel} już istnieje — Kit nie nadpisze pliku z sekretem. Podaj nową ścieżkę.", file=sys.stderr)
+            return 2
+        try:
+            s = klient.kalendarz_nowa_subskrypcja(args.nowa or None)
+        except BladAPI as blad:
+            print(f"Nie udało się utworzyć subskrypcji: {blad}", file=sys.stderr)
+            return 1
+        if not s.get("url"):
+            print("SF nie oddał adresu subskrypcji — nic nie zapisano.", file=sys.stderr)
+            return 1
+        cel.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(cel, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as plik:
+            plik.write(s["url"] + "\n")
+        print(f"Subskrypcja „{s.get('label') or '(bez etykiety)'}” utworzona (id {s.get('id')}). Adres w {cel} (600).")
+        print("Apple: Kalendarz → Plik → Nowa subskrypcja kalendarza → wklej adres. Google: Inne kalendarze → "
+              "Z adresu URL (Google odświeża rzadko, nawet co kilkanaście godzin).")
+        return 0
+    try:
+        lista = klient.kalendarz_subskrypcje()
+    except BladAPI as blad:
+        print(f"Nie udało się pobrać subskrypcji: {blad}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(lista, ensure_ascii=False, indent=2))
+        return 0
+    print(f"Subskrypcje kalendarza (SF → Apple/Google) · Organizacja {org.slug}")
+    print("\n".join(kalendarz.linia_subskrypcji(s) for s in lista) if lista else
+          "(brak) — nowa: sf-kit kalendarz subskrypcje --nowa \"iPhone\" --do ~/.sf-feed.txt")
+    return 0
+
+
+def polecenie_kalendarz_moje(args) -> int:
+    """SF-628: Twoje kalendarze ICS w SF (świat → SF): lista z maską adresu, stan pobrania, `--odswiez ID`."""
+    if args.dodaj is not None or args.z_pliku:
+        return _kalendarz_dodaj(args)
+    klient, org = _kalendarz_klient(args)
+    try:
+        if args.odswiez:
+            w = klient.odswiez_moj_kalendarz(args.odswiez)
+            if args.json:
+                print(json.dumps(w, ensure_ascii=False, indent=2))
+                return 0 if w.get("status") != "blad" else 3
+            opis = {"ok": f"pobrano {w.get('ile', 0)} wydarzeń", "bez_zmian": "bez zmian (304)"}.get(
+                w.get("status"), f"błąd: {w.get('blad')}")
+            print(f"Odświeżenie: {opis}" + (f"; {w['obciete']} odpadło na limit" if w.get("obciete") else ""))
+            return 0 if w.get("status") != "blad" else 3
+        lista = klient.moje_kalendarze()
+    except BladAPI as blad:
+        print(f"Nie udało się: {blad}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(lista, ensure_ascii=False, indent=2))
+        return 0
+    print(f"Moje kalendarze zewnętrzne (ICS → SF) · Organizacja {org.slug}")
+    print("\n".join(kalendarz.linia_kalendarza_zewn(k) for k in lista) if lista else "(brak)")
+    print("Dodanie: sf-kit kalendarz moje-kalendarze --dodaj \"Nazwa\" --z-pliku PLIK (adres .ics w pliku, nie w poleceniu).")
+    return 0
+
+
+def _kalendarz_dodaj(args) -> int:
+    """Adres `.ics` daje odczyt cudzego kalendarza — czytamy go z PLIKU (nie z argumentu: historia powłoki, kontekst
+    agenta), wysyłamy tylko w ciele żądania i nigdzie nie drukujemy. Na ekran idzie maska z odpowiedzi SF."""
+    if not args.dodaj or not args.z_pliku:
+        print("Dodanie wymaga obu: --dodaj NAZWA i --z-pliku PLIK (w pliku sam adres .ics/webcal://).", file=sys.stderr)
+        return 2
+    try:
+        linie = [l.strip() for l in Path(args.z_pliku).expanduser().read_text(encoding="utf-8").splitlines()]
+    except OSError as blad:
+        print(f"Nie mogę przeczytać pliku z adresem: {blad.strerror}", file=sys.stderr)
+        return 2
+    adres = next((l for l in linie if l), "")
+    if not adres.lower().startswith(("https://", "http://", "webcal://")):
+        print("W pliku nie ma adresu kalendarza (oczekuję https://… albo webcal://… w pierwszej niepustej linii).",
+              file=sys.stderr)
+        return 2
+    klient, org = _kalendarz_klient(args)
+    try:
+        k = klient.dodaj_moj_kalendarz(nazwa=args.dodaj, url=adres, kolor=args.kolor)
+    except BladAPI as blad:
+        # Treść odmowy pochodzi z SF (422: zły adres, sieć wewnętrzna, duplikat, limit) — SF nie odsyła w niej adresu.
+        print(f"SF nie dodał kalendarza: {blad}", file=sys.stderr)
+        return 1
+    if not k.get("id"):
+        print("SF nie potwierdził zapisu (brak id w odpowiedzi).", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(k, ensure_ascii=False, indent=2))
+    else:
+        print(f"Dodano w Organizacji {org.slug}: {kalendarz.linia_kalendarza_zewn(k)}")
+        print("Plik z adresem możesz usunąć — SF trzyma adres zaszyfrowany.")
+    return 0 if k.get("last_status") != "blad" else 3
+
+
 def polecenie_zrodla(args) -> int:
     """SF-608 / FM-118: źródła danych bez ręcznego API — kampanie (Meta + leady SF), dane dzienne, podział, przebiegi.
 
@@ -5892,6 +6095,53 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     ps.add_argument("--zapisz", default=None, metavar="PLIK|KATALOG/",
                     help="zapisz pełny wynik JSON do pliku (katalog → pomiar-<do>.json)")
     ps.set_defaults(funkcja=polecenie_pomiar_stron)
+    ka = pod.add_parser("kalendarz", help="[wykonawca] kalendarz SF: siatka (sprawy, zadania, kamienie, wydarzenia), "
+                                          "nadchodzące, terminy, nowe wydarzenie, subskrypcje ICS, moje kalendarze")
+    ka.add_argument("--od", default=None, metavar="RRRR-MM-DD", help="początek okna (domyślnie dziś)")
+    ka.add_argument("--do", default=None, metavar="RRRR-MM-DD", help="koniec okna (domyślnie --od + --dni)")
+    ka.add_argument("--dni", type=int, default=14, help="długość okna, gdy brak --do (domyślnie 14)")
+    ka.add_argument("--typy", default=None, metavar="LISTA",
+                    help="ticket,task,milestone,event,external (albo sprawy,zadania,kamien,wydarzenia,zewnetrzne)")
+    ka.add_argument("--zewnetrzne", action="store_true", help="dołóż warstwę Twoich kalendarzy ICS")
+    ka.add_argument("--moje", action="store_true", help="tylko moje (przypisane do mnie)")
+    ka.add_argument("--json", action="store_true")
+    ka.set_defaults(funkcja=polecenie_kalendarz)
+    ka_pod = ka.add_subparsers(dest="kalendarz_co", required=False)
+    kn_ = ka_pod.add_parser("nadchodzace", help="co mnie czeka: terminy i wydarzenia (zamknięte odsiane)")
+    kn_.add_argument("--dni", dest="dni_przod", type=int, default=60, help="ile dni w przód (1–365)")
+    kn_.add_argument("--limit", type=int, default=20, help="ile pozycji (1–100)")
+    kn_.add_argument("--json", action="store_true")
+    kn_.set_defaults(funkcja=polecenie_kalendarz_nadchodzace)
+    kt = ka_pod.add_parser("terminy", help="rejestr terminów i wydarzeń")
+    kt.add_argument("--od", default=None, metavar="RRRR-MM-DD")
+    kt.add_argument("--do", default=None, metavar="RRRR-MM-DD")
+    kt.add_argument("--stan", default="wszystkie", choices=("wszystkie", "otwarte", "zamkniete"))
+    kt.add_argument("--json", action="store_true")
+    kt.set_defaults(funkcja=polecenie_kalendarz_terminy)
+    kw = ka_pod.add_parser("wydarzenie", help="dodaj wydarzenie do kalendarza SF Organizacji")
+    kw.add_argument("--tytul", required=True)
+    kw.add_argument("--start", required=True, metavar="\"RRRR-MM-DD HH:MM\"",
+                    help="w strefie Organizacji (albo ISO ze strefą); przy --caly-dzien wystarczy data")
+    kw.add_argument("--koniec", default=None, metavar="\"RRRR-MM-DD HH:MM\"", help="domyślnie start + 1 h")
+    kw.add_argument("--caly-dzien", dest="caly_dzien", action="store_true")
+    kw.add_argument("--opis", default=None)
+    kw.add_argument("--miejsce", default=None)
+    kw.add_argument("--json", action="store_true")
+    kw.set_defaults(funkcja=polecenie_kalendarz_wydarzenie)
+    ks = ka_pod.add_parser("subskrypcje", help="adresy feedu ICS (SF → Apple/Google): lista albo --nowa do pliku")
+    ks.add_argument("--nowa", default=None, metavar="ETYKIETA", help="utwórz adres (pokazywany RAZ) i zapisz do --do")
+    ks.add_argument("--do", dest="do_pliku", default=None, metavar="PLIK",
+                    help="plik na adres z tokenem (tworzony z prawami 600, nie nadpisuje istniejącego)")
+    ks.add_argument("--json", action="store_true")
+    ks.set_defaults(funkcja=polecenie_kalendarz_subskrypcje)
+    km = ka_pod.add_parser("moje-kalendarze", help="Twoje kalendarze ICS w SF (świat → SF): stan pobrania, --odswiez ID")
+    km.add_argument("--odswiez", default=None, metavar="ID", help="odśwież teraz (najwyżej raz na 60 s)")
+    km.add_argument("--dodaj", default=None, metavar="NAZWA", help="dodaj kalendarz (adres z --z-pliku)")
+    km.add_argument("--z-pliku", dest="z_pliku", default=None, metavar="PLIK",
+                    help="plik z adresem .ics/webcal:// — adresu NIE podaje się w poleceniu (to sekret)")
+    km.add_argument("--kolor", default=None, metavar="#RRGGBB")
+    km.add_argument("--json", action="store_true")
+    km.set_defaults(funkcja=polecenie_kalendarz_moje)
     zr = pod.add_parser("zrodla", help="[wykonawca] źródła danych (reklamy): kampanie z leadami SF, dane dzienne, "
                                        "podział kampania→zestaw→reklama, przebiegi")
     zr.add_argument("zrodla", nargs="*", metavar="ZRODLO",

@@ -1858,6 +1858,32 @@ workery dołączają do nowej wersji w swoim następnym takcie (albo przy najbli
 usługi). Jeśli któryś z nich nie może spaść (np. stoi na własnych łatkach śledzonych), jego
 kolejny takt kończy się odmową i wpisem w dzienniku — kod wspólny jest, decyzje per worker.
 
+#### `sf-kit kalendarz` — kalendarz SF: terminy, wydarzenia, subskrypcje Apple/Google, moje kalendarze (SF-628)
+
+**SF MA KALENDARZ.** Gdy ktoś pyta „czy SF ma kalendarz / terminy / połączenie z Apple albo Google”,
+odpowiedź brzmi: tak, od 26.08.2026 (moduł `calendar`, w panelu „Kalendarz”). 09.12 padła błędna
+odpowiedź „nie ma”, bo Kit nie znał tego tematu.
+
+Co jest w SF dziś:
+
+| co | jak w Kicie | uwagi |
+|---|---|---|
+| siatka: sprawy (data utworzenia i termin), zadania (termin własny albo odziedziczony ze sprawy), kamienie planów, wydarzenia | `sf-kit kalendarz [--od RRRR-MM-DD] [--do …] [--dni 14] [--typy sprawy,zadania,kamien,wydarzenia] [--moje]` | okno ≤ 400 dni; strefa Organizacji z odpowiedzi |
+| co mnie czeka | `sf-kit kalendarz nadchodzace [--dni 60] [--limit 20]` | zamknięte odsiane |
+| rejestr terminów | `sf-kit kalendarz terminy [--od] [--do] [--stan otwarte]` | |
+| nowe wydarzenie | `sf-kit kalendarz wydarzenie --tytul "…" --start "2026-12-10 09:00" [--koniec …] [--caly-dzien] [--miejsce …]` | czas w strefie Organizacji; koniec domyślnie +1 h |
+| **SF → Apple/Google** (feed ICS) | `sf-kit kalendarz subskrypcje` (lista), `--nowa "iPhone" --do ~/.sf-feed.txt` | adres z tokenem trafia **tylko do pliku 600**; Apple: Plik → Nowa subskrypcja kalendarza; Google: Inne kalendarze → Z adresu URL (Google odświeża rzadko, nawet co kilkanaście godzin) |
+| **Apple/Google/Outlook → SF** (kalendarze ICS osoby) | `sf-kit kalendarz moje-kalendarze [--odswiez ID]`; dodanie: `--dodaj "Nazwa" --z-pliku PLIK`; warstwa w siatce: `--zewnetrzne` | adres `.ics` to sekret: **tylko w pliku**, nigdy w poleceniu ani we wpisie; Kit go nie drukuje, SF trzyma zaszyfrowany i oddaje maskę. Panel SF nie ma jeszcze ekranu „Moje kalendarze”, więc dziś dodaje się je Kitem (albo API). SF pobiera co 30 min, tylko odczyt, warstwę widzi wyłącznie właściciel |
+
+Czego SF **jeszcze nie ma** (tor SF-629, bramka 1 u Damiana): zasobów z godzinami pracy (np. „Garaż SPA Łódź”),
+wolnych terminów i rezerwacji dla formularzy na stronach klientów, kalendarza zewnętrznego Organizacji ani zapisu do
+kalendarza klienta (CalDAV iCloud, Google). **Nie wpisuj wolnych terminów na stronie z głowy** (reguły w HTML,
+`terminy.js`): do czasu toru terminy uzgadnia człowiek, a formularz zbiera prośbę o kontakt.
+
+Kody: 0 ok · 1 SF odmówił albo nie potwierdził zapisu · 2 złe dane (nic nie wysłano) · 3 odświeżenie kalendarza
+zewnętrznego zakończone błędem pobrania (treść błędu w wydruku). Pełne trasy API: `API-KALENDARZ-V2-589.md`,
+`API-KALENDARZE-ZEWNETRZNE-589.md` w repo SF.
+
 #### `sf-kit os` — oś sprawy (v0.8)
 
 Oś to ciąg **bloków**: wpisów, wiadomości, zmian pól, zdarzeń. Kit pokazuje ją tak samo,

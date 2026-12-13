@@ -2,6 +2,15 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## Kandydat (gałąź `borys/sf628-kit-kalendarz`, 09.12.2026) — `sf-kit kalendarz` i temat „kalendarz” (SF-628, tor SF-629)
+
+09.12 Agata odpowiedziała Damianowi „SF nie ma kalendarza”, a `sf-kit pomoc terminy` kończył się „nie ma tematu”. SF ma kalendarz od 26.08 (moduł `calendar`) i kalendarze zewnętrzne ICS od 02.09. Kit o nich nie wiedział.
+
+- **`sf-kit kalendarz`**: siatka sprawy/zadania/kamienie/wydarzenia (`--od`, `--do`, `--dni`, `--typy` po polsku albo w API, `--zewnetrzne`, `--moje`, `--json`). Podpolecenia: `nadchodzace`, `terminy`, `wydarzenie` (czas „RRRR-MM-DD HH:MM” w strefie Organizacji, koniec domyślnie +1 h, `--caly-dzien`), `subskrypcje`, `moje-kalendarze` (`--odswiez ID`).
+- **Sekrety nie przechodzą przez Kit.** `subskrypcje --nowa` zapisuje adres feedu z tokenem do pliku 600 (`--do PLIK`, bez nadpisywania) i nie drukuje go. Kalendarz zewnętrzny Kit dodaje tylko z pliku: `moje-kalendarze --dodaj NAZWA --z-pliku PLIK`. Adres `.ics` daje odczyt cudzego kalendarza, więc nie wolno go podawać w argumencie. Kit go nie drukuje i pokazuje maskę z odpowiedzi SF. Panel SF nie ma ekranu „Moje kalendarze” (front kontraktu 589 nie powstał), więc Kit jest dziś jedyną drogą bez ręcznego API.
+- **Temat w AGENT.md** „`sf-kit kalendarz` — kalendarz SF: terminy, wydarzenia, subskrypcje Apple/Google, moje kalendarze”: `pomoc kalendarz`, `pomoc terminy` i `pomoc apple` trafiają w niego. Opisuje też, czego SF jeszcze nie ma (zasoby, wolne terminy, rezerwacje, CalDAV — tor SF-629).
+- Testy: `testy/test_kalendarz_sf628.py` (13), cały zestaw 1054 OK. Przegląd ma 80 linii (`kalendarz` w linii łączonej z leadami i pomiarem).
+
 ## 0.24.1 (08.12.2026) — `odpowiedz` wysyła klientowi wiadomość, także z plikami (ADVERTPR-1573)
 
 Zgłoszenie klaudiusza-seco 08.12 (SECO-286): 30.11 listy do potwierdzenia poszły do klienta jako publiczna notatka z załącznikami (wpis 5b56a16a). Klient ich nie dostał, bo mailem idzie tylko wiadomość. Notatka publiczna trafia pod klucz powiadomień `ticket.wpis_dodany`, a domyślnie człowiek dostaje przy nim sam dzwonek. `odpowiedz` nie miał opcji plików i od SF-51 zapisywał każdą odpowiedź „na zewnątrz” jako notatkę publiczną, więc żadna z nich nie szła mailem.
