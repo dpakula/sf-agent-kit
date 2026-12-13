@@ -38,6 +38,7 @@ from . import nawyki
 from . import kolejka
 from . import pomiar_stron
 from . import zrodla_danych
+from . import poczta as mod_poczta
 from . import rotacja as mod_rotacja
 from . import tozsamosc
 from . import uwagi
@@ -4496,6 +4497,102 @@ def polecenie_zrodla(args) -> int:
     return 3 if bledy else 0
 
 
+def _sprawa_poczty(args) -> tuple[Klient, str]:
+    """Klient i id sprawy dla `poczta …` — Organizacja jawna (`--org` albo link z ?org=), jak przy `odpowiedz`."""
+    konf = konfiguracja.wczytaj()
+    klient = _klient_dla_zapisu(konf, args, flow.organizacja_z_linku(args.sprawa) or "")[0]
+    sprawa, _ = _sprawa_dla_zapisu(klient, args.sprawa)
+    return klient, str(sprawa["id"])
+
+
+def polecenie_poczta_wiadomosci(args) -> int:
+    """SF-491 1b: wiadomości e-mail sprawy (najnowsze pierwsze) — stąd `--na <id>` do `poczta odpowiedz`."""
+    try:
+        klient, sid = _sprawa_poczty(args)
+        pozycje = [p for p in klient.wiadomosci_sprawy(sid) if str(p.get("ticket_id")) == sid]
+    except (ValueError, BladAPI) as blad:
+        print(str(blad), file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(pozycje, ensure_ascii=False, indent=2, default=str))
+        return 0
+    if not pozycje:
+        print("W tej sprawie nie ma wiadomości e-mail widocznych dla Twojego klucza "
+              "(klucz osobisty widzi tylko Twoje skrzynki osobiste).")
+        return 0
+    for p in pozycje:
+        print(mod_poczta.wiersz(p))
+    print(f"\nWiadomości: {len(pozycje)}. Odpowiedź: sf-kit poczta odpowiedz {args.sprawa} [--na <id>] --opis plik.md")
+    return 0
+
+
+def polecenie_poczta_odpowiedz(args) -> int:
+    """SF-491 1b: odpowiedź e-mailem na wiadomość sprawy — szkic w wątku, opcjonalnie akcept albo wysyłka.
+
+    Bez `--na` = ostatnia przychodząca. Skrzynka „Z” = skrzynka wiadomości; „odpowiedz wszystkim” bez własnych
+    adresów; temat „Re: …”. Domyślnie TYLKO szkic (człowiek widzi go w edytorze sprawy). `--do-akceptu` = blok
+    akceptu, `--wyslij` = wysyłka (konto wymagające akceptu odmówi — wtedy `--do-akceptu`).
+    """
+    if args.do_akceptu and args.wyslij:
+        print("Wybierz jedno: --do-akceptu albo --wyslij.", file=sys.stderr)
+        return 2
+    if args.akceptujacy and not args.do_akceptu:
+        print("--akceptujacy działa tylko z --do-akceptu.", file=sys.stderr)
+        return 2
+    tekst = _opis_z_wejscia(args) if args.opis else None
+    if not (tekst or "").strip():
+        print("Odpowiedź bez treści nie niesie niczego. Podaj --opis plik.md (albo `-` ze standardowego wejścia).",
+              file=sys.stderr)
+        return 2
+    try:
+        klient, sid = _sprawa_poczty(args)
+        wid = args.na or mod_poczta.wybierz(klient.wiadomosci_sprawy(sid), sid)["id"]
+        w = klient.wiadomosc_poczty(str(wid))
+        mod_poczta.sprawdz(w, sid)
+        wlasne = {k.get("adres") or "" for k in klient.konta_poczty()}
+        byl = klient.szkic_poczty(sid)
+        nr_byl = ((byl or {}).get("wersja") or {}).get("nr")
+        cialo = mod_poczta.szkic(w, tekst, wlasne=wlasne, oczekiwany_nr=nr_byl)
+        z = klient.zapisz_szkic_poczty(sid, cialo)
+    except (ValueError, BladAPI) as blad:          # ZlaWiadomosc to ValueError
+        print(f"Nie zapisałem odpowiedzi: {blad}", file=sys.stderr)
+        return 1
+    nr = (z.get("wersja") or {}).get("nr")
+    wynik = {"sprawa": sid, "w_odpowiedzi_na": str(w["id"]), "wiadomosc_id": z.get("wiadomosc_id"), "nr": nr,
+             "konto_id": cialo["konto_id"], "do": cialo["do"], "dw": cialo["dw"], "temat": cialo["temat"],
+             "szkic_byl": nr_byl is not None, "akcja": "szkic"}
+    kod = 0
+    try:
+        if args.do_akceptu:
+            wynik["akcja"], wynik["akcept"] = "do_akceptu", klient.akcept_szkicu_poczty(
+                sid, nr=nr, akceptujacy=args.akceptujacy)
+        elif args.wyslij:
+            wynik["akcja"], wynik["wysylka"] = "wyslij", klient.wyslij_szkic_poczty(
+                sid, nr=nr, klucz=mod_poczta.klucz_wysylki(sid, str(z.get("wiadomosc_id")), nr))
+    except BladAPI as blad:
+        wynik["blad"], kod = str(blad), 1
+    if args.json:
+        print(json.dumps(wynik, ensure_ascii=False, indent=2, default=str))
+        return kod
+    print(f"Szkic odpowiedzi zapisany (wersja {nr}{', poprzednia zostaje w historii' if nr_byl else ''}).")
+    print(f"  Do: {', '.join(wynik['do'])}" + (f"\n  DW: {', '.join(wynik['dw'])}" if wynik["dw"] else ""))
+    print(f"  Temat: {wynik['temat']}\n  W wątku: {w.get('od') or ''} · {w.get('temat') or ''} (id {w['id']})")
+    if "blad" in wynik:
+        co = "prośba o akcept" if args.do_akceptu else "wysyłka"
+        print(f"Nie udała się {co}: {wynik['blad']}\nSzkic czeka w edytorze sprawy.", file=sys.stderr)
+        if args.wyslij:
+            print("Skrzynka wymaga akceptu? Użyj --do-akceptu.", file=sys.stderr)
+    elif args.do_akceptu:
+        a = wynik["akcept"]
+        print(f"Prośba o akcept wysłana (blok {a.get('numer') or a.get('blok_id')}"
+              f"{', już istniał' if a.get('istnial') else ''}).")
+    elif args.wyslij:
+        print("Wysłane.")
+    else:
+        print("Nic nie poszło do odbiorcy. Wyślij: --wyslij, albo poproś o akcept: --do-akceptu.")
+    return kod
+
+
 # ── profil KOORDYNATOR: warstwa administracyjna (ADVERTPR-879) ───────────────
 #
 # Trzy polecenia niżej to trzy wpadki z jednej doby (18.09), w której koordynatorka trzy razy
@@ -5516,6 +5613,24 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     zr.add_argument("--zapisz", default=None, metavar="PLIK|KATALOG/",
                     help="zapisz pełny wynik JSON do pliku (katalog → zrodla-<data>.json)")
     zr.set_defaults(funkcja=polecenie_zrodla)
+    po = pod.add_parser("poczta", help="[wykonawca] poczta sprawy: wiadomości e-mail i odpowiedź w wątku "
+                                       "(szkic → akcept albo wysyłka) — SF-491")
+    po_pod = po.add_subparsers(dest="poczta_polecenie", required=True)
+    pw = po_pod.add_parser("wiadomosci", help="wiadomości e-mail sprawy, najnowsze pierwsze (id do --na)")
+    pw.add_argument("sprawa", help="link do sprawy (z ?org=…) albo numer z --org")
+    pw.add_argument("--json", action="store_true", help="lista JSON na stdout")
+    pw.set_defaults(funkcja=polecenie_poczta_wiadomosci)
+    pq = po_pod.add_parser("odpowiedz", help="odpowiedz e-mailem w wątku: szkic; --do-akceptu albo --wyslij")
+    pq.add_argument("sprawa", help="link do sprawy (z ?org=…) albo numer z --org")
+    pq.add_argument("--na", default=None, metavar="ID",
+                    help="id wiadomości (z `poczta wiadomosci`); bez tego — ostatnia przychodząca sprawy")
+    pq.add_argument("--opis", default=None, metavar="PLIK", help="treść odpowiedzi (albo `-` = standardowe wejście)")
+    pq.add_argument("--do-akceptu", dest="do_akceptu", action="store_true",
+                    help="po zapisie poproś o akcept (blok w konsoli)")
+    pq.add_argument("--akceptujacy", default=None, metavar="UUID", help="z --do-akceptu: kto ma zaakceptować")
+    pq.add_argument("--wyslij", action="store_true", help="po zapisie wyślij (skrzynka bez wymogu akceptu)")
+    pq.add_argument("--json", action="store_true", help="wynik JSON na stdout")
+    pq.set_defaults(funkcja=polecenie_poczta_odpowiedz)
 
     # ── profil KOORDYNATOR ────────────────────────────────────────────────────
     fl = pod.add_parser("flota", help="[koordynator] agenci tej Organizacji; `flota wersje` — wersje Kita; "

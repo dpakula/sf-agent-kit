@@ -1,5 +1,8 @@
 """Rozmowa z SalesForge. Wyłącznie biblioteka standardowa — zero `pip install`.
 
+v0.3 (01.12.2026) - APro Agents / borys-sf
+  0.3 — SF-491 1b: poczta sprawy (wiadomości, karta, konta, szkic, akcept, wysyłka z Idempotency-Key);
+        `_wywolaj(dodatkowe=)` — nagłówki pojedynczego żądania.
 v0.2 (28.09.2026) - APro Agents / borys-sf
   0.2 — SF-86: `potwierdz_odbior(instancja, generacja)`, `dzierzawa()`; SF-87: `puls()`.
 v0.1 (14.09.2026) - APro Agents / borys-sf
@@ -198,10 +201,11 @@ class Klient:
             naglowki["X-Tenant-Id"] = self.organizacja
         return naglowki
 
-    def _wywolaj(self, metoda: str, sciezka: str, *, cialo: dict | None = None) -> dict | list:
+    def _wywolaj(self, metoda: str, sciezka: str, *, cialo: dict | None = None,
+                 dodatkowe: dict[str, str] | None = None) -> dict | list:
         adres = f"{self.baza}/api/v1/{sciezka.lstrip('/')}"
         dane = None
-        naglowki = self._naglowki()
+        naglowki = {**self._naglowki(), **(dodatkowe or {})}
         if cialo is not None:
             dane = json.dumps(cialo, ensure_ascii=False).encode("utf-8")
             naglowki["Content-Type"] = "application/json"
@@ -540,6 +544,53 @@ class Klient:
             razem = odp.get("razem") if isinstance(odp, dict) else None
             if not pozycje or not isinstance(razem, int) or len(wynik) >= razem:
                 return wynik
+
+    # ── SF-491 1b: poczta sprawy (odpowiedź e-mailem przez szkic) ──────────────────────────
+
+    def wiadomosci_sprawy(self, ticket_id: str, *, limit: int = 100) -> list[dict]:
+        """`GET /poczta/wiadomosci?sprawa=` — najnowsze pierwsze, tylko skrzynki widoczne dla klucza (SF-434)."""
+        q = urllib.parse.urlencode({"sprawa": ticket_id, "limit": limit})
+        odp = self._wywolaj("GET", f"poczta/wiadomosci?{q}")
+        pozycje = odp.get("pozycje") if isinstance(odp, dict) else None
+        return [p for p in pozycje or [] if isinstance(p, dict)]
+
+    def wiadomosc_poczty(self, wiadomosc_id: str) -> dict:
+        """`GET /poczta/wiadomosci/{id}` — karta: od, adresaci, dw, temat, konto_id, message_id, ticket_id."""
+        odp = self._wywolaj("GET", f"poczta/wiadomosci/{urllib.parse.quote(wiadomosc_id, safe='')}")
+        return odp if isinstance(odp, dict) else {}
+
+    def konta_poczty(self) -> list[dict]:
+        """`GET /poczta/konta` — skrzynki z rolą pytającego (adresy własne: „odpowiedz wszystkim” bez siebie)."""
+        odp = self._wywolaj("GET", "poczta/konta")
+        pozycje = odp.get("pozycje") if isinstance(odp, dict) else None
+        return [p for p in pozycje or [] if isinstance(p, dict)]
+
+    def szkic_poczty(self, ticket_id: str) -> dict | None:
+        """`GET /poczta/sprawy/{id}/szkic` — aktywny szkic sprawy albo None (404 = szkicu nie ma)."""
+        try:
+            odp = self._wywolaj("GET", f"poczta/sprawy/{ticket_id}/szkic")
+        except BladAPI as blad:
+            if blad.kod == 404:
+                return None
+            raise
+        return odp if isinstance(odp, dict) else None
+
+    def zapisz_szkic_poczty(self, ticket_id: str, cialo: dict) -> dict:
+        odp = self._wywolaj("POST", f"poczta/sprawy/{ticket_id}/szkic/wersje", cialo=cialo)
+        return odp if isinstance(odp, dict) else {}
+
+    def akcept_szkicu_poczty(self, ticket_id: str, *, nr: int, akceptujacy: str | None = None) -> dict:
+        cialo: dict = {"nr": nr}
+        if akceptujacy:
+            cialo["akceptujacy"] = akceptujacy
+        odp = self._wywolaj("POST", f"poczta/sprawy/{ticket_id}/szkic/akcept", cialo=cialo)
+        return odp if isinstance(odp, dict) else {}
+
+    def wyslij_szkic_poczty(self, ticket_id: str, *, nr: int, klucz: str) -> dict:
+        """`POST …/szkic/wyslij` z `Idempotency-Key` — ponowione polecenie nie wyśle drugi raz tej samej wersji."""
+        odp = self._wywolaj("POST", f"poczta/sprawy/{ticket_id}/szkic/wyslij", cialo={"nr": nr},
+                            dodatkowe={"Idempotency-Key": klucz})
+        return odp if isinstance(odp, dict) else {}
 
     def wpis_z_plikami(self, ticket_id: str, tresc: str | None, pliki: list,
                        *, widocznosc: str = "internal", rodzaj: str = "note") -> dict:
