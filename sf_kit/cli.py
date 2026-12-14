@@ -1096,6 +1096,10 @@ def _czas_przy_zamknieciu(klient, z: dict, args, *, kto: str = "") -> str | None
     return decyzja.komentarz
 
 
+#: ADVERTPR-1602: początek uuid zadania (≥ 8 znaków szesnastkowych, krótszy niż pełne uuid).
+_SKROT_ID = re.compile(r"[0-9a-fA-F]{8}[0-9a-fA-F-]{0,27}")
+
+
 def polecenie_zadanie(args) -> int:
     """`sf-kit zadanie <id|external_id>` — pełna treść jednego zadania (0.15.4, JULIAPAK-13).
 
@@ -1120,6 +1124,11 @@ def polecenie_zadanie(args) -> int:
                        if (x.get("external_id") or "").lower() == wskazanie.lower()), None)
             if z_:
                 return z_
+        if _SKROT_ID.fullmatch(wskazanie):
+            # ADVERTPR-1602 (Agata 10.12: `zadanie 331ee960` → „nie znalazłem”): listy Kita i SF pokazują 8 znaków id,
+            # a `zadanie` brało tylko pełne uuid. Skrót szukamy w całej kolejce Organizacji (te same zasady co
+            # `odbierz`, SF-656): dwa trafienia = odmowa z listą — `koordynator.Odmowa` leci wyżej.
+            return koordynator.znajdz_zadanie(kl, wskazanie).zadanie
         return None
 
     def _inne_organizacje():
@@ -1146,6 +1155,9 @@ def polecenie_zadanie(args) -> int:
     except BladAPI as blad:
         print(f"Nie udało się pobrać zadania: {blad}", file=sys.stderr)
         return 1
+    except koordynator.Odmowa as odmowa:
+        print(str(odmowa), file=sys.stderr)
+        return 2
     if z is None:
         gdzie = f" (przejrzane Organizacje: {przejrzane})" if przejrzane > 1 else ""
         print(f"Nie znalazłem zadania „{wskazanie}” wśród Twoich zadań{gdzie}. Podaj identyfikator "
