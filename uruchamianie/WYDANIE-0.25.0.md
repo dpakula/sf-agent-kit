@@ -12,6 +12,7 @@ Gałąź `borys/kit-025-wydanie` (przygotował borys-sf, zadanie SF-607 5a388f12
 | rezerwacje zasobów (SF-652) | `757296b` (e477866 + test) | ZIELONA — a7858a70 (e477866), test 757296b do potwierdzenia jednym biegiem |
 | temat pomocy „czujki” (SF-639) | cherry-pick `3c5df5a` | **bez bramki** (dokumentacja + test pomocy) |
 | recenzja SF-607: alert bez odpowiedzi SF = kod 3 | `22a2bf9` | **bez bramki** (1 zmiana zachowania + test) |
+| recenzja arek-sf: kod 3 tylko po wysłaniu (`BrakOdpowiedzi`, 504), odmowa połączenia = kod 1 | `arek/kit-025-alert-transport` | **bez bramki** (test na prawdziwym transporcie, mutanty 4/4) |
 
 Testy (b5c3, Python 3.13, bez `.pyc`, `</dev/null`): **1218 OK, 1 pominięty**. `python3 -m sf_kit.pakiet --sprawdz`: zgodny
 po podbiciu wersji. Przegląd 80/53/80/80 linii (pełny/worker/koordynator/wykonawca) = w limicie.
@@ -21,7 +22,7 @@ po podbiciu wersji. Przegląd 80/53/80/80 linii (pełny/worker/koordynator/wykon
 1. **`sf-kit zlec` wymaga `--szacunek-h H` albo `--bez-szacunku "powód"`** (ADVERTPR-1436). Wywołanie bez nich = błąd parsera. Na b5c3 żaden skrypt ani skill nie woła `zlec` bez szacunku (sprawdzone 14.12); inne maszyny — do sprawdzenia przy `sf-kit update`.
 2. **`sf-kit nastepne`** nie bierze zadań z „CZEKA NA START” (identyfikator, tytuł, początek linii treści) ani spoza `queued` — także przydzielonych przez flotę.
 3. **`odbierz --hurt`**: domyślnie `failed`; `cancelled` = dawna nazwa, zamyka jako `failed` z notką „ANULOWANE: …”.
-4. **`sf-kit alert`**: kod 3 przy braku odpowiedzi SF — czujka NIE ponawia od razu (alert mógł wyjść).
+4. **`sf-kit alert`**: kod 3, gdy żądanie wyszło, a SF nie odpowiedział (timeout odczytu, zerwanie, 504) — czujka NIE ponawia od razu (alert mógł wyjść). SF nieosiągalny = kod 1 — czujka bierze zapasowy kanał.
 5. Nowe polecenia: `tory`, `statek`, `flota ja|decyzje|…`, `zlec --tor/--po`, `poczta wiadomosci|odpowiedz|konto`, `alert`, `kalendarz` (+ podpolecenia), `rezerwacje`, `rezerwacja`, `komponenty`, `zgody-zaloz`.
 
 ## Przed wydaniem

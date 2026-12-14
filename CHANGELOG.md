@@ -9,6 +9,7 @@ Jedno wydanie z całej linii 0.25: kandydat zbiorczy `13455e7` (bramka watchera 
 ### Recenzja SF-607 (14.12) — `sf-kit alert` i pomoc „czujki”
 
 - **`alert` bez odpowiedzi SF = stan nieznany (kod 3).** Timeout przy `POST /console/alerty` nie znaczy „nie wysłany”: SF mógł już rozesłać drabinę. Kit mówi „stan NIEZNANY — sprawdź Konsolę”, zamiast skłaniać czujkę do ponowienia (drugi SMS). Odmowa SF z kodem HTTP bez zmian (kod 1).
+- **Kod 3 tylko wtedy, gdy żądanie wyszło (recenzja arek-sf).** `urlopen` owija w `URLError` tylko wysyłkę, a odczyt odpowiedzi rzuca surowo (`TimeoutError`, `RemoteDisconnected`). Pierwsza wersja poprawki dawała więc kod 3 przy odmowie połączenia (SF leży, czyli alert NIE wyszedł i ginął jako „może wyszedł”), a przy prawdziwym timeoucie po wysłaniu kończyła się tracebackiem i wyjściem 1. Teraz `api.BrakOdpowiedzi` (żądanie wyszło, odpowiedzi brak) i 504 dają kod 3, a odmowa połączenia lub DNS daje kod 1. Przy okazji każde polecenie Kita zamiast tracebacku przy zerwanej odpowiedzi SF dostaje czytelny `BladAPI`.
 - **Temat pomocy „czujki” (SF-639, AGENT.md § 10b):** moduł Czujki, jak zgłosić alert (`sf-kit alert`), dokąd idą alerty dziś, kody wyjścia, słownik. `sf-kit pomoc czujki` / `pomoc alert`.
 
 ### Linia 0.24.2 ireneusza (ADVERTPR-1615, SF-654/656, ADVERTPR-1436, ADVERTPR-1561)

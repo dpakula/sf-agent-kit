@@ -44,7 +44,7 @@ from . import statki_floty
 from . import rotacja as mod_rotacja
 from . import tozsamosc
 from . import uwagi
-from .api import BladAPI, Klient, ZlyKlucz
+from .api import BladAPI, BrakOdpowiedzi, Klient, ZlyKlucz
 
 
 def _klient_bez_organizacji(konf: konfiguracja.Konfiguracja) -> Klient:
@@ -2375,9 +2375,11 @@ def polecenie_alert(args) -> int:
     try:
         odp = klient.alert(cialo)
     except BladAPI as blad:
-        if getattr(blad, "kod", None) is None:
-            # Brak odpowiedzi (timeout, zerwane połączenie): SF mógł już rozesłać drabinę. „Nie wysłany” skłaniałby
-            # czujkę z crona do ponowienia = drugi SMS. Kod 3 = stan nieznany (recenzja SF-607, 14.12).
+        if isinstance(blad, BrakOdpowiedzi) or getattr(blad, "kod", None) == 504:
+            # Żądanie wyszło, odpowiedzi brak (timeout odczytu, zerwanie, 504 bramy): SF mógł już rozesłać drabinę.
+            # „Nie wysłany” skłaniałby czujkę z crona do ponowienia = drugi SMS. Kod 3 = stan nieznany (SF-607, 14.12).
+            # Odmowa połączenia / DNS (`BladAPI` kod None) NIE tu: żądanie nie doszło, kod 1 = czujka bierze
+            # zapasowy kanał — inaczej przy leżącym SF alert ginąłby po cichu jako „może wyszedł”.
             return nawyki.blad(args, f"alert: brak odpowiedzi SF ({blad}) — stan NIEZNANY, mógł już wyjść. "
                                      "Sprawdź Konsolę adresata, zanim wyślesz ponownie.", 3)
         return nawyki.blad(args, f"alert nie wysłany: {blad}", 1)

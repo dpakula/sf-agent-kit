@@ -1,5 +1,9 @@
 """Rozmowa z SalesForge. Wyłącznie biblioteka standardowa — zero `pip install`.
 
+v0.4 (14.12.2026) - APro Agents / arek-sf
+  0.4 — SF-607 (recenzja 22a2bf9): `BrakOdpowiedzi` — żądanie wyszło, odpowiedzi brak (timeout odczytu,
+        zerwane połączenie). Dotąd `TimeoutError`/`RemoteDisconnected` wychodziły z `_wywolaj` surowo
+        (traceback, wyjście 1), a `BladAPI(kod=None)` znaczy tylko „nie połączyłem się” = nic nie wyszło.
 v0.3 (01.12.2026) - APro Agents / borys-sf
   0.3 — SF-491 1b: poczta sprawy (wiadomości, karta, konta, szkic, akcept, wysyłka z Idempotency-Key);
         `_wywolaj(dodatkowe=)` — nagłówki pojedynczego żądania.
@@ -113,6 +117,11 @@ def _limit_tresci_bledu(kod: int | None) -> int:
     return LIMIT_TRESCI_BLEDU_422 if kod == 422 else LIMIT_TRESCI_BLEDU
 
 
+def _brak_odpowiedzi(baza: str, metoda: str, sciezka: str, blad: BaseException) -> str:
+    return (f"{baza} nie odpowiedział na {metoda} /{sciezka.lstrip('/')} ({type(blad).__name__}). "
+            f"Żądanie wyszło — stan po stronie SF nieznany.")
+
+
 def _trasa_nieznana(szczegoly: str | None) -> bool:
     try:
         return json.loads(szczegoly or "{}") == {"detail": "Not Found"}
@@ -145,6 +154,14 @@ class BrakUprawnienia(BladAPI):
 
 class ZlyKlucz(BladAPI):
     """401 — klucz nieznany, wygasły albo niewysłany. Ponawianie nic nie da."""
+
+
+class BrakOdpowiedzi(BladAPI):
+    """Żądanie wyszło do SF, odpowiedź nie przyszła (timeout odczytu, zerwane połączenie, ucięta odpowiedź).
+
+    Stan po stronie SF NIEZNANY: zapis mógł się wykonać. Inaczej niż `BladAPI(kod=None)` z `URLError`
+    (odmowa połączenia, DNS, timeout łączenia) — tam żądanie do SF nie doszło.
+    """
 
 
 class Konflikt(BladAPI):
@@ -241,6 +258,11 @@ class Klient:
             raise BladAPI(
                 f"nie mogę połączyć się z {self.baza} ({blad.reason}). "
                 f"Sprawdź adres i sieć — to nie jest problem z kluczem.") from None
+        except (OSError, http.client.HTTPException) as blad:
+            # `urlopen` owija w URLError tylko wysyłkę; `getresponse()`/`read()` rzucają surowo (TimeoutError,
+            # RemoteDisconnected, IncompleteRead). Żądanie już wyszło — SF mógł je wykonać.
+            self._zapisz_w_dzienniku(metoda, sciezka, cialo, None)
+            raise BrakOdpowiedzi(_brak_odpowiedzi(self.baza, metoda, sciezka, blad)) from None
 
     @staticmethod
     def _na_wyjatek(kod: int, metoda: str, sciezka: str, tresc: str, organizacja: str = "") -> BladAPI:
@@ -772,6 +794,9 @@ class Klient:
             raise BladAPI(
                 f"nie mogę połączyć się z {self.baza} ({blad.reason}). "
                 f"Sprawdź adres i sieć — to nie jest problem z kluczem.") from None
+        except (OSError, http.client.HTTPException) as blad:
+            self._zapisz_w_dzienniku(metoda, sciezka, None, None)
+            raise BrakOdpowiedzi(_brak_odpowiedzi(self.baza, metoda, sciezka, blad)) from None
 
     # ── sprawy ───────────────────────────────────────────────────────────────
 
