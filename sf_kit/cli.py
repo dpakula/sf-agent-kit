@@ -4622,6 +4622,53 @@ def _osoba_leada(osoba) -> str:
     return " · ".join(str(osoba.get(k)) for k in ("nazwa", "imie_nazwisko", "email", "telefon") if osoba.get(k))
 
 
+def _odbiorcy_w_org(klient) -> dict:
+    """Jedna Organizacja → {"emaile": [...]} albo {"blad": "...", "kod": N}. Błąd nie przerywa tabeli innych Org."""
+    try:
+        return {"emaile": klient.powiadomienia_leadow()}
+    except BladAPI as blad:
+        kod = getattr(blad, "kod", None)
+        if kod == 404:
+            opis = "SF nie zna tej trasy (starsza wersja SF) albo brak dostępu"
+        elif kod == 403:
+            opis = "brak `tickets:read` w tej Organizacji"
+        else:
+            opis = str(blad)
+        return {"blad": opis, "kod": kod}
+
+
+def _powiadomienia_leadow(konf, args) -> int:
+    """ADVERTPR-1622 (k-radziborz, 14.12): odbiorcy maila o nowym leadzie per Organizacja — do tabeli stanu czujek leadów
+    (ADVERTPR-1581). Tylko odczyt; ustawia je administrator Organizacji w panelu (PUT jest decyzją człowieka)."""
+    if args.lead:
+        print("--powiadomienia dotyczy całej Organizacji, nie jednego leada — usuń numer leada.", file=sys.stderr)
+        return 2
+    if getattr(args, "wszystkie_org", False) and not getattr(args, "powiadomienia", False):
+        print("--wszystkie-org działa z --powiadomienia: sf-kit leady --powiadomienia --wszystkie-org", file=sys.stderr)
+        return 2
+    if getattr(args, "wszystkie_org", False):
+        klient = _klient_bez_organizacji(konf)
+        orgi = _tozsamosc(klient).z_nadaniami
+        wiersze = [(o.slug, _odbiorcy_w_org(klient.w_organizacji(o.uuid))) for o in orgi]
+    else:
+        klient, org = _klient_i_organizacja(konf, args)
+        wiersze = [(org.slug, _odbiorcy_w_org(klient))]
+    if args.json:
+        print(json.dumps({slug: w for slug, w in wiersze}, ensure_ascii=False, indent=2))
+    else:
+        for slug, w in wiersze:
+            if "blad" in w:
+                print(f"{slug}\t? — {w['blad']}")
+            elif w["emaile"]:
+                print(f"{slug}\t{', '.join(w['emaile'])}")
+            else:
+                print(f"{slug}\t(brak odbiorców — mail o nowym leadzie NIE wychodzi)")
+    bledy = sum(1 for _, w in wiersze if "blad" in w)
+    if bledy and not args.json:
+        print(f"\n{bledy} z {len(wiersze)} Organizacji bez odczytu — szczegóły w wierszach ze znakiem „?”.", file=sys.stderr)
+    return 1 if bledy == len(wiersze) else 0
+
+
 def polecenie_leady(args) -> int:
     """0.20.2 (SF-486 pkt 2): zakładka Leady z terminala — lista albo karta jednego leada ze stanem przekazania.
 
@@ -4629,6 +4676,8 @@ def polecenie_leady(args) -> int:
     (dokładnie to, co pokazuje zakładka) i `GET /tickets/{id}/lead` (karta: osoba, źródło, zgody, przekazanie do CRM).
     """
     konf = konfiguracja.wczytaj()
+    if getattr(args, "powiadomienia", False) or getattr(args, "wszystkie_org", False):
+        return _powiadomienia_leadow(konf, args)
     if args.lead and flow.sprawa_z_linku(args.lead) and not getattr(args, "org", None):
         args.org = flow.organizacja_z_linku(args.lead) or None
     klient = _klient(konf, args)
@@ -6585,6 +6634,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     ld.add_argument("--szukaj", default=None, metavar="TEKST", help="zawęź listę (numer, tytuł, kontakt)")
     ld.add_argument("--limit", type=int, default=50)
     ld.add_argument("--json", action="store_true")
+    ld.add_argument("--powiadomienia", action="store_true",
+                    help="odbiorcy maila o nowym leadzie (ADVERTPR-1622) w tej Organizacji; pusto = SF maila nie wysyła")
+    ld.add_argument("--wszystkie-org", dest="wszystkie_org", action="store_true",
+                    help="przy --powiadomienia: każda Organizacja klucza osobno (tabela stanu czujek leadów)")
     ld.set_defaults(funkcja=polecenie_leady)
     za = pod.add_parser("zalacznik", help="[wykonawca] pobierz jeden załącznik do pliku (SF-38)")
     za.add_argument("id", help="identyfikator załącznika (z `sf-kit sprawa`)")

@@ -561,6 +561,14 @@ class Klient:
         odp = self._wywolaj("GET", f"tickets/{ticket_id}/lead")
         return odp if isinstance(odp, dict) else {}
 
+    def powiadomienia_leadow(self) -> list[str]:
+        """`GET /tickets/widoki/leady/powiadomienia` (AIRONI-2) — odbiorcy maila o nowym leadzie z formularza w Organizacji
+        klucza. Czyta każdy członek; klucz API potrzebuje `tickets:read`. Pusta lista = SF nie wysyła maila o leadzie.
+        ADVERTPR-1622 (k-radziborz): tabela stanu czujek leadów (ADVERTPR-1581) bez ręcznego API."""
+        odp = self._wywolaj("GET", "tickets/widoki/leady/powiadomienia")
+        emaile = odp.get("emaile") if isinstance(odp, dict) else None
+        return [str(e) for e in emaile] if isinstance(emaile, list) else []
+
     def integracje_sklepu(self) -> list[dict]:
         """`GET /shop/integrations` (ADVERTPR-1424) — integracje lustra sklepu z licznikiem 24 h.
 
