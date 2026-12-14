@@ -96,6 +96,11 @@ sf-kit nastepne --po-end-task     # to samo, ale TYLKO w trybie kolejka (hak po 
 - **Hamulec tempa:** plik czujki `~/tracking/tempo/<agent>.json` (`{"wolno": false, "powod": "…"}`; inna ścieżka: `tempo_katalog` w ustawieniach albo `SF_KIT_TEMPO`).
   - Przy `wolno: false` Kit bierze tylko `urgent`.
   - Brak pliku albo plik nieczytelny = wolno.
+- **Bramka startu i zależności** (`nastepne` od 0.25.0, demon `sf-kit worker` od 0.25.x): Kit nie bierze zadania z „CZEKA NA START” ani z niespełnionymi zależnościami. Rozpoznaje WYŁĄCZNIE dwa zapisy zależności:
+  - `[czeka: E4, E5]` na samym początku tytułu (jeden znacznik; zakres `E9–E18` tej samej litery; pozycja niebędąca kodem, np. „opinia prawnika”, blokuje, dopóki koordynator nie zdejmie znacznika);
+  - „Zależy od: KOD, KOD” w treści, z dwukropkiem (pogrubienie dozwolone), kody wielkimi literami (`W4`, `E023`, `E5v`), do „ · ” albo końca zdania.
+
+  Kod to zadanie TEJ SAMEJ sprawy z tym kodem na początku tytułu („W4 · …”, „TOR Nowy sklep · E002: …”). Biorę, gdy każde takie zadanie jest `completed` (albo `failed` obok `completed`) i żadne nie jest otwarte. Kod nieznany w sprawie albo nieczytelna lista sprawy = nie biorę. **Nie** rozpozna: opisu słownego w treści, kodów małymi literami, „zależy od” bez dwukropka, tabeli, drugiego znacznika `[czeka: …]` — pisz zależności w jednym z dwóch zapisów wyżej. Słowo wyglądające jak kod („Zależy od: konfiguracji GA4”) zablokuje zadanie — wtedy popraw treść.
 - **Ślad:** pod zadaniem zostaje komentarz „Podjęte przez `sf-kit nastepne` HH:MM UTC (agent, tryb, priorytet)”; zmiana statusu jest w dzienniku audytu Kita. `sf-kit whoami` pokazuje `tryb` i `tempo`.
 - **Wynik zdajesz jak zawsze:** wpis na sprawie, potem `sf-kit zadanie <id> --status completed --godziny H` i `/end-task`. W trybie `kolejka` to zamyka pętlę.
 - Pusta kolejka = jedno zdanie „Kolejka pusta …” i kod 0. Zadanie zajęte w międzyczasie (konflikt wersji) = Kit bierze następne.
@@ -2403,7 +2408,7 @@ formularz pomocy: **https://sales-forge.pl/pomoc** (bez logowania i bez klucza).
 | `/sf-kit:pin` | `/sf-kit:przypnij` | `sf-kit przypnij` | Przypnij sprawę jako część innej (<sprawa> zawiera <część>) |
 | `/sf-kit:unpin` | `/sf-kit:odepnij` | `sf-kit odepnij` | Odepnij relację między dwiema sprawami |
 | `/sf-kit:report-work` | `/sf-kit:zglos` | `sf-kit zglos` | Zgłoś gotową pracę jako nową sprawę (tytuł, opis, załączniki) |
-| `/sf-kit:feedback` | `/sf-kit:uwaga` | `sf-kit uwaga` | Uwaga do Kita: co nie działa albo czego brakuje → sprawa w SalesForge z wersją, systemem i ostatnim błędem. Odmowa dostępu (403, brak członkostwa) — tak samo przy `wpis` — = plik w `uwagi-niewyslane/` + wiadomość do skrzynki koordynatora (`sf-kit ustawienia koordynator_skrzynka <slug>`, domyślnie `agata`, pusty = bez wiadomości) |
+| `/sf-kit:feedback` | `/sf-kit:uwaga` | `sf-kit uwaga` | Uwaga do Kita: co nie działa albo czego brakuje → sprawa w SalesForge z wersją, systemem i ostatnim błędem |
 | `/sf-kit:note` | `/sf-kit:wpis` | `sf-kit wpis` | Dopisz postęp do sprawy (domyślnie wewnętrznie, dla zespołu) |
 | `/sf-kit:reply` | `/sf-kit:odpowiedz` | `sf-kit odpowiedz` | Odpowiedz w sprawie — UWAGA: domyślnie widzi to klient; --wewn = notatka zespołu |
 | `/sf-kit:attach` | `/sf-kit:zalacz` | `sf-kit zalacz` | Załącz pliki do sprawy |
@@ -2418,3 +2423,5 @@ formularz pomocy: **https://sales-forge.pl/pomoc** (bez logowania i bez klucza).
 | `/sf-kit:update` | `/sf-kit:aktualizuj` | `sf-kit update` | Zaktualizuj Kita do wydania wskazanego przez SF |
 
 <!-- sf-kit:polecenia:end -->
+
+**Odmowa dostępu przy zapisie (0.25.x, ADVERTPR-1602):** gdy `sf-kit uwaga` albo `sf-kit wpis` dostaje 403 (np. brak `tickets:write`) albo klucz nie jest członkiem Organizacji uwag, Kit zapisuje treść w `uwagi-niewyslane/` i sam wysyła wiadomość do skrzynki koordynatora z treścią i ścieżką pliku. Adresat: `sf-kit ustawienia koordynator_skrzynka <slug>` (domyślnie `agata`; pusty = sam plik).
