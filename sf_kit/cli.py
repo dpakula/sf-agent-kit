@@ -1096,12 +1096,21 @@ def _czas_przy_zamknieciu(klient, z: dict, args, *, kto: str = "") -> str | None
     return decyzja.komentarz
 
 
+#: ADVERTPR-1602: początek uuid zadania (≥ 8 znaków szesnastkowych, krótszy niż pełne uuid).
+_SKROT_ID = re.compile(r"[0-9a-fA-F]{8}[0-9a-fA-F-]{0,27}")
+
+
 def polecenie_zadanie(args) -> int:
     """`sf-kit zadanie <id|external_id>` — pełna treść jednego zadania (0.15.4, JULIAPAK-13).
 
     ADVERTPR-1561 (0.24.2): `nastepne` bierze zadania ze WSZYSTKICH Organizacji klucza, a `zadanie` pytało tylko
     domyślną — zadanie z innej Organizacji „nie istniało” albo zmiana statusu szła w złą stronę. Bez `--org` Kit
     szuka teraz w pozostałych Organizacjach z nadaniami i mówi, w której znalazł."""
+    if getattr(args, "status", None) == "queued" and not (getattr(args, "notka", None) or "").strip():
+        # ADVERTPR-1602 / SF-637: oddanie do kolejki bez powodu to zadanie, które „samo wróciło” — nikt nie wie czemu.
+        print("--status queued wymaga --notka \"powód\" (np. „czeka na P4 — nie zaczęte”); notka trafia pod zadanie.",
+              file=sys.stderr)
+        return 2
     konf = konfiguracja.wczytaj()
     klient = _klient(konf, args)
     wskazanie = args.zadanie.strip()
@@ -1115,12 +1124,16 @@ def polecenie_zadanie(args) -> int:
                 if b.kod == 404:
                     return None
                 raise
-        for status in STATUSY_ZADAN_SF:
-            z_ = next((x for x in kl.moje_zadania(slug=konf.slug, status=status)
-                       if (x.get("external_id") or "").lower() == wskazanie.lower()), None)
-            if z_:
-                return z_
-        return None
+        if _SKROT_ID.fullmatch(wskazanie):
+            # ADVERTPR-1602: skrót id (≥ 8 znaków, jak na listach) — od razu etapami po stronie serwera (własne → otwarte
+            # → zamknięte). Uwaga watchera: wcześniej szło najpierw pięć PEŁNYCH przeglądów kolejki szukających
+            # external_id (`moje_zadania` odsiewa slug u siebie), potem cała kolejka po skrócie — 19 s.
+            return koordynator.znajdz_po_skrocie(kl, wskazanie, agent_slug=konf.slug)
+        # external_id: JEDNO zapytanie z `q` (SF filtruje po swojej stronie), dokładna równość po stronie Kita.
+        # ADVERTPR-1602 / SF-637: także cudze zadanie — koordynator zmieniał status surowym PATCH, bo `zadanie EXT-ID`
+        # widziało tylko własne. Prawo do zmiany i tak rozstrzyga SF (`tasks:own` vs `plans:write`).
+        z, _, _ = koordynator.po_external_id(kl, wskazanie, statusy=STATUSY_ZADAN_SF)
+        return z
 
     def _inne_organizacje():
         """Pozostałe Organizacje z nadaniami — pytamy o nie dopiero, gdy w bieżącej zadania nie ma."""
@@ -1134,11 +1147,17 @@ def polecenie_zadanie(args) -> int:
     try:
         z = _szukaj(klient)
         if z is None and not jawna_org:
-            for o in _inne_organizacje():
-                przejrzane += 1
-                kl = klient.w_organizacji(o.uuid)
-                z = _szukaj(kl)
-                if z:
+            # ADVERTPR-1602: pozostałe Organizacje naraz (watcher: 1 min 31 s bez --org). Wyniki czytamy w kolejności
+            # listy — `map` oddaje je po kolei i rzuca błąd dopiero przy jego pozycji, więc rozstrzyga się tak samo
+            # jak przy szukaniu po kolei: pierwsza Organizacja z trafieniem wygrywa.
+            from concurrent.futures import ThreadPoolExecutor
+            inne = [(o, klient.w_organizacji(o.uuid)) for o in _inne_organizacje()]
+            with ThreadPoolExecutor(max_workers=max(1, min(4, len(inne)))) as pula:
+                wyniki = pula.map(lambda para: _szukaj(para[1]), inne)
+                for (o, kl), z in zip(inne, wyniki):
+                    przejrzane += 1
+                    if not z:
+                        continue
                     print(f"(zadanie jest w Organizacji {o.slug} — działam tam; następnym razem: --org {o.slug})",
                           file=sys.stderr)
                     klient = kl
@@ -1146,9 +1165,12 @@ def polecenie_zadanie(args) -> int:
     except BladAPI as blad:
         print(f"Nie udało się pobrać zadania: {blad}", file=sys.stderr)
         return 1
+    except koordynator.Odmowa as odmowa:
+        print(str(odmowa), file=sys.stderr)
+        return 2
     if z is None:
         gdzie = f" (przejrzane Organizacje: {przejrzane})" if przejrzane > 1 else ""
-        print(f"Nie znalazłem zadania „{wskazanie}” wśród Twoich zadań{gdzie}. Podaj identyfikator "
+        print(f"Nie znalazłem zadania „{wskazanie}”{gdzie}. Podaj identyfikator "
               f"z `sf-kit tasks` (kolumna id).", file=sys.stderr)
         return 1
     if getattr(args, "status", None):
@@ -1168,16 +1190,25 @@ def polecenie_zadanie(args) -> int:
                 return 1
         try:
             klient.ustaw_status(str(z["id"]), args.status, wersja=z.get("version"))
-            if args.notka:
-                klient.komentarz_zadania(str(z["id"]), args.notka)
         except BladAPI as blad:
             print(f"Nie zmieniłem statusu zadania: {blad}", file=sys.stderr)
+            if getattr(blad, "kod", None) == 409:
+                # OCC: Kit wysyła `version` odczytaną przed chwilą; 409 = ktoś zmienił zadanie w międzyczasie.
+                print(f"Zadanie zmieniło się po odczycie (było v{z.get('version')}). Sprawdź je: "
+                      f"`{_jak_wolac()} zadanie {z.get('id')}` i powtórz, jeśli zmiana nadal ma sens.", file=sys.stderr)
             if args.status == "on_hold" and getattr(blad, "kod", None) == 403:
                 # ADVERTPR-1561: `tasks:own` (worker) nie ma `on_hold` — to status prowadzącego (SF, STATUSY_TASKS_OWN).
                 print("Odłożyć własne zadanie możesz statusem `queued` (wraca do kolejki): "
                       f"`{_jak_wolac()} zadanie {z.get('id')} --status queued --notka \"powód\"`, "
                       "albo poproś koordynatora o `on_hold`.", file=sys.stderr)
             return 1
+        if args.notka:
+            try:
+                klient.komentarz_zadania(str(z["id"]), args.notka)
+            except BladAPI as blad:
+                print(f"✓ {z.get('external_id') or z.get('id')}: {z.get('status')} → {args.status}, ale notki NIE "
+                      f"dodałem ({blad}). Dopisz ją w panelu albo `{_jak_wolac()} wpis` na sprawie.", file=sys.stderr)
+                return 1
         print(f"✓ {z.get('external_id') or z.get('id')}: {z.get('status')} → {args.status}"
               + (" (notka pod zadaniem)" if args.notka else "") + (f" · {linia_czasu}" if linia_czasu else ""))
         return 0
@@ -1286,14 +1317,23 @@ def _koordynator(konf: konfiguracja.Konfiguracja, args):
 
 
 def polecenie_flota(args) -> int:
-    """Agenci Organizacji — kto w ogóle może dostać zadanie."""
+    """Agenci Organizacji — kto w ogóle może dostać zadanie.
+
+    ADVERTPR-1574 (borys-sf 08.12): lista to ODCZYT — wystarcza członkostwo z nadaniami, `plans:write` nie jest
+    potrzebne (SF `GET /agents` też go nie wymaga). Wykonawca, który pisał koordynatorowi skrypt zleceń (SF-625),
+    nie mógł odczytać slugów i wpisał `cezary` zamiast `cezary-dpakula` — błąd wyszedł dopiero przy zakładaniu
+    zadań. Zlecanie i podpolecenia zarządcze (`rejestr`, `statek --fotel`, `rozstrzygnij`…) zostają przy koordynatorze."""
     konf = konfiguracja.wczytaj()
-    klient, org = _koordynator(konf, args)
+    klient, org = _klient_i_organizacja(konf, args)
     try:
         agenci = koordynator.flota(klient)
     except BladAPI as blad:
         print(f"Nie udało się pobrać listy agentów: {blad}", file=sys.stderr)
         return 1
+    if getattr(args, "json", False):
+        print(nawyki.wynik_json({"org": org.slug, "agenci": [
+            {"slug": a.slug, "nazwa": a.nazwa, "user_id": a.user_id, "da_sie_zlecic": a.wolalny} for a in agenci]}))
+        return 0
 
     if not agenci:
         print(f"W „{org.slug}” nie ma zarejestrowanych agentów.")
@@ -1772,6 +1812,26 @@ def polecenie_nastepne(args) -> int:
     if not kandydaci:
         return _koniec("bramka", zdanie=f"Nic do wzięcia: {len(pominiete)} w kolejce czeka na start "
                                          f"(bramka) — czekam na kickoff.",
+                       pominiete=[{"external_id": z.get("external_id"), "powod": p} for z, p in pominiete])
+
+    # SF-637 (wpis dariusza 8ebd2eb6): `[czeka: E4]` w tytule i „Zależy od: Z6, Z7, W4” w treści — sprawdzamy stan
+    # tych zadań w tej samej sprawie; niespełnione albo niesprawdzalne = nie biorę (odłożyć `tasks:own` nie umie).
+    def _zadania_sprawy(z: dict):
+        try:
+            wynik = klient.w_organizacji(z["_org"].uuid).zadania_sprawy_stronami(str(z.get("ticket_id")))
+        except BladAPI as blad:
+            return None, str(blad)
+        if not wynik.get("kompletne", True):
+            return None, f"lista zadań sprawy niekompletna ({len(wynik.get('zadania') or [])} z {wynik.get('razem')})"
+        return wynik.get("zadania") or [], None
+
+    kandydaci, czekaja = kolejka.odsiej_zaleznosci(kandydaci, _zadania_sprawy)
+    for z, powod in czekaja:
+        print(f"  pomijam {z.get('external_id')}: {powod} — nie biorę", file=sys.stderr)
+    pominiete += czekaja
+    if not kandydaci:
+        return _koniec("zaleznosci", zdanie=f"Nic do wzięcia: {len(pominiete)} w kolejce czeka "
+                                             f"(zależności albo bramka startu) — szczegóły wyżej.",
                        pominiete=[{"external_id": z.get("external_id"), "powod": p} for z, p in pominiete])
 
     sprawy: dict[str, str | None] = {}
@@ -6012,7 +6072,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     nx = pod.add_parser("nastepne", help="[wykonawca] weź następne zadanie z kolejki (wszystkie Organizacje; 0.23)",
                         description="Bierze tylko `queued`. Pomija zadania z bramką startu (ADVERTPR-1615): "
                                     "identyfikator `czeka-na-start-…`, tytuł `[czeka na start] …` albo linia treści "
-                                    "zaczynająca się od „CZEKA NA START” (5 pierwszych niepustych). Pominięte wypisuje "
+                                    "zaczynająca się od „CZEKA NA START” (5 pierwszych niepustych). Pomija też zadania "
+                                    "z niespełnionymi zależnościami (SF-637): `[czeka: E4, E5]` w tytule albo „Zależy od: "
+                                    "Z6, W4” w treści — kody sprawdza wśród zadań tej samej sprawy (wszystkie completed = "
+                                    "biorę; otwarte, nieznane, opisowe albo nieczytelna lista = pomijam). Pominięte wypisuje "
                                     "z powodem; gdy nic nie zostaje — „Nic do wzięcia”, kod 0.")
     nx.add_argument("--po-end-task", action="store_true", dest="po_end_task",
                     help="wołane przez hak po /end-task: bierze TYLKO w trybie `kolejka`")
@@ -6028,9 +6091,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     zd = pod.add_parser("zadanie", help="[wykonawca] pełna treść jednego zadania: status, termin, sprawa, opis")
     zd.add_argument("zadanie", metavar="ID|EXTERNAL_ID")
     zd.add_argument("--status", choices=["in_progress", "completed", "on_hold", "queued"], default=None,
-                    help="zmień status WŁASNEGO zadania: in_progress = biorę się, completed = wynik jest na sprawie, "
-                         "queued = oddaję do kolejki (powód w --notka), on_hold = czekam — tylko z uprawnieniem "
-                         "prowadzącego (agent z `tasks:own` dostanie 403; ADVERTPR-1561)")
+                    help="zmień status zadania (własnego; cudzego — z uprawnieniem prowadzącego): in_progress = biorę "
+                         "się, completed = wynik jest na sprawie, queued = oddaję do kolejki (WYMAGA --notka), "
+                         "on_hold = czekam — tylko z uprawnieniem prowadzącego (agent z `tasks:own` dostanie 403; "
+                         "ADVERTPR-1561). Kit wysyła odczytaną `version`: zmiana w międzyczasie = 409, nic nie nadpisze")
     zd.add_argument("--notka", default=None, metavar="TEKST", help="przy --status: jedno zdanie pod zadaniem")
     zd.add_argument("--godziny", default=None, metavar="H",
                     help="przy --status completed: czas pracy w godzinach (wpis czasu → actual_hours) — WYMAGANE "
@@ -6619,9 +6683,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     zz.set_defaults(funkcja=polecenie_zgody_zaloz)
 
     # ── profil KOORDYNATOR ────────────────────────────────────────────────────
-    fl = pod.add_parser("flota", help="[koordynator] agenci tej Organizacji; `flota wersje` — wersje Kita; "
-                                      "`flota rejestr PLIK` — migawka rejestru do SF")
+    fl = pod.add_parser("flota", help="[koordynator] agenci tej Organizacji (lista: każdy członek, ADVERTPR-1574); "
+                                      "`flota wersje` — wersje Kita; `flota rejestr PLIK` — migawka rejestru do SF")
     fl.set_defaults(funkcja=polecenie_flota)
+    fl.add_argument("--json", action="store_true", help="lista agentów jako JSON: slug, nazwa, user_id, da_sie_zlecic")
     # Podpolecenie OPCJONALNE: gołe `sf-kit flota` ma działać jak dotąd.
     fl_pod = fl.add_subparsers(dest="flota_co", required=False)
     fr = fl_pod.add_parser("rejestr", help="wyślij migawkę agents.json do SF (SF-18)")

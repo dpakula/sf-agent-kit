@@ -31,6 +31,14 @@ TID = "89ba7750-8566-45f1-a517-395b0460bb3e"
 EXT = "kickoff:2026-11-05-rad-d2.md"
 
 
+
+def _pasuje_q(z, q):
+    """Atrapa filtra `q` z SF (`tasks/filtry.py`): podciąg bez wielkości liter w title, short_desc, external_id."""
+    if not q:
+        return True
+    q = q.lower()
+    return any(q in str(z.get(p) or "").lower() for p in ("title", "short_desc", "external_id"))
+
 class DlugiDziennik:
     """Sprawa z `ile` wpisami; wynik (`tresc_wyniku`) w wpisie nr `gdzie` (od 0)."""
 
@@ -135,6 +143,11 @@ class Kolejka:
     def zadania(self, *, status, limit, offset):
         pozycje = [x for x in self.z.values() if x["status"] == status][offset:offset + limit]
         return {"items": pozycje, "total": len([x for x in self.z.values() if x["status"] == status])}
+
+    def szukaj_zadan(self, *, statusy, agent_slug=None, limit, offset, q=None):
+        pozycje = [x for x in self.z.values() if x["status"] in statusy and _pasuje_q(x, q)
+                   and (not agent_slug or x.get("assigned_agent_slug") == agent_slug)]
+        return {"items": pozycje[offset:offset + limit], "total": len(pozycje)}
 
     def komentarz_zadania(self, zid, tresc):
         self.komentarze.append((zid, tresc))

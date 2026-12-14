@@ -223,6 +223,129 @@ def bramka_startu(zadanie: dict) -> str | None:
     return None
 
 
+# ── zależności (SF-637, wpis dariusza 8ebd2eb6; decyzja Agaty 14.12 05:2x: „sprawdzaj stan”) ─────────
+#
+# INCYDENT: sześć zadań ADVERTPR-1420 przydzielonych i wziętych mimo niespełnionych zależności; O6 miał w tytule
+# tylko „(Z6, Z7)”, a w treści „**Zależy od:** Z6, Z7, W4 · **Bramka:** brak · …” — W4 = queued. Dwie luki:
+#   1. `[czeka: E4, E5]` na początku tytułu (konwencja floty) — Kit znał tylko `[czeka na start]`;
+#   2. pole „Zależy od:” w treści — Kit go nie czytał.
+# ZASADA: kody (E4, W4, Z6, E023, E5v) szukamy wśród zadań TEJ SAMEJ sprawy po początku tytułu („W4 · …”,
+# „1420 E5v · …”). Bierzemy, gdy każdy kod ma zadanie `completed` i żadne jego zadanie nie jest otwarte.
+# Kod nieznany w sprawie, pozycja `[czeka: …]` niebędąca kodem („opinia prawnika”) albo lista sprawy nieczytelna
+# = pomijamy z powodem. Lepiej nie wziąć niż wziąć zadanie, którego nie da się zrobić — odłożyć `tasks:own` nie umie.
+
+#: Kod zadania w planie: 1–3 wielkie litery, cyfry, opcjonalna mała litera wariantu (E5v).
+_KOD = r"[A-Z]{1,3}\d{1,4}[a-z]?"
+_KOD_RE = re.compile(rf"(?<![\w/-]){_KOD}(?![\w])")
+_ZAKRES_RE = re.compile(rf"^({_KOD})\s*[–—-]\s*({_KOD})$")
+_CZEKA_TYTUL_RE = re.compile(r"^\[\s*czeka\s*:\s*([^\]]*)\]", re.IGNORECASE)
+#: „Zależy od:” (z ogonkami albo bez, w pogrubieniu) — segment do „ · ”, końca zdania albo linii.
+_ZALEZY_RE = re.compile(r"zale[żz]y\s+od\s*[*_]*\s*:\s*[*_]*\s*(.+?)(?=\s+·\s+|\.\s|\.$|$)", re.IGNORECASE | re.MULTILINE)
+OTWARTE = ("queued", "in_progress", "on_hold")
+
+
+def _rozwin(pozycja: str) -> list[str] | None:
+    """`E9–E18` → [E9 … E18] (ta sama litera); pojedynczy kod → [kod]; inaczej `None` (to nie kod)."""
+    p = pozycja.strip().strip("*_` ")
+    if re.fullmatch(_KOD, p):
+        return [p]
+    m = _ZAKRES_RE.match(p)
+    if m:
+        a, b = m.group(1), m.group(2)
+        la, lb = re.match(r"[A-Z]+", a).group(), re.match(r"[A-Z]+", b).group()
+        na, nb = int(re.search(r"\d+", a).group()), int(re.search(r"\d+", b).group())
+        if la == lb and na <= nb and nb - na <= 50:
+            return [f"{la}{n}" for n in range(na, nb + 1)]
+    return None
+
+
+def zaleznosci(zadanie: dict) -> tuple[list[str], list[str]]:
+    """(kody zadań, pozycje opisowe z `[czeka: …]`). Kody z tytułu i z pola „Zależy od:” treści, bez powtórzeń."""
+    kody: list[str] = []
+    opisowe: list[str] = []
+    tytul = re.sub(r"^[\s#>*_`~|]+", "", zadanie.get("title") or "")
+    m = _CZEKA_TYTUL_RE.match(tytul)
+    if m and _normalizuj(m.group(1)) != FRAZA_BRAMKI:
+        for poz in re.split(r"[,;]", m.group(1)):
+            if not poz.strip() or poz.strip() in ("…", "..."):
+                continue
+            rozwiniete = _rozwin(poz)
+            if rozwiniete is None:
+                opisowe.append(poz.strip())
+            else:
+                kody += rozwiniete
+    for seg in _ZALEZY_RE.findall(zadanie.get("body_md") or ""):
+        for poz in re.split(r"[,;/]|\si\s", seg):
+            rozwiniete = _rozwin(poz)
+            kody += rozwiniete if rozwiniete is not None else _KOD_RE.findall(poz)
+    return list(dict.fromkeys(kody)), opisowe
+
+
+_GLOWA_RE = re.compile(rf"^(?:\d+\s+)?((?:{_KOD})(?:\s*[/+]\s*{_KOD})*)(?=\s*[·:\-–—(]|\s|$)")
+
+
+def _kody_zadania(z: dict) -> set[str]:
+    """Kody, które zadanie WYKONUJE — z głowy tytułu: „W4 · …”, „1420 E5v · …”, „TOR Nowy sklep · E002: …”,
+    „TOR · E028/E029 …”. Głowa = początek pierwszego albo drugiego segmentu „ · ”. Wzmianki dalej („odbiór E139a”,
+    „przegląd … przed E139b”) to inne zadania — nie liczą się (1420: 924 zadania, przegląd 14.12)."""
+    t = re.sub(r"^[\s#>*_`~|]+", "", z.get("title") or "")
+    t = _CZEKA_TYTUL_RE.sub("", t).strip()
+    for seg in re.split(r"\s+·\s+", t)[:2]:
+        m = _GLOWA_RE.match(seg.strip())
+        if m:
+            return set(re.findall(_KOD, m.group(1)))
+    return set()
+
+
+def niespelnione_zaleznosci(zadanie: dict, rodzenstwo: list[dict] | None, *, blad: str | None = None) -> str | None:
+    """Powód pominięcia albo `None` (zależności spełnione albo brak). `rodzenstwo` = zadania tej samej sprawy."""
+    kody, opisowe = zaleznosci(zadanie)
+    if opisowe:
+        return f"czeka: {', '.join(opisowe)} (nie zadanie — znacznik zdejmuje koordynator)"
+    if not kody:
+        return None
+    if rodzenstwo is None:
+        return f"zależy od {', '.join(kody)}, a zadań sprawy nie odczytałem ({blad or 'brak sprawy'})"
+    po_kodzie: dict[str, list[dict]] = {}
+    for z in rodzenstwo:
+        if str(z.get("id")) == str(zadanie.get("id")):
+            continue
+        for k in _kody_zadania(z):
+            po_kodzie.setdefault(k.lower(), []).append(z)
+    braki: list[str] = []
+    for kod in kody:
+        lista = po_kodzie.get(kod.lower(), [])
+        stany = [str(z.get("status") or "") for z in lista]
+        if not lista:
+            braki.append(f"{kod} (nie ma w sprawie)")
+        elif any(s in OTWARTE for s in stany) or "completed" not in stany:
+            braki.append(f"{kod} ({'/'.join(sorted(set(stany)))})")
+    return f"czeka na {', '.join(braki)}" if braki else None
+
+
+def odsiej_zaleznosci(zadania: Iterable[dict], zadania_sprawy) -> tuple[list[dict], list[tuple[dict, str]]]:
+    """(do wzięcia, [(pominięte, powód)]). `zadania_sprawy(z)` → (lista|None, błąd|None); woła się tylko dla zadań
+    z zależnościami i raz na sprawę (wynik w pamięci)."""
+    pamiec: dict[str, tuple[list[dict] | None, str | None]] = {}
+    brac: list[dict] = []
+    pominiete: list[tuple[dict, str]] = []
+    for z in zadania:
+        kody, opisowe = zaleznosci(z)
+        rodzenstwo, blad = None, None
+        if kody and not opisowe:
+            tid = str(z.get("ticket_id") or "")
+            if tid:
+                if tid not in pamiec:
+                    pamiec[tid] = zadania_sprawy(z)
+                rodzenstwo, blad = pamiec[tid]
+        powod = niespelnione_zaleznosci(z, rodzenstwo, blad=blad)
+        if powod:
+            pominiete.append((z, powod))
+        else:
+            brac.append(z)
+    return brac, pominiete
+
+
 def odsiej_bramki(zadania: Iterable[dict]) -> tuple[list[dict], list[tuple[dict, str]]]:
     """(do wzięcia, [(pominięte, powód)]) — kolejność zachowana."""
     brac: list[dict] = []

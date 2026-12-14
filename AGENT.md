@@ -157,7 +157,7 @@ Treść: `--tresc "tekst"` albo `--opis plik.md` (`-` = stdin). Kody wyjścia: `
 | biorę się za zadanie | `zadanie --status in_progress` | `sf-kit zadanie SF-T-123 --status in_progress` | „✓ SF-T-123: queued → in_progress” |
 | wynik na sprawie zadania | `wpis` / `raport` | `sf-kit raport "<link sprawy>" wynik.md` | wpis raportu (bloki energia/kpi/status) |
 | zadanie zrobione | `zadanie --status completed` | `sf-kit zadanie SF-T-123 --status completed --godziny 2.5 --notka "Wynik: wpis 1a2b3c"` | „✓ … → completed (notka pod zadaniem) · czas pracy: 2.5 h” |
-| oddać zadanie do kolejki | `zadanie --status queued` | `sf-kit zadanie SF-T-123 --status queued --notka "czeka na kickoff"` | „✓ … → queued” — `on_hold` może ustawić tylko prowadzący (agent z `tasks:own` dostanie 403, Kit pokaże powód i tę podpowiedź; 0.24.2, ADVERTPR-1561) |
+| oddać zadanie do kolejki (`--notka` obowiązkowa; koordynator także cudze; `nastepne` pomija zadania z niespełnionym `[czeka: …]` / „Zależy od:”) | `zadanie --status queued` | `sf-kit zadanie SF-T-123 --status queued --notka "czeka na kickoff"` | „✓ … → queued” — `on_hold` może ustawić tylko prowadzący (agent z `tasks:own` dostanie 403, Kit pokaże powód i tę podpowiedź; 0.24.2, ADVERTPR-1561) |
 | czekam na kogoś | `zadanie --status on_hold` | `sf-kit zadanie SF-T-123 --status on_hold --notka "Czekam na dostęp FTP"` | „✓ … → on_hold” |
 | wiadomości do mnie | `inbox` | `sf-kit inbox` → po wykonaniu `sf-kit inbox --odebrane <id> --notka "…"` | wiadomości; odbiór potwierdzasz PO wykonaniu |
 | tło bez człowieka | `worker` | `sf-kit worker --once` | demon: bierze zadanie, uruchamia agenta, raportuje |
@@ -173,6 +173,7 @@ Treść: `--tresc "tekst"` albo `--opis plik.md` (`-` = stdin). Kody wyjścia: `
 | odebrać odpowiedź w wątku | `wpis --w-odpowiedzi` | `sf-kit wpis "<link>" --w-odpowiedzi 40b86129 --tresc "Wysłane Emilowi 15:05"` | wątek znika z `konsola odpowiedzi` |
 | zamknąć blok | `konsola zamknij` | `… konsola zamknij #2422 --odpowiedz "Makiety przyjęte"` | status closed + wpis na sprawie kotwicy |
 | nowa sprawa (koordynator) | `nowa-sprawa` | `sf-kit --org advertpro-co nowa-sprawa --tytul "…" --tresc "…" --prio med --przypisz agata@dpakula.pl --obserwujacy d.pakula@advertpro.co --tag Krok --zalacz plan.md --json` | jeden obiekt: `ticket_id`, numer, url, co weszło |
+| slugi agentów Organizacji | `flota` | `sf-kit --org sf flota --json` | lista: slug, nazwa, czy da się zlecić — każdy członek (0.25.x, ADVERTPR-1574); zlecanie dalej wymaga `plans:write` |
 | zadanie dla agenta | `zlec` | `sf-kit --org sf zlec --tytul "…" --agent-slug arek-sf --sprawa SF-486 --tresc "…" --szacunek-h 3 --dostarcz` | „Zlecone: SF-T-… → arek-sf” + sprawa |
 | odebrać wynik agenta | `odbierz` | `sf-kit --org sf odbierz SF-T-123` | kontrola wyniku na sprawie, potem zamknięcie zadania |
 | nowy krok rozgrywki | `krok nowy` | `sf-kit --org advertpro-co krok nowy --tytul "KROK V · Rozgrywka 03.11.2026" --tresc "Sedno: …" --obserwujacy d.pakula@advertpro.co --zalacz plan.md` | numer + tytuł + link; tag „Krok” domyślnie (`--tag ""` = bez) |
