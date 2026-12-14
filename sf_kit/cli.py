@@ -3633,14 +3633,18 @@ def polecenie_wpis(args) -> int:
 
     konf = konfiguracja.wczytaj()
 
-    if args.do and not args.sprawa:
+    adresaci = _adresaci_wiadomosci(args.do)
+    if args.do and not adresaci:
+        return nawyki.blad(args, "`--do` bez adresata — podaj slug agenta (`--do henryk`)", 2)
+
+    if adresaci and not args.sprawa:
         klient = _klient(konf, args)
         tresc = _opis_z_wejscia(args)
         if not tresc:
             print("Wiadomość bez treści nie niesie niczego. Podaj `--opis plik.md`.",
                   file=sys.stderr)
             return 2
-        return _wyslij_wiadomosc(klient, args.do, tresc)
+        return _wyslij_wiadomosci(klient, adresaci, tresc)
 
     org_z_linku = ""
     if flow.sprawa_z_linku(args.sprawa):
@@ -3685,16 +3689,16 @@ def polecenie_wpis(args) -> int:
         if rozjazd:
             print(f"UWAGA: {rozjazd}", file=sys.stderr)
     if getattr(args, "json", False):
-        if args.do:
-            _wyslij_wiadomosc(klient, args.do, tresc or "(wpis z załącznikami)")
+        if adresaci:
+            _wyslij_wiadomosci(klient, adresaci, tresc or "(wpis z załącznikami)")
         print(nawyki.wynik_json({"wpis_id": (wynik or {}).get("id") if isinstance(wynik, dict) else None,
                                  "sprawa_id": sprawa_id, "numer": asystent.numer_sprawy(sprawa)}))
         return 0
 
-    if args.do:
+    if adresaci:
         # Wpis JEST zapisany — wiadomość jest dodatkiem. Porażka wysyłki nie ma prawa
         # przedstawić zapisanego wpisu jako nieudanego.
-        _wyslij_wiadomosc(klient, args.do, tresc or "(wpis z załącznikami)")
+        _wyslij_wiadomosci(klient, adresaci, tresc or "(wpis z załącznikami)")
 
     _pokaz_sprawe(konf, sprawa_id, asystent.numer_sprawy(sprawa),
                   co_dalej="Wpis dodany.")
@@ -3895,6 +3899,40 @@ def _wyslij_wiadomosc(klient, slug: str, tresc: str) -> int:
         return 1
     print(f"Wiadomość wysłana do „{slug}”.")
     return 0
+
+
+def _adresaci_wiadomosci(wartosci) -> list[str]:
+    """`--do a --do b`, `--do a,b`, `--do "@a @b"` → `["a", "b"]` (kolejność podania, bez powtórzeń).
+
+    SF-658: `--do` było pojedynczą opcją, więc przy `--do a --do b` argparse PO CICHU zostawiał
+    ostatnią wartość — wiadomość dostawał tylko ostatni adresat, a autor widział „wysłana” i nie
+    miał jak się zorientować (1420, 14.12: henryk dostał, klaudiusz-advertpro nie).
+    """
+    if isinstance(wartosci, str):
+        wartosci = [wartosci]
+    slugi: list[str] = []
+    for wartosc in wartosci or []:
+        for slug in re.split(r"[,\s]+", wartosc or ""):
+            slug = slug.strip().lstrip("@")
+            if slug and slug not in slugi:
+                slugi.append(slug)
+    return slugi
+
+
+def _wyslij_wiadomosci(klient, slugi: list[str], tresc: str) -> int:
+    """Ta sama wiadomość do KAŻDEGO adresata — osobno, bo `session_target` niesie jednego.
+
+    Porażka u jednego nie zatrzymuje pozostałych. Wyjątek: 403 — brak `console:write` dotyczy
+    klucza, nie adresata, więc kolejne próby odbiłyby się tak samo; mówimy, kto nie dostał.
+    """
+    kod = 0
+    for i, slug in enumerate(slugi):
+        wynik = _wyslij_wiadomosc(klient, slug, tresc)
+        kod = max(kod, wynik)
+        if wynik == 4 and slugi[i + 1:]:
+            print("Nie wysłano też do: " + ", ".join(f"„{s}”" for s in slugi[i + 1:]) + ".", file=sys.stderr)
+            break
+    return kod
 
 
 def polecenie_zalacz(args) -> int:
@@ -6248,8 +6286,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     ob.set_defaults(funkcja=polecenie_outbox)
 
     wp = pod.add_parser("wpis", help="[asystent] dopisz postęp albo odpowiedź do sprawy")
-    wp.add_argument("--do", dest="do", default=None, metavar="SLUG",
+    # SF-658: `append` — pojedyncza opcja zostawiała przy `--do a --do b` tylko ostatniego adresata.
+    wp.add_argument("--do", dest="do", action="append", default=None, metavar="SLUG",
                     help="wyślij to TAKŻE jako wiadomość do skrzynki agenta (bez sprawy: samodzielna wiadomość). "
+                         "Kilku adresatów: `--do a --do b` albo `--do a,b` — każdy dostaje swoją wiadomość. "
                          "To NIE jest zlecenie i NIE budzi sesji agenta — agent zobaczy ją przy `sf-kit inbox`. "
                          "Zlecenie: sf-kit zlec --dostarcz")
     # `nargs="?"`, bo `--do <slug>` BEZ sprawy jest udokumentowaną drogą („samodzielna

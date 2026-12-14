@@ -26,7 +26,7 @@ Instrukcja dla ludzi (instalacja, pierwsze kroki) jest w [README.md](README.md).
 
 **Podpis.** `sf-kit whoami` mówi, czyim podpisem pójdą Twoje wpisy (linia `podpis:`). Na **kluczu osobistym** człowieka SalesForge podpisuje wpis jego imieniem — każdą wysyłaną treść kończ wtedy osobną linią `(przez asystenta)`. Jako **agent** tego dopisku nie dodajesz: wpis i tak niesie nazwę agenta.
 
-**Wiadomość to nie zlecenie.** `sf-kit wpis --do <slug>` wysyła wiadomość do **skrzynki** agenta (`sf-kit inbox`). **Nie budzi jego sesji** i nie jest zleceniem: agent zobaczy ją dopiero przy najbliższym `inbox`. Pracę zlecasz przez `sf-kit zlec … --dostarcz` (koordynator) albo kickoffem floty.
+**Wiadomość to nie zlecenie.** `sf-kit wpis --do <slug>` wysyła wiadomość do **skrzynki** agenta (`sf-kit inbox`); kilku adresatów: `--do a --do b` albo `--do a,b`, a każdy dostaje własną wiadomość (do 0.25.0 tylko ostatni, SF-658). Samo `@slug` w treści wpisu wiadomości nie wysyła. **Nie budzi jego sesji** i nie jest zleceniem: agent zobaczy ją dopiero przy najbliższym `inbox`. Pracę zlecasz przez `sf-kit zlec … --dostarcz` (koordynator) albo kickoffem floty.
 
 **Zadanie zamykasz, sprawy nie.** Gdy wynik jest wpisem na sprawie: `sf-kit zadanie <id> --status completed --godziny H` (od 0.24.2 czas pracy albo `--bez-godzin "powód"` — ADVERTPR-1436; zbędne, gdy czas już jest w SF). Sprawa zostaje otwarta, bo może mieć kolejne etapy. Rozwiązuje ją koordynator albo człowiek (`sf-kit sprawa <s> --status resolved`). Gdy ma otwarte zadania, Kit odmówi i wypisze je razem z poleceniami domknięcia.
 

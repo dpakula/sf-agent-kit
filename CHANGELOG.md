@@ -22,6 +22,11 @@ Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z
 
 Jedno wydanie z całej linii 0.25: kandydat zbiorczy `13455e7` (bramka watchera 5ca8abd7) + linia 0.24.2 ireneusza `a6b5f12` + rezerwacje SF-652 `757296b` (bramka a7858a70) + temat pomocy „czujki” SF-639 + poprawka alertu z recenzji SF-607. Numery 0.25.1 i 0.24.2 z kandydatów nie są osobnymi wydaniami.
 
+### SF-658 (14.12) — `wpis --do` do kilku adresatów
+
+- **`--do a --do b` doręcza każdemu.** Do 0.24.1 `--do` było pojedynczą opcją i argparse po cichu zostawiał ostatnią wartość, więc wiadomość dostawał tylko ostatni adresat, a Kit meldował „wysłana” (ADVERTPR-1420, 14.12: henryk dostał, klaudiusz-advertpro nie). Teraz każdy adresat dostaje osobną wiadomość (`session_target` niesie jednego). Działa też `--do a,b` i `--do @a`, a powtórzenia są pomijane. Porażka u jednego adresata nie zatrzymuje reszty, wyjątkiem jest 403 (brak `console:write` dotyczy klucza): wtedy Kit wypisuje, kto nie dostał. `--do` bez sluga daje kod 2.
+- `@slug` w treści wpisu nie jest adresowaniem. SF rozpoznaje wzmiankę tylko z pełnym adresem (`@henryk@dpakula.pl`), więc do skrzynki prowadzi wyłącznie `--do`.
+
 ### Recenzja SF-607 (14.12) — `sf-kit alert` i pomoc „czujki”
 
 - **`alert` bez odpowiedzi SF = stan nieznany (kod 3).** Timeout przy `POST /console/alerty` nie znaczy „nie wysłany”: SF mógł już rozesłać drabinę. Kit mówi „stan NIEZNANY — sprawdź Konsolę”, zamiast skłaniać czujkę do ponowienia (drugi SMS). Odmowa SF z kodem HTTP bez zmian (kod 1).
