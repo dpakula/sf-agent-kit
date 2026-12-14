@@ -144,7 +144,8 @@ class TestZlecTor(unittest.TestCase):
             cli.koordynator.sprawdz_sprawe_dla_wykonawcy = lambda *a, **k: None
             args = SimpleNamespace(tytul="T", agent_slug="ag", sprawa="ADVERTPR-1506", opis=None, tresc="x",
                                    priorytet="medium", termin=None, projekt=None, kategoria=None, rodzaj=None,
-                                   dostarcz=False, json=True, tor="ER-1", po=["bloker-1", "zly"], org=None)
+                                   dostarcz=False, json=True, tor="ER-1", po=["bloker-1", "zly"], org=None,
+                                   szacunek_h="2", bez_szacunku=None)   # ADVERTPR-1436: zlec wymaga szacunku
             out, err = io.StringIO(), io.StringIO()
             with redirect_stdout(out), redirect_stderr(err):
                 kod = cli.polecenie_zlec(args)
