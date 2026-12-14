@@ -2079,6 +2079,9 @@ sf-kit alert --tytul "SECO PROD: digest nie wyszedł" --priorytet medium --zrodl
 `sf-kit alert` woła `POST /api/v1/console/alerty` i potrzebuje uprawnienia `console:write` albo `console:box:create`.
 Adresat (`--do`) musi być członkiem tej samej Organizacji, inaczej SF odmawia. Bez `--do` alert dostają adresaci
 z ustawień eskalacji. Na sprawie Kit dopisuje wpis wewnętrzny (`--bez-wpisu` go wyłącza).
+Kody: 0 alert dostarczony do adresatów · 1 SF odmówił (nic nie wyszło) · 2 złe dane (nic nie wysłano) · 3 stan
+częściowy albo nieznany: SF nie założył bloku, wpis na sprawie się nie zapisał albo **SF nie odpowiedział** (timeout).
+Przy kodzie 3 czujka **nie ponawia od razu**: alert mógł już wyjść, a drugi to drugi SMS. Najpierw sprawdź Konsolę.
 
 **Dokąd idą alerty dzisiaj.** Trafiają **do SalesForge tylko wtedy, gdy czujka woła `sf-kit alert` albo
 `POST /console/alerty`**. Stare czujki skryptowe na serwerach (cron, `disk-alert.sh`, `backup-check`, iris-notify)

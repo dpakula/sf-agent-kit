@@ -1,5 +1,6 @@
 """SF-607 etap 1 — `sf-kit alert` (alert z eskalacją SF-598 dla czujek każdej Organizacji).
 
+v1.1.0 (14.12.2026) - APro Agents / borys-sf · brak odpowiedzi SF = stan nieznany, kod 3 (recenzja SF-607)
 v1.0.0 (11.12.2026) - APro Agents / borys-sf
 
 CZEGO PILNUJĘ
@@ -180,6 +181,15 @@ class Polecenie(unittest.TestCase):
         kod, _, _ = self.uruchom(["alert", "--tytul", "x" * 201], k)
         self.assertEqual(kod, 2)
         self.assertEqual(k.wolania, [])
+
+    def test_brak_odpowiedzi_sf_stan_nieznany_kod_3(self):
+        """Timeout: SF mógł rozesłać drabinę — nie mówimy „nie wysłany” (czujka by ponowiła = drugi SMS)."""
+        k = _Klient(blad_alertu=BladAPI("timed out", kod=None))
+        kod, _, bl = self.uruchom(["alert", "SF-607", "--tytul", "T"], k)
+        self.assertEqual(kod, 3)
+        self.assertIn("stan NIEZNANY", bl)
+        self.assertNotIn("nie wysłany", bl)
+        self.assertEqual(k.ile("wpis"), 0)
 
     def test_odrzucenie_sf_kod_1(self):
         k = _Klient(blad_alertu=BladAPI("eskalacja wyłączona", kod=422))

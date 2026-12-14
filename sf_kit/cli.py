@@ -2375,6 +2375,11 @@ def polecenie_alert(args) -> int:
     try:
         odp = klient.alert(cialo)
     except BladAPI as blad:
+        if getattr(blad, "kod", None) is None:
+            # Brak odpowiedzi (timeout, zerwane połączenie): SF mógł już rozesłać drabinę. „Nie wysłany” skłaniałby
+            # czujkę z crona do ponowienia = drugi SMS. Kod 3 = stan nieznany (recenzja SF-607, 14.12).
+            return nawyki.blad(args, f"alert: brak odpowiedzi SF ({blad}) — stan NIEZNANY, mógł już wyjść. "
+                                     "Sprawdź Konsolę adresata, zanim wyślesz ponownie.", 3)
         return nawyki.blad(args, f"alert nie wysłany: {blad}", 1)
     ok, zdanie = alerty.podsumowanie(odp, len(cialo["adresaci"]))
     braki: list[str] = []
