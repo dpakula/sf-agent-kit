@@ -58,6 +58,10 @@ class TestParsowanie(unittest.TestCase):
         self.assertEqual(kolejka.zaleznosci({"title": "[czeka: E4, E5, E6] E7 · coś"}), (["E4", "E5", "E6"], []))
         self.assertEqual(kolejka.zaleznosci({"title": "[czeka: E9–E12] X"})[0], ["E9", "E10", "E11", "E12"])
 
+    def test_zakres_roznych_liter_to_nie_kody(self):
+        # mutant watchera: `E9–F12` nie jest zakresem — pozycja opisowa, czyli zadanie czeka (bezpiecznie)
+        self.assertEqual(kolejka.zaleznosci({"title": "[czeka: E9–F12] X"}), ([], ["E9–F12"]))
+
     def test_opisowe_osobno(self):
         self.assertEqual(kolejka.zaleznosci({"title": "[czeka: opinia prawnika (pozytywna), E13] E14 · x"}),
                          (["E13"], ["opinia prawnika (pozytywna)"]))
@@ -141,19 +145,20 @@ class TestStan(unittest.TestCase):
 
 
 class _KlientSprawy(_Klient):
-    def __init__(self, kolejki, rodzenstwo, blad=None):
+    def __init__(self, kolejki, rodzenstwo, blad=None, kompletne=True):
         super().__init__(kolejki)
-        self.rodzenstwo, self.blad = rodzenstwo, blad
+        self.rodzenstwo, self.blad, self.kompletne = rodzenstwo, blad, kompletne
 
     def w_organizacji(self, uuid):
-        klon = _KlientSprawy(self.kolejki, self.rodzenstwo, self.blad)
+        klon = _KlientSprawy(self.kolejki, self.rodzenstwo, self.blad, self.kompletne)
         klon.organizacja, klon.statusy, klon.komentarze = uuid, self.statusy, self.komentarze
         return klon
 
     def zadania_sprawy_stronami(self, tid):
         if self.blad:
             raise BladAPI(self.blad, kod=403)
-        return {"zadania": list(self.rodzenstwo), "razem": len(self.rodzenstwo), "kompletne": True}
+        return {"zadania": list(self.rodzenstwo), "razem": len(self.rodzenstwo) + (0 if self.kompletne else 7),
+                "kompletne": self.kompletne}
 
 
 class TestNastepne(unittest.TestCase):
@@ -201,6 +206,14 @@ class TestNastepne(unittest.TestCase):
         kod, out, err = self._uruchom(kl)
         self.assertEqual((kod, kl.statusy), (0, []))
         self.assertIn("zadań sprawy nie odczytałem", err)
+
+    def test_niekompletna_lista_nie_bierze(self):
+        # mutant watchera (bramka 99baeb5): niekompletna lista sprawy przyjęta jak pełna
+        rodz = [_r("Z6", "completed"), _r("Z7", "completed"), _r("W4", "completed")]
+        kl = _KlientSprawy({"u1": [O6]}, rodz, kompletne=False)
+        kod, _, err = self._uruchom(kl)
+        self.assertEqual((kod, kl.statusy), (0, []))
+        self.assertIn("lista zadań sprawy niekompletna", err)
 
     def test_spelnione_bierze(self):
         rodz = [_r("Z6", "completed"), _r("Z7", "completed"), _r("W4", "completed")]

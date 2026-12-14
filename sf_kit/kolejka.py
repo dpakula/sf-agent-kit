@@ -346,6 +346,37 @@ def odsiej_zaleznosci(zadania: Iterable[dict], zadania_sprawy) -> tuple[list[dic
     return brac, pominiete
 
 
+def powod_niebrania(zadanie: dict, zadania_sprawy, pamiec: dict) -> str | None:
+    """Bramka startu (1615) albo niespełnione zależności (SF-637) — powód albo `None` (wolno brać).
+    `zadania_sprawy(z)` → (lista|None, błąd|None), wołane tylko przy zależnościach; `pamiec` = wyniki per sprawa."""
+    powod = bramka_startu(zadanie)
+    if powod:
+        return powod
+    kody, opisowe = zaleznosci(zadanie)
+    rodzenstwo, blad = None, None
+    if kody and not opisowe:
+        tid = str(zadanie.get("ticket_id") or "")
+        if tid:
+            if tid not in pamiec:
+                pamiec[tid] = zadania_sprawy(zadanie)
+            rodzenstwo, blad = pamiec[tid]
+    return niespelnione_zaleznosci(zadanie, rodzenstwo, blad=blad)
+
+
+def pierwsze_do_wziecia(zadania: Iterable[dict], zadania_sprawy) -> tuple[dict | None, list[tuple[dict, str]]]:
+    """Demon `worker` (uwaga watchera 14.12, bramka 99baeb5): pierwsze zadanie bez bramki startu i z zależnościami
+    spełnionymi — LENIWIE: kończymy na pierwszym do wzięcia, więc listy spraw dalszych kandydatów nie czytamy.
+    → (zadanie|None, [(pominięte, powód)] — tylko te sprawdzone przed wziętym)."""
+    pamiec: dict = {}
+    pominiete: list[tuple[dict, str]] = []
+    for z in zadania:
+        powod = powod_niebrania(z, zadania_sprawy, pamiec)
+        if powod is None:
+            return z, pominiete
+        pominiete.append((z, powod))
+    return None, pominiete
+
+
 def odsiej_bramki(zadania: Iterable[dict]) -> tuple[list[dict], list[tuple[dict, str]]]:
     """(do wzięcia, [(pominięte, powód)]) — kolejność zachowana."""
     brac: list[dict] = []
