@@ -2,7 +2,17 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
-## 0.25.x (kandydat, niewydane; numer nadaje wydający) — linia 0.24.2 ireneusza nad 0.25.0: `nastepne` z bramką startu (ADVERTPR-1615), `odbierz` na długich sprawach (SF-654), znacznik anulowania przy `--hurt` (SF-656)
+## 0.25.0 (przygotowane 14.12.2026; data wydania = dzień tagu) — flota, Poczta z Kita, alert czujki, kalendarz z rezerwacjami, komponenty, zgody, bramka startu
+
+Jedno wydanie z całej linii 0.25: kandydat zbiorczy `13455e7` (bramka watchera 5ca8abd7) + linia 0.24.2 ireneusza `a6b5f12` + rezerwacje SF-652 `757296b` (bramka a7858a70) + temat pomocy „czujki” SF-639 + poprawka alertu z recenzji SF-607. Numery 0.25.1 i 0.24.2 z kandydatów nie są osobnymi wydaniami.
+
+### Recenzja SF-607 (14.12) — `sf-kit alert` i pomoc „czujki”
+
+- **`alert` bez odpowiedzi SF = stan nieznany (kod 3).** Timeout przy `POST /console/alerty` nie znaczy „nie wysłany”: SF mógł już rozesłać drabinę. Kit mówi „stan NIEZNANY — sprawdź Konsolę”, zamiast skłaniać czujkę do ponowienia (drugi SMS). Odmowa SF z kodem HTTP bez zmian (kod 1).
+- **Temat pomocy „czujki” (SF-639, AGENT.md § 10b):** moduł Czujki, jak zgłosić alert (`sf-kit alert`), dokąd idą alerty dziś, kody wyjścia, słownik. `sf-kit pomoc czujki` / `pomoc alert`.
+
+### Linia 0.24.2 ireneusza (ADVERTPR-1615, SF-654/656, ADVERTPR-1436, ADVERTPR-1561)
+
 
 - `sf-kit nastepne` bierze tylko `queued` i pomija zadania czekające na start: identyfikator `czeka-na-start-…`, tytuł `[czeka na start] …` albo linia treści zaczynająca się od „CZEKA NA START” (5 pierwszych niepustych, także pogrubiona pod nagłówkiem). Pominięte wypisuje z powodem; `--json` ma pole `pominiete`; gdy nic nie zostaje — „Nic do wzięcia: N czeka na start”, kod 0.
 - Powód: 12.12 `nastepne` wzięło dariuszowi D05 (ADVERTPR-1425) z „CZEKA NA START” w treści, a odłożyć się nie dało (403).
@@ -12,7 +22,7 @@ Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z
 - **Szacunek i czas pracy (ADVERTPR-1436, zasada Damiana 24.11 „system szczelny”):** `zlec` wymaga `--szacunek-h H` (SF: `estimated_hours`) albo `--bez-szacunku "powód"` (komentarz „BEZ SZACUNKU: …”); zamknięcie (`zadanie --status completed`, `odbierz`) wymaga `--godziny H` (wpis czasu, SF liczy `actual_hours`) albo `--bez-godzin "powód"`. Zadanie z czasem już w SF zamyka się bez flagi. **Zmiana zachowania:** do 0.25.0 `zadanie --status completed` bez flagi przechodziło — od tej wersji dostaje odmowę z podpowiedzią.
 - **`odbierz --hurt` (SF-656, nad 0.25.1):** 0.25.1 już zamienia `cancelled` na `failed` (SF nie zna `cancelled`); linia 0.24.2 dokłada: podane wprost `cancelled` dostaje w notce „ANULOWANE: …” (sam `failed` nie odróżnia sprzątania od porażki), zadanie można wskazać początkiem uuid (≥ 8 znaków; niejednoznaczny = odmowa z listą), `failed` jest wśród szukanych statusów (powtórka = „już failed — pomijam”).
 
-## 0.25.0 (kandydat zbiorczy, 13.12.2026) — flota, Poczta z Kita, alert czujki, kalendarz, komponenty, zgody
+### Kandydat zbiorczy 0.25.0 (13.12.2026) — flota, Poczta z Kita, alert czujki, kalendarz, komponenty, zgody
 
 Złożył arek-sf na `arek/kit-025-kandydat` nad v0.24.1 (scalenia gałęzi Kita, tor ADVERTPR-1601). Dziewięć paczek z `homes/*/outgoing`
 czekających od 01–11.12; w środku 0.25 i 0.25.1 borysa. **Poza kandydatem:** `2d5419a` (SF-592, statek z migawki plików — zastąpiony flotą
