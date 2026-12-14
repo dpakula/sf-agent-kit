@@ -103,8 +103,8 @@ class TestStatusyZadan(unittest.TestCase):
             pytane.append(status)
             return [{"id": "u1", "external_id": "EXT-1", "status": status, "title": "T"}] \
                 if status == status_znalezionego else []
-        def szukaj(*, statusy, agent_slug=None, limit=200, offset=0):
-            # 0.25.x (ADVERTPR-1602): `zadanie EXT-ID` pyta serwer raz, wszystkie statusy SF, filtr sluga.
+        def szukaj(*, statusy, agent_slug=None, limit=200, offset=0, q=None):
+            # 0.25.x (ADVERTPR-1602): `zadanie EXT-ID` pyta serwer raz (`q`), wszystkie statusy SF.
             pytane.extend(statusy)
             pozycje = [{"id": "u1", "external_id": "EXT-1", "status": status_znalezionego, "title": "T"}] \
                 if status_znalezionego in statusy and offset == 0 else []

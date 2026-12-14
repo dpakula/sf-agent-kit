@@ -132,6 +132,21 @@ class AtrapaKolejki:
         wszystkie = self._dane.get(status, [])
         return {"items": wszystkie[offset:offset + limit], "total": len(wszystkie)}
 
+    def szukaj_zadan(self, *, statusy, agent_slug=None, limit=200, offset=0, q=None):
+        # 0.25.x (ADVERTPR-1602): external_id = jedno zapytanie z `q` (podciąg po stronie SF), strony równolegle.
+        self.zapytania.append((tuple(statusy), offset))
+        wszystkie = [z for s in statusy for z in self._dane.get(s, [])
+                     if not q or q.lower() in str(z.get("external_id") or "").lower()]
+        return {"items": wszystkie[offset:offset + limit], "total": len(wszystkie)}
+
+    def zadanie(self, uuid):
+        for lista in self._dane.values():
+            for z in lista:
+                if z.get("id") == uuid:
+                    return z
+        from sf_kit.api import BladAPI
+        raise BladAPI("404", kod=404)
+
 
 class TestSzukaniaZadania(unittest.TestCase):
     """Zadanie spoza pierwszej strony MUSI być znalezione.
@@ -142,23 +157,32 @@ class TestSzukaniaZadania(unittest.TestCase):
     """
 
     def test_znajduje_zadanie_z_dalszej_strony(self):
-        duzo = [{"external_id": f"z-{n}", "id": f"id-{n}"} for n in range(450)]
+        duzo = [{"external_id": f"zz-{n}", "id": f"id-{n}"} for n in range(450)]
+        duzo += [{"external_id": f"z-400-{n}", "id": f"id-x{n}"} for n in range(450)]   # `q` „z-400” trafia też w te
         klient = AtrapaKolejki({"in_progress": duzo})
+        duzo.append({"external_id": "z-400", "id": "id-cel"})
         wynik = koordynator.znajdz_zadanie(klient, "z-400")
         self.assertIsNotNone(wynik.zadanie)
         self.assertEqual(wynik.zadanie["external_id"], "z-400")
+        self.assertEqual(wynik.zadanie["id"], "id-cel")
         self.assertGreater(len(klient.zapytania), 1, "nie zajrzał poza pierwszą stronę")
 
     def test_znajduje_takze_po_uuid(self):
-        klient = AtrapaKolejki({"queued": [{"external_id": "z-1", "id": "uuid-1"}]})
-        self.assertIsNotNone(koordynator.znajdz_zadanie(klient, "uuid-1").zadanie)
+        uuid = "0d3f1c2a-1111-4111-8111-111111111111"
+        klient = AtrapaKolejki({"queued": [{"external_id": "z-1", "id": uuid}]})
+        self.assertIsNotNone(koordynator.znajdz_zadanie(klient, uuid).zadanie)
+        self.assertEqual(klient.zapytania, [], "pełne uuid = bezpośredni odczyt, bez listy (ADVERTPR-1602)")
 
     def test_brak_zadania_mowi_ile_przejrzano(self):
-        klient = AtrapaKolejki({"queued": [{"external_id": "z-1", "id": "i-1"}]})
-        wynik = koordynator.znajdz_zadanie(klient, "z-nieistniejace")
+        # ADVERTPR-1602: SF filtruje `q` — liczba to kandydaci podobni do wskazania, nie cała kolejka.
+        klient = AtrapaKolejki({"queued": [{"external_id": "z-1", "id": "i-1"}, {"external_id": "z-10", "id": "i-2"}]})
+        wynik = koordynator.znajdz_zadanie(klient, "z-1x")
         self.assertIsNone(wynik.zadanie)
         self.assertFalse(wynik.urwane)
-        self.assertIn("przejrzanych: 1", wynik.powod_braku("z-nieistniejace"))
+        self.assertIn("w tej Organizacji.", wynik.powod_braku("z-1x"))
+        wynik = koordynator.znajdz_zadanie(klient, "z-")
+        self.assertIsNone(wynik.zadanie)
+        self.assertIn("podobnych: 2", wynik.powod_braku("z-"))
 
     def test_puste_wskazanie_to_odmowa(self):
         with self.assertRaises(koordynator.Odmowa):

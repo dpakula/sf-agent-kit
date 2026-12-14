@@ -325,14 +325,19 @@ class Klient:
         return odp if isinstance(odp, dict) else {"items": [], "total": 0}
 
     def szukaj_zadan(self, *, statusy: list[str] | tuple[str, ...], agent_slug: str | None = None,
-                     limit: int = 200, offset: int = 0) -> dict:
+                     limit: int = 200, offset: int = 0, q: str | None = None) -> dict:
         """Strona zadań kilku statusów naraz, opcjonalnie tylko jednego agenta — filtr PO STRONIE SERWERA
         (`status` wielowartościowy, `assigned_agent_slug`; ADVERTPR-1602, uwaga watchera: skrót id liczył się
-        19 s, bo Kit przeglądał całą kolejkę status po statusie i odsiewał u siebie)."""
+        19 s, bo Kit przeglądał całą kolejkę status po statusie i odsiewał u siebie).
+
+        `q` = SF szuka podciągu w tytule, opisie i `external_id` (ILIKE, `tasks/filtry.py`) — NIE w uuid. Kit używa go
+        do `external_id` i sam sprawdza dokładną równość na wyniku (ADVERTPR-1602, tor koordynatora)."""
         pola: list[tuple[str, object]] = [("assignee_kind", "agent"), ("limit", limit), ("offset", offset)]
         pola += [("status", s) for s in statusy]
         if agent_slug:
             pola.append(("assigned_agent_slug", agent_slug))
+        if q:
+            pola.append(("q", q))
         odp = self._wywolaj("GET", f"tasks?{urllib.parse.urlencode(pola)}")
         return odp if isinstance(odp, dict) else {"items": [], "total": 0}
 

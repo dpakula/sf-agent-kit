@@ -148,8 +148,9 @@ class Znalezione:
             return (f"Nie znalazłem zadania „{wskazanie}” wśród {self.przejrzano} "
                     f"przejrzanych — ale kolejka jest dłuższa, więc to NIE znaczy, że go nie ma. "
                     f"Podaj pełny identyfikator albo sprawdź w panelu.")
-        return (f"Nie znalazłem zadania „{wskazanie}” w tej Organizacji "
-                f"(przejrzanych: {self.przejrzano}). Sprawdź identyfikator albo wskaż inną "
+        # ADVERTPR-1602: external_id filtruje SF (`q`), więc 0 kandydatów to zwykłe „nie ma” — liczba tylko, gdy coś było.
+        ile = f" (podobnych: {self.przejrzano})" if self.przejrzano else ""
+        return (f"Nie znalazłem zadania „{wskazanie}” w tej Organizacji{ile}. Sprawdź identyfikator albo wskaż inną "
                 f"Organizację przez --org.")
 
 
@@ -164,8 +165,6 @@ def znajdz_zadanie(klient, wskazanie: str) -> Znalezione:
     Gdy bezpiecznik stron przerwie przeglądanie, mówimy to wprost — brak dowodu nie jest
     dowodem braku.
     """
-    from .api import NA_STRONE, STRON_NAJWYZEJ
-
     w = (wskazanie or "").strip()
     if not w:
         raise Odmowa("Podaj identyfikator zadania.")
@@ -175,32 +174,37 @@ def znajdz_zadanie(klient, wskazanie: str) -> Znalezione:
     if skrot:
         # ADVERTPR-1602: skrót szukany etapami po stronie serwera (otwarte → zamknięte), nie całą kolejką status po statusie.
         return Znalezione(zadanie=znajdz_po_skrocie(klient, skrot), przejrzano=0, urwane=False)
-    po_skrocie: dict[str, dict] = {}
-    przejrzano_razem = 0
-    urwane = False
-    for status in STATUSY_SZUKANIA:
-        przejrzano = 0
-        for _ in range(STRON_NAJWYZEJ):
-            strona = klient.zadania(status=status, limit=NA_STRONE, offset=przejrzano)
-            pozycje = strona.get("items") or []
-            wszystkich = int(strona.get("total") or 0)
-            przejrzano += len(pozycje)
-            przejrzano_razem += len(pozycje)
-            for z in pozycje:
-                if w in {str(z.get("external_id") or ""), str(z.get("id") or "")}:
-                    return Znalezione(zadanie=z, przejrzano=przejrzano_razem, urwane=False)
-                if skrot and str(z.get("id") or "").lower().startswith(skrot):
-                    po_skrocie[str(z["id"])] = z
-            if not pozycje or przejrzano >= wszystkich:
-                break
-        else:
-            urwane = True
-    if len(po_skrocie) > 1:
-        raise Odmowa(f"Skrót „{w}” pasuje do {len(po_skrocie)} zadań — podaj dłuższy albo external_id:\n"
-                     + "\n".join(f"  {z.get('id')}  {z.get('external_id')}" for z in po_skrocie.values()))
-    if po_skrocie:
-        return Znalezione(zadanie=next(iter(po_skrocie.values())), przejrzano=przejrzano_razem, urwane=False)
-    return Znalezione(zadanie=None, przejrzano=przejrzano_razem, urwane=urwane)
+    if len(w) == 36 and WZORZEC_PELNEGO_ID.fullmatch(w):
+        # ADVERTPR-1602: pełne uuid = bezpośredni odczyt, nie przegląd kolejki (do 0.25.x pięć statusów stronami).
+        from .api import BladAPI
+        try:
+            return Znalezione(zadanie=klient.zadanie(w), przejrzano=1, urwane=False)
+        except BladAPI as blad:
+            if getattr(blad, "kod", None) == 404:
+                return Znalezione(zadanie=None, przejrzano=0, urwane=False)
+            raise
+    z, przejrzano, urwane = po_external_id(klient, w)
+    return Znalezione(zadanie=z, przejrzano=przejrzano, urwane=urwane)
+
+
+#: Pełny identyfikator zadania (uuid z myślnikami) — czytany wprost `GET /tasks/{id}`.
+WZORZEC_PELNEGO_ID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
+
+def po_external_id(klient, external_id: str, *, statusy=None) -> tuple[dict | None, int, bool]:
+    """Zadanie Organizacji (także cudze) po `external_id` → `(zadanie|None, przejrzano, urwane)`.
+
+    ADVERTPR-1602 (tor koordynatora, SF-637): jedno zapytanie z `q` (SF filtruje podciąg `external_id` po swojej
+    stronie), Kit bierze tylko DOKŁADNĄ równość. Do 0.25.x `odbierz EXT-ID` przeglądało całą kolejkę status po
+    statusie, a `zadanie EXT-ID` widziało tylko własne zadania — koordynator robił surowy PATCH."""
+    w = (external_id or "").strip()
+    pozycje, urwane = strony_zadan(klient, statusy=statusy or STATUSY_SZUKANIA, q=w)
+    # Bez rozróżniania wielkości liter — jak dotąd w Kicie i jak `ILIKE` po stronie SF.
+    trafione = {str(z.get("id")): z for z in pozycje if str(z.get("external_id") or "").lower() == w.lower()}
+    if len(trafione) > 1:
+        raise Odmowa(f"„{w}” jest external_id {len(trafione)} zadań — podaj pełne id:\n"
+                     + "\n".join(f"  {z.get('id')}  {z.get('status')}" for z in trafione.values()))
+    return (next(iter(trafione.values())) if trafione else None), len(pozycje), urwane
 
 
 #: ADVERTPR-1602 (uwaga watchera: 19 s w jednej Organizacji, 1 min 41 s bez --org): skrót szukamy ETAPAMI, od
@@ -216,7 +220,7 @@ ZAMKNIETE_ZADANIA = ("completed", "failed")
 WATKI_STRON = 8
 
 
-def strony_zadan(klient, *, statusy, agent_slug: str | None = None) -> tuple[list[dict], bool]:
+def strony_zadan(klient, *, statusy, agent_slug: str | None = None, q: str | None = None) -> tuple[list[dict], bool]:
     """Wszystkie zadania danych statusów (opcjonalnie jednego agenta) → `(pozycje, urwane)`.
 
     Pierwsza strona sekwencyjnie (daje `total`), pozostałe naraz w puli `WATKI_STRON`. Bezpiecznik `STRON_NAJWYZEJ`
@@ -226,7 +230,8 @@ def strony_zadan(klient, *, statusy, agent_slug: str | None = None) -> tuple[lis
     from .api import NA_STRONE, STRON_NAJWYZEJ
 
     statusy = tuple(statusy)
-    pierwsza = klient.szukaj_zadan(statusy=statusy, agent_slug=agent_slug, limit=NA_STRONE, offset=0)
+    filtr = {"q": q} if q else {}           # bez `q` wołamy jak dotąd — atrapy i starsze wywołania go nie znają
+    pierwsza = klient.szukaj_zadan(statusy=statusy, agent_slug=agent_slug, limit=NA_STRONE, offset=0, **filtr)
     pozycje = list(pierwsza.get("items") or [])
     wszystkich = int(pierwsza.get("total") or 0)
     if not pozycje or len(pozycje) >= wszystkich:
@@ -236,7 +241,7 @@ def strony_zadan(klient, *, statusy, agent_slug: str | None = None) -> tuple[lis
     if przesuniecia:
         with ThreadPoolExecutor(max_workers=min(WATKI_STRON, len(przesuniecia))) as pula:
             for strona in pula.map(lambda o: klient.szukaj_zadan(statusy=statusy, agent_slug=agent_slug,
-                                                                  limit=NA_STRONE, offset=o), przesuniecia):
+                                                                  limit=NA_STRONE, offset=o, **filtr), przesuniecia):
                 pozycje += strona.get("items") or []
     return pozycje, wszystkich > sufit
 

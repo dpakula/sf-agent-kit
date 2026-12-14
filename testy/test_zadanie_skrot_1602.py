@@ -41,9 +41,10 @@ class Atrapa:
         self.organizacja = "org-dom"
         self.zapytania: list[tuple] = []
 
-    def szukaj_zadan(self, *, statusy, agent_slug=None, limit, offset):
-        self.zapytania.append((tuple(statusy), agent_slug, offset))
-        p = [z for z in self.zadania if z["status"] in statusy and (not agent_slug or z.get("assigned_agent_slug") == agent_slug)]
+    def szukaj_zadan(self, *, statusy, agent_slug=None, limit, offset, q=None):
+        self.zapytania.append((tuple(statusy), agent_slug, offset) + ((q,) if q else ()))
+        p = [z for z in self.zadania if z["status"] in statusy and (not agent_slug or z.get("assigned_agent_slug") == agent_slug)
+             and (not q or q.lower() in str(z.get("external_id") or "").lower() or q.lower() in str(z.get("title") or "").lower())]
         return {"items": p[offset:offset + limit], "total": len(p)}
 
     def moje_zadania(self, *, slug, status="queued", ile_najwyzej=None):
@@ -79,8 +80,8 @@ class TestGranica(unittest.TestCase):
         k = Atrapa([_z(PELNE)])
         kod, _, _ = _uruchom(["zadanie", PELNE[:7]], k)
         self.assertEqual(kod, 1)
-        # 7 znaków = szukanie external_id wśród WŁASNYCH (jedno zapytanie z filtrem sluga), bez etapów skrótu
-        self.assertEqual([(z[1]) for z in k.zapytania], ["agata"])
+        # 7 znaków = szukanie external_id (jedno zapytanie z `q`, cała Organizacja), bez etapów skrótu
+        self.assertEqual(k.zapytania, [(k.zapytania[0][0], None, 0, PELNE[:7])])
 
     def test_osiem_znakow_to_skrot(self):
         k = Atrapa([_z(PELNE)])
