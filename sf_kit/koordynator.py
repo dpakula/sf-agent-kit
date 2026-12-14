@@ -233,24 +233,63 @@ def wynik_jest_na_sprawie(klient, *, ticket_id: str, external_id: str, task_id: 
     ukryte = 0
     przejrzano = 0
     urwane = True
-    for _ in range(WPISY_STRON_NAJWYZEJ):
+
+    def strona(offset: int) -> list[dict] | str:
         try:
-            dziennik = klient.wpisy_sprawy(ticket_id, limit=WPISY_NA_STRONE, offset=przejrzano)
+            d = klient.wpisy_sprawy(ticket_id, limit=WPISY_NA_STRONE, offset=offset)
         except BladAPI as blad:
-            return False, f"nie udało się odczytać dziennika sprawy ({blad})"
-        pozycje = dziennik.get("pozycje") or []
-        ukryte = max(ukryte, int(dziennik.get("ukryte") or 0))
+            return f"nie udało się odczytać dziennika sprawy ({blad})"
+        nonlocal ukryte
+        ukryte = max(ukryte, int(d.get("ukryte") or 0))
+        strona.razem = d.get("razem", d.get("total"))
+        return d.get("pozycje") or []
+
+    def szukaj(pozycje: list[dict]) -> str | None:
+        nonlocal zalaczniki
         for wpis in pozycje:
             tresc = str(wpis.get("content") or wpis.get("tresc") or "")
             pliki = wpis.get("attachments") or wpis.get("zalaczniki") or []
             if _wskazuje_zadanie(tresc, external_id, task_id):
-                return True, (f"wpis z {len(pliki)} załącznikami" if pliki else "wpis bez załączników")
+                return f"wpis z {len(pliki)} załącznikami" if pliki else "wpis bez załączników"
             zalaczniki += len(pliki)
-        przejrzano += len(pozycje)
-        wszystkich = dziennik.get("razem", dziennik.get("total"))
-        if not pozycje or len(pozycje) < WPISY_NA_STRONE or (wszystkich is not None and przejrzano >= int(wszystkich)):
-            urwane = False
-            break
+        return None
+
+    # Pierwsza strona mówi, ile wpisów ma sprawa (`razem`). Dowód jest zwykle ŚWIEŻY, a dziennik idzie od najstarszych
+    # (raport dariusza sf654-format-odbierz, rekomendacja) — więc gdy `razem` jest znane, dalsze strony czytamy od
+    # KOŃCA: na ADVERTPR-1420 (3890 wpisów) 2 zapytania zamiast 39. Bez `razem` — po kolei, jak `wpisy.py`.
+    pierwsza = strona(0)
+    if isinstance(pierwsza, str):
+        return False, pierwsza
+    znalezione = szukaj(pierwsza)
+    if znalezione:
+        return True, znalezione
+    przejrzano = len(pierwsza)
+    razem = strona.razem
+    if len(pierwsza) < WPISY_NA_STRONE or (isinstance(razem, int) and razem <= przejrzano):
+        urwane = False
+    elif isinstance(razem, int):
+        offsety = list(range(((razem - 1) // WPISY_NA_STRONE) * WPISY_NA_STRONE, 0, -WPISY_NA_STRONE))
+        for offset in offsety[:WPISY_STRON_NAJWYZEJ - 1]:
+            pozycje = strona(offset)
+            if isinstance(pozycje, str):
+                return False, pozycje
+            znalezione = szukaj(pozycje)
+            if znalezione:
+                return True, znalezione
+            przejrzano += len(pozycje)
+        urwane = len(offsety) > WPISY_STRON_NAJWYZEJ - 1
+    else:
+        for _ in range(WPISY_STRON_NAJWYZEJ - 1):
+            pozycje = strona(przejrzano)
+            if isinstance(pozycje, str):
+                return False, pozycje
+            znalezione = szukaj(pozycje)
+            if znalezione:
+                return True, znalezione
+            przejrzano += len(pozycje)
+            if len(pozycje) < WPISY_NA_STRONE:
+                urwane = False
+                break
     if urwane:
         return False, (f"przejrzałem {przejrzano} wpisów i nie widzę śladu po {external_id}, ale dziennik jest "
                        f"dłuższy — sprawdź w panelu")

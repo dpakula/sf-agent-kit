@@ -82,6 +82,47 @@ class TestDowodNaDlugiejSprawie(unittest.TestCase):
         self.assertIn("dziennik jest dłuższy", co)
 
 
+class DziennikZRazem(DlugiDziennik):
+    """Jak SF: odpowiedź niesie `razem` (liczbę wszystkich wpisów) — wtedy Kit czyta od końca."""
+
+    def wpisy_sprawy(self, ticket_id, *, limit=100, offset=0):
+        return {**super().wpisy_sprawy(ticket_id, limit=limit, offset=offset), "razem": self.ile}
+
+
+class TestOdKonca(unittest.TestCase):
+    """Rekomendacja z raportu dariusza (sf654-format-odbierz): dowód jest świeży, dziennik idzie od najstarszych."""
+
+    def test_swiezy_wynik_w_dwoch_zapytaniach(self):
+        kl = DziennikZRazem(3890, 3889, f"external_id `{EXT}` — wynik rundy 3")
+        jest, _ = koordynator.wynik_jest_na_sprawie(kl, ticket_id="t", external_id=EXT, task_id=TID)
+        self.assertTrue(jest)
+        self.assertEqual(kl.offsety, [0, 3800])
+
+    def test_wynik_w_srodku_nadal_znaleziony(self):
+        kl = DziennikZRazem(1000, 450, EXT)
+        jest, _ = koordynator.wynik_jest_na_sprawie(kl, ticket_id="t", external_id=EXT, task_id=TID)
+        self.assertTrue(jest)
+        self.assertEqual(kl.offsety[:3], [0, 900, 800])
+
+    def test_brak_po_przejrzeniu_calosci_to_nie_ma(self):
+        kl = DziennikZRazem(350, -1, "")
+        jest, co = koordynator.wynik_jest_na_sprawie(kl, ticket_id="t", external_id=EXT, task_id=TID)
+        self.assertFalse(jest)
+        self.assertIn("nie ma wpisu", co)
+        self.assertEqual(sorted(kl.offsety), [0, 100, 200, 300])
+
+    def test_bezpiecznik_przy_razem(self):
+        stary = koordynator.WPISY_STRON_NAJWYZEJ
+        koordynator.WPISY_STRON_NAJWYZEJ = 3
+        try:
+            jest, co = koordynator.wynik_jest_na_sprawie(DziennikZRazem(1000, 150, EXT), ticket_id="t",
+                                                         external_id=EXT, task_id=TID)
+        finally:
+            koordynator.WPISY_STRON_NAJWYZEJ = stary
+        self.assertFalse(jest)
+        self.assertIn("dziennik jest dłuższy", co)
+
+
 class Kolejka:
     """Atrapa SF do `--hurt`: zadania po statusach, zapis komentarzy i statusów; 422 na statusie spoza listy SF."""
 
