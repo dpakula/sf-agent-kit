@@ -103,7 +103,13 @@ class TestStatusyZadan(unittest.TestCase):
             pytane.append(status)
             return [{"id": "u1", "external_id": "EXT-1", "status": status, "title": "T"}] \
                 if status == status_znalezionego else []
-        klient = SimpleNamespace(moje_zadania=moje)
+        def szukaj(*, statusy, agent_slug=None, limit=200, offset=0):
+            # 0.25.x (ADVERTPR-1602): `zadanie EXT-ID` pyta serwer raz, wszystkie statusy SF, filtr sluga.
+            pytane.extend(statusy)
+            pozycje = [{"id": "u1", "external_id": "EXT-1", "status": status_znalezionego, "title": "T"}] \
+                if status_znalezionego in statusy and offset == 0 else []
+            return {"items": pozycje, "total": len(pozycje)}
+        klient = SimpleNamespace(moje_zadania=moje, szukaj_zadan=szukaj)
         args = argparse.Namespace(zadanie="ext-1", status=None, notka=None)
         out = io.StringIO()
         with mock.patch.object(cli.konfiguracja, "wczytaj", return_value=SimpleNamespace(slug="borys")), \

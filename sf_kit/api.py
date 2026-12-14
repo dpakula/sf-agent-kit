@@ -324,6 +324,18 @@ class Klient:
         odp = self._wywolaj("GET", f"tasks?{zapytanie}")
         return odp if isinstance(odp, dict) else {"items": [], "total": 0}
 
+    def szukaj_zadan(self, *, statusy: list[str] | tuple[str, ...], agent_slug: str | None = None,
+                     limit: int = 200, offset: int = 0) -> dict:
+        """Strona zadań kilku statusów naraz, opcjonalnie tylko jednego agenta — filtr PO STRONIE SERWERA
+        (`status` wielowartościowy, `assigned_agent_slug`; ADVERTPR-1602, uwaga watchera: skrót id liczył się
+        19 s, bo Kit przeglądał całą kolejkę status po statusie i odsiewał u siebie)."""
+        pola: list[tuple[str, object]] = [("assignee_kind", "agent"), ("limit", limit), ("offset", offset)]
+        pola += [("status", s) for s in statusy]
+        if agent_slug:
+            pola.append(("assigned_agent_slug", agent_slug))
+        odp = self._wywolaj("GET", f"tasks?{urllib.parse.urlencode(pola)}")
+        return odp if isinstance(odp, dict) else {"items": [], "total": 0}
+
     def typy_blokow(self) -> list[dict]:
         """Katalog rodzajów bloku (`GET /blocks/typy`) — SF-7.
 

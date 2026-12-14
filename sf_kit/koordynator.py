@@ -172,6 +172,9 @@ def znajdz_zadanie(klient, wskazanie: str) -> Znalezione:
 
     # SF-656: skrót uuid (≥ 8 znaków szesnastkowych) — listy pokazują 8 znaków, a odbiór pełnego uuid był jedyną drogą.
     skrot = w.lower() if len(w) >= MIN_SKROT_ID and re.fullmatch(r"[0-9a-fA-F-]+", w) and len(w) < 36 else None
+    if skrot:
+        # ADVERTPR-1602: skrót szukany etapami po stronie serwera (otwarte → zamknięte), nie całą kolejką status po statusie.
+        return Znalezione(zadanie=znajdz_po_skrocie(klient, skrot), przejrzano=0, urwane=False)
     po_skrocie: dict[str, dict] = {}
     przejrzano_razem = 0
     urwane = False
@@ -198,6 +201,42 @@ def znajdz_zadanie(klient, wskazanie: str) -> Znalezione:
     if po_skrocie:
         return Znalezione(zadanie=next(iter(po_skrocie.values())), przejrzano=przejrzano_razem, urwane=False)
     return Znalezione(zadanie=None, przejrzano=przejrzano_razem, urwane=urwane)
+
+
+#: ADVERTPR-1602 (uwaga watchera: 19 s w jednej Organizacji, 1 min 41 s bez --org): skrót szukamy ETAPAMI, od
+#: najmniejszego zbioru — własne zadania (filtr serwera po slugu), potem otwarte, na końcu zamknięte (tysiące).
+#: Pierwszy etap z trafieniem kończy szukanie; dwa trafienia W TYM SAMYM etapie = odmowa z listą.
+OTWARTE_ZADANIA = ("queued", "in_progress", "on_hold")
+ZAMKNIETE_ZADANIA = ("completed", "failed")
+
+
+def znajdz_po_skrocie(klient, skrot: str, *, agent_slug: str | None = None) -> dict | None:
+    """Zadanie po początku uuid (≥ `MIN_SKROT_ID`) albo `None`. Rzuca `Odmowa` przy niejednoznaczności."""
+    from .api import NA_STRONE, STRON_NAJWYZEJ
+
+    s = (skrot or "").strip().lower()
+    etapy: list[tuple[tuple[str, ...], str | None]] = []
+    if agent_slug:
+        etapy.append((OTWARTE_ZADANIA + ZAMKNIETE_ZADANIA, agent_slug))
+    etapy += [(OTWARTE_ZADANIA, None), (ZAMKNIETE_ZADANIA, None)]
+    for statusy, slug in etapy:
+        trafione: dict[str, dict] = {}
+        przejrzano = 0
+        for _ in range(STRON_NAJWYZEJ):
+            strona = klient.szukaj_zadan(statusy=statusy, agent_slug=slug, limit=NA_STRONE, offset=przejrzano)
+            pozycje = strona.get("items") or []
+            przejrzano += len(pozycje)
+            for z in pozycje:
+                if str(z.get("id") or "").lower().startswith(s) and (not slug or z.get("assigned_agent_slug") in (None, slug)):
+                    trafione[str(z["id"])] = z
+            if not pozycje or przejrzano >= int(strona.get("total") or 0):
+                break
+        if len(trafione) > 1:
+            raise Odmowa(f"Skrót „{skrot}” pasuje do {len(trafione)} zadań — podaj dłuższy albo external_id:\n"
+                         + "\n".join(f"  {z.get('id')}  {z.get('external_id')}" for z in trafione.values()))
+        if trafione:
+            return next(iter(trafione.values()))
+    return None
 
 
 def _wskazuje_zadanie(tresc: str, external_id: str, task_id: str | None) -> bool:

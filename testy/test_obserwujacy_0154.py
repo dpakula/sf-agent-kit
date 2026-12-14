@@ -138,6 +138,12 @@ class AtrapaZadan:
         self.statusy.append(status)
         return [dict(ZADANIE)] if status == "queued" else []
 
+    def szukaj_zadan(self, *, statusy, agent_slug=None, limit=200, offset=0):
+        # 0.25.x (ADVERTPR-1602): `zadanie EXT-ID` pyta serwer z filtrem sluga, wszystkie statusy naraz.
+        self.statusy.extend(statusy)
+        pozycje = [dict(ZADANIE)] if "queued" in statusy and offset == 0 else []
+        return {"items": pozycje, "total": len(pozycje)}
+
 
 def _uruchom_zadania(argv):
     a = AtrapaZadan()

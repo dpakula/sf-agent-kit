@@ -1119,16 +1119,24 @@ def polecenie_zadanie(args) -> int:
                 if b.kod == 404:
                     return None
                 raise
-        for status in STATUSY_ZADAN_SF:
-            z_ = next((x for x in kl.moje_zadania(slug=konf.slug, status=status)
-                       if (x.get("external_id") or "").lower() == wskazanie.lower()), None)
-            if z_:
-                return z_
         if _SKROT_ID.fullmatch(wskazanie):
-            # ADVERTPR-1602 (Agata 10.12: `zadanie 331ee960` → „nie znalazłem”): listy Kita i SF pokazują 8 znaków id,
-            # a `zadanie` brało tylko pełne uuid. Skrót szukamy w całej kolejce Organizacji (te same zasady co
-            # `odbierz`, SF-656): dwa trafienia = odmowa z listą — `koordynator.Odmowa` leci wyżej.
-            return koordynator.znajdz_zadanie(kl, wskazanie).zadanie
+            # ADVERTPR-1602: skrót id (≥ 8 znaków, jak na listach) — od razu etapami po stronie serwera (własne → otwarte
+            # → zamknięte). Uwaga watchera: wcześniej szło najpierw pięć PEŁNYCH przeglądów kolejki szukających
+            # external_id (`moje_zadania` odsiewa slug u siebie), potem cała kolejka po skrócie — 19 s.
+            return koordynator.znajdz_po_skrocie(kl, wskazanie, agent_slug=konf.slug)
+        # external_id: własne zadania filtrem serwera (`assigned_agent_slug`), wszystkie statusy jednym torem.
+        from .api import NA_STRONE, STRON_NAJWYZEJ
+        przejrzano = 0
+        for _ in range(STRON_NAJWYZEJ):
+            strona = kl.szukaj_zadan(statusy=STATUSY_ZADAN_SF, agent_slug=konf.slug, limit=NA_STRONE, offset=przejrzano)
+            pozycje = strona.get("items") or []
+            for x in pozycje:
+                if (x.get("external_id") or "").lower() == wskazanie.lower() \
+                        and (x.get("assigned_agent_slug") in (None, konf.slug)):
+                    return x
+            przejrzano += len(pozycje)
+            if not pozycje or przejrzano >= int(strona.get("total") or 0):
+                break
         return None
 
     def _inne_organizacje():
