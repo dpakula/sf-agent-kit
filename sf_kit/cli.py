@@ -44,7 +44,7 @@ from . import statki_floty
 from . import rotacja as mod_rotacja
 from . import tozsamosc
 from . import uwagi
-from .api import BladAPI, BrakOdpowiedzi, Klient, ZlyKlucz
+from .api import BladAPI, BrakOdpowiedzi, BrakUprawnienia, Klient, ZlyKlucz
 
 
 def _klient_bez_organizacji(konf: konfiguracja.Konfiguracja) -> Klient:
@@ -3589,6 +3589,48 @@ def _katalog_agenta() -> Path | None:
         return None
 
 
+#: ADVERTPR-1602: ile treści niesie wiadomość do koordynatora — reszta jest w pliku, którego ścieżkę podajemy.
+TRESC_DLA_KOORDYNATORA = 6000
+
+
+def _jest_odmowa_dostepu(blad) -> bool:
+    """403 = klucz działa, ale nie wolno (np. brak `tickets:write`). Sieć, 5xx, 422 to NIE ta ścieżka."""
+    return isinstance(blad, BrakUprawnienia) or getattr(blad, "kod", None) == 403
+
+
+def _zostaw_slad(konf, klient, *, co: str, tytul: str, tresc: str, powod: str, rodzaj: str) -> list[str]:
+    """ADVERTPR-1602 (Agata 14.12 06:2x): zapis w SF odmówiony (403 / brak członkostwa) → treść do
+    `uwagi-niewyslane/` ORAZ wiadomość do skrzynki koordynatora z treścią i ścieżką — nic nie utknie bez śladu.
+    Zwraca linie do pokazania (stderr). Porażka wiadomości nie zmienia wyniku polecenia — plik i tak jest."""
+    linie: list[str] = []
+    katalog = _katalog_agenta()
+    plik = uwagi.zapisz_niewyslana(katalog, tytul, tresc, powod, rodzaj=rodzaj) if katalog else None
+    if plik:
+        linie.append(f"Treść jest zapisana tutaj — nic nie przepadło:\n  {plik}")
+    else:
+        linie.append("Treści NIE zapisałem do pliku (brak katalogu agenta) — skopiuj ją z polecenia.")
+    adresat = (getattr(konf, "koordynator_skrzynka", "") or "").strip()
+    if not adresat or adresat == (konf.slug or ""):
+        return linie
+    if klient is None:
+        linie.append(f"Koordynatora „{adresat}” nie powiadomiłem (brak połączenia z SF) — przekaż mu plik.")
+        return linie
+    if not getattr(klient, "organizacja", "") and konf.organizacja:
+        klient = klient.w_organizacji(konf.organizacja)
+    calosc = tresc if len(tresc) <= TRESC_DLA_KOORDYNATORA else (
+        tresc[:TRESC_DLA_KOORDYNATORA] + f"\n\n… (ucięte; całość w pliku, {len(tresc)} znaków)")
+    wiadomosc = (f"**{co} NIE doszła do SalesForge** — agent `{konf.slug or '?'}`, odmowa dostępu.\n\n"
+                 f"Powód: {powod}\n\n"
+                 f"Plik u agenta: `{plik or 'nie zapisano'}`\n\n"
+                 f"**{tytul}**\n\n{calosc}")
+    try:
+        klient.wiadomosc_do(adresat, wiadomosc)
+        linie.append(f"Powiadomiłem koordynatora „{adresat}” (wiadomość z treścią i ścieżką pliku).")
+    except BladAPI as b:
+        linie.append(f"Koordynatora „{adresat}” NIE powiadomiłem ({b}) — przekaż mu plik ręcznie.")
+    return linie
+
+
 def polecenie_uwaga(args) -> int:
     """Uwaga do Kita → nowa sprawa w Organizacji SalesForge, z kontekstem maszyny i ostatnim błędem (SF-506).
 
@@ -3615,9 +3657,15 @@ def polecenie_uwaga(args) -> int:
         print(f"# {tytul}\n\n{tresc}\n\n(--sucho: nic nie wysłano)")
         return 0
 
-    def nie_doszla(powod: str) -> int:
-        plik = uwagi.zapisz_niewyslana(katalog, tytul, tresc, powod) if katalog else None
+    def nie_doszla(powod: str, *, odmowa: bool = False, kl=None) -> int:
         print(f"Uwaga NIE doszła do SalesForge: {powod}", file=sys.stderr)
+        if odmowa:
+            # ADVERTPR-1602: odmowa dostępu = plik + wiadomość do koordynatora (ponawianie nic nie da).
+            for linia in _zostaw_slad(konf, kl, co="Uwaga do Kita", tytul=tytul, tresc=tresc, powod=powod,
+                                      rodzaj="uwaga"):
+                print(linia, file=sys.stderr)
+            return 1
+        plik = uwagi.zapisz_niewyslana(katalog, tytul, tresc, powod) if katalog else None
         if plik:
             print(f"Treść jest zapisana tutaj — nic nie przepadło:\n  {plik}\n"
                   "Wyślij ją ponownie, gdy przyczyna zniknie, albo przekaż plik osobie, która Ci pomaga.",
@@ -3630,7 +3678,8 @@ def polecenie_uwaga(args) -> int:
         org = tozsamosc.wybierz_dla_zapisu(_tozsamosc(klient), wskazana=nazwa_org)
     except tozsamosc.BrakWyboru:
         return nie_doszla(f"Twój klucz nie ma dostępu do Organizacji „{nazwa_org}”, w której zbieramy uwagi "
-                          "do Kita. Poproś koordynatora o członkostwo (wystarczy zakładanie spraw).")
+                          "do Kita. Poproś koordynatora o członkostwo (wystarczy zakładanie spraw).",
+                          odmowa=True, kl=klient)
     except SystemExit as wyjscie:                      # brak klucza / konfiguracji / sieci przy GET /me
         return nie_doszla(str(wyjscie.code or "brak klucza albo konfiguracji"))
     klient.organizacja = org.uuid
@@ -3639,7 +3688,7 @@ def polecenie_uwaga(args) -> int:
                                   priorytet="medium",
                                   obserwatorzy=konf.obserwatorzy_domyslni or None)
     except BladAPI as b:
-        return nie_doszla(str(b))
+        return nie_doszla(str(b), odmowa=_jest_odmowa_dostepu(b), kl=klient)
     sprawa_id = str(odp.get("ticket_id") or odp.get("id") or "")
     numer = asystent.numer_sprawy(odp) or ""
     if katalog and blad:
@@ -3742,7 +3791,16 @@ def polecenie_wpis(args) -> int:
     except FileNotFoundError as blad:
         return nawyki.blad(args, f"nie udało się dopisać: {blad}", 2)
     except BladAPI as blad:
-        return nawyki.blad(args, f"nie udało się dopisać: {blad}", 1)
+        kod = nawyki.blad(args, f"nie udało się dopisać: {blad}", 1)
+        if _jest_odmowa_dostepu(blad):
+            # ADVERTPR-1602: wpis odrzucony za brak uprawnień — treść do pliku + wiadomość do koordynatora.
+            numer = asystent.numer_sprawy(sprawa) or args.sprawa
+            pliki = "".join(f"\n- załącznik (u agenta): `{p}`" for p in (args.zalacz or []))
+            for linia in _zostaw_slad(konf, klient, co=f"Wpis na {numer}", tytul=f"Wpis na {numer} "
+                                      f"(widoczność {args.widocznosc})", tresc=(tresc or "(sam załącznik)") + pliki,
+                                      powod=str(blad), rodzaj="wpis"):
+                print(linia, file=sys.stderr)
+        return kod
     if isinstance(wynik, dict) and wynik.get("id"):
         print(f"id wpisu: {wynik['id']}", file=sys.stderr)
     if not args.zalacz:

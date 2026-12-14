@@ -210,12 +210,17 @@ def tresc(tekst: str, *, system: dict, blad: dict | None, kontekst: str = "",
     return "\n\n".join(czesci)
 
 
-def zapisz_niewyslana(katalog: Path, tytul_: str, tresc_: str, powod: str) -> Path | None:
-    """Uwaga, która nie doszła — w pliku, żeby nic nie przepadło. → ścieżka albo None."""
+def zapisz_niewyslana(katalog: Path, tytul_: str, tresc_: str, powod: str, *, rodzaj: str = "uwaga") -> Path | None:
+    """Uwaga (albo wpis — ADVERTPR-1602), która nie doszła — w pliku, żeby nic nie przepadło. → ścieżka albo None.
+    Dwa zapisy w tej samej sekundzie nie nadpisują się (sufiks -2, -3…)."""
     try:
         cel = katalog / KATALOG_NIEWYSLANYCH
         cel.mkdir(parents=True, exist_ok=True)
-        plik = cel / time.strftime("uwaga-%Y%m%d-%H%M%S.md")
+        baza = time.strftime(f"{rodzaj}-%Y%m%d-%H%M%S")
+        plik, n = cel / f"{baza}.md", 1
+        while plik.exists():
+            n += 1
+            plik = cel / f"{baza}-{n}.md"
         plik.write_text(f"# {tytul_}\n\n> Nie wysłano: {powod}\n\n{tresc_}\n", encoding="utf-8")
         return plik
     except OSError:

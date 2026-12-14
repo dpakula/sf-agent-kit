@@ -119,6 +119,10 @@ class Konfiguracja:
     #: SF-607 e1 (0.25): krótka nazwa tej maszyny w podpisie alertu `imię@maszyna` (np. `M5`, `b5c3`). Pusty =
     #: env `SF_KIT_MASZYNA`, potem nazwa hosta (VPS OVH `vps-b5c3dac1-…` → `b5c3`).
     maszyna: str = ""
+    #: ADVERTPR-1602 (Agata 14.12 06:2x): skrzynka koordynatora (`session_target`), do której Kit SAM pisze, gdy zapis
+    #: w SF dostał 403 / brak członkostwa (`uwaga`, `wpis`) — treść leży w `uwagi-niewyslane/`, a koordynator dostaje
+    #: wiadomość z nią i ścieżką. Pusty = bez wiadomości (tylko plik).
+    koordynator_skrzynka: str = "agata"
 
     def braki(self) -> list[str]:
         """Czego brakuje, żeby worker mógł ruszyć. Pusta lista = wszystko jest.
