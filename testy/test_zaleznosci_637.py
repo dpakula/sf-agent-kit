@@ -49,6 +49,19 @@ def _r(kod, status, i=None, tytul=None):
 
 RODZENSTWO = [_r("Z6", "completed"), _r("Z7", "completed"), _r("W4", "queued"), O6]
 
+#: O2 — przypadek z 14.12 (wpis e752d168 na ADVERTPR-1581: k-radziborz dostał O2, które czeka na B3). Tytuł i linia
+#: treści 1:1 z SF; w sprawie są DWA otwarte zadania z kodem B3 („B3 · Brama: zamówienia = wlasne” i „B3: alert kolejki
+#: awaryjnej”) oraz jedno zamknięte.
+O2 = {"id": "8106b115-8534-4295-8ae1-30e43a1a337e", "external_id": "szarlotka-o2-odbi-r-b2-b3",
+      "title": "O2 · Odbiór B2+B3: model w Bramie, zapis u siebie, dosyłka do SF", "status": "queued",
+      "priority": "high", "version": 2, "created_at": "2026-12-07T10:20:00Z", "ticket_id": SPRAWA,
+      "body_md": ("# ADVERTPR-1420 · TOR Nowy sklep · statek SZ-1 · O2\n\n**Kamień:** K7 (zaplecze A|B na Bramie) · "
+                  "**Pakiet:** (e) Testy awarii i odbiory · **Szacunek:** 3 h · **Zależy od:** B3 · **Bramka:** brak · "
+                  "**Termin:** 2026-12-22\n")}
+B3_14_12 = [_r("B2", "completed"), _r("B3", "completed", "b3-stary"),
+            _r("B3", "queued", "b3-brama", tytul="B3 · Brama: zamówienia = wlasne — zapis najpierw u siebie"),
+            _r("B3", "queued", "b3-alert", tytul="B3: alert kolejki awaryjnej na DEV (ReadWritePaths spool)")]
+
 
 class TestParsowanie(unittest.TestCase):
     def test_o6_z_tresci(self):
@@ -102,6 +115,13 @@ class TestParsowanie(unittest.TestCase):
 
 
 class TestStan(unittest.TestCase):
+    def test_o2_czeka_na_b3_przypadek_14_12(self):
+        self.assertEqual(kolejka.zaleznosci(O2), (["B3"], []))
+        self.assertEqual(kolejka.niespelnione_zaleznosci(O2, B3_14_12), "czeka na B3 (completed/queued)")
+        # B3 zrobione (otwarte zamknięte) = O2 do wzięcia
+        gotowe = [{**z, "status": "completed"} for z in B3_14_12]
+        self.assertIsNone(kolejka.niespelnione_zaleznosci(O2, gotowe))
+
     def test_w4_queued_blokuje(self):
         self.assertEqual(kolejka.niespelnione_zaleznosci(O6, RODZENSTWO), "czeka na W4 (queued)")
 
@@ -214,6 +234,12 @@ class TestNastepne(unittest.TestCase):
         kod, _, err = self._uruchom(kl)
         self.assertEqual((kod, kl.statusy), (0, []))
         self.assertIn("lista zadań sprawy niekompletna", err)
+
+    def test_o2_pominiete_przypadek_14_12(self):
+        kl = _KlientSprawy({"u1": [{**O2}, self.WOLNE]}, B3_14_12)
+        kod, out, err = self._uruchom(kl)
+        self.assertEqual([s[1] for s in kl.statusy], ["id-wolne"])
+        self.assertIn(f"pomijam {O2['external_id']}: czeka na B3 (completed/queued)", err)
 
     def test_spelnione_bierze(self):
         rodz = [_r("Z6", "completed"), _r("Z7", "completed"), _r("W4", "completed")]

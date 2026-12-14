@@ -88,6 +88,13 @@ class TestPrzebieg(unittest.TestCase):
         self.assertIn("pomijam czeka-na-start-d05: bramka startu", tekst)
         self.assertIn("pomijam szarlotka-o6: czeka na W4 (queued)", tekst)
 
+    def test_o2_przypadek_14_12_demon_nie_bierze(self):
+        from testy.test_zaleznosci_637 import B3_14_12, O2 as O2_SF
+        k = Klient([O2_SF, WOLNE], B3_14_12)
+        self._takt(k)
+        self.assertEqual(self.wziete, ["wolne"])
+        self.assertIn("pomijam szarlotka-o2-odbi-r-b2-b3: czeka na B3 (completed/queued)", "\n".join(self.log))
+
     def test_spelnione_bierze_o6(self):
         k = Klient([O6, WOLNE], [_r("Z6", "completed"), _r("Z7", "completed"), _r("W4", "completed")])
         self._takt(k)
