@@ -1971,23 +1971,21 @@ def polecenie_zadania(args) -> int:
 
 
 def polecenie_kolejka(args) -> int:
-    """Co flota ma na głowie — zadania w toku, per agent."""
+    """Co flota ma na głowie — zadania w toku, per agent.
+
+    ADVERTPR-1623 (Agata, 14.12): to ODCZYT — wystarcza członkostwo z nadaniami, jak `flota` (ADVERTPR-1574). SF
+    `GET /tasks` nie wymaga `plans:write` (sprawdza tylko członkostwo i widoczne projekty). Wykonawca porządkujący
+    kolejki (dariusz) trzy razy 14.12 nie mógł jej przejrzeć bez koordynatora. Zapis — `odbierz` (także `--hurt`) —
+    zostaje przy `plans:write`."""
     konf = konfiguracja.wczytaj()
-    klient, org = _koordynator(konf, args)
+    klient, org = _klient_i_organizacja(konf, args)
     statusy = [args.status] if args.status else list(koordynator.W_TOKU)
     try:
-        zadania = []
-        urwane: list[str] = []
-        for status in statusy:
-            strona = klient.zadania(status=status, limit=100)
-            pozycje = strona.get("items") or strona.get("pozycje") or []
-            zadania.extend(pozycje)
-            # Jedna strona na status. Gdy kolejka jest dłuższa, MÓWIMY o tym — licznik, który
-            # pokazuje „12 zadań", gdy jest ich 130, kłamie w jedyną stronę, która ma znaczenie
-            # dla kogoś planującego pracę floty.
-            razem = int(strona.get("total") or 0)
-            if razem > len(pozycje):
-                urwane.append(f"{status}: widzę {len(pozycje)} z {razem}")
+        # ADVERTPR-1623: CAŁA kolejka — wszystkie statusy jednym torem, strony równolegle, slug filtrem serwera
+        # (do 0.25.0 jedna strona na status: 14.12 w advertpro-co 235 z ~370, a `--stare` do porządków widziało część).
+        # Bezpiecznik stron zostaje i MÓWIMY o nim — licznik, który kłamie, kłamie w jedyną ważną stronę.
+        zadania, przeciete = koordynator.strony_zadan(klient, statusy=statusy, agent_slug=args.agent_slug or None)
+        urwane: list[str] = ["bezpiecznik stron przeciął listę"] if przeciete else []
     except BladAPI as blad:
         print(f"Nie udało się pobrać kolejki: {blad}", file=sys.stderr)
         return 1
@@ -2003,7 +2001,8 @@ def polecenie_kolejka(args) -> int:
             return 2
         zadania = koordynacja.stare(zadania, dni)
         print(f"Bez ruchu dłużej niż {args.stare}: {len(zadania)}"
-              + (" · zamknięcie hurtem: sf-kit odbierz --hurt <id…> --status cancelled --notka \"…\"" if zadania else ""))
+              + (" · zamknięcie hurtem (koordynator, `plans:write`): sf-kit odbierz --hurt <id…> --status cancelled "
+                 "--notka \"…\"" if zadania else ""))
     if not zadania:
         print(f"Nic w toku w „{org.slug}”"
               f"{f' dla {args.agent_slug}' if args.agent_slug else ''}.")
@@ -6876,7 +6875,7 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     zl.add_argument("--json", action="store_true", help="wynik jako JSON: task_id, external_id, sprawa, doreczone, uwagi")
     zl.set_defaults(funkcja=polecenie_zlec)
 
-    ko = pod.add_parser("kolejka", help="[koordynator] co flota ma w toku")
+    ko = pod.add_parser("kolejka", help="[wykonawca] co flota ma w toku — odczyt (sprzątanie: odbierz --hurt, koordynator)")
     ko.add_argument("--agent-slug", default=None, dest="agent_slug", help="zawęź do agenta")
     ko.add_argument("--status", default=None,
                     choices=list(STATUSY_ZADAN_SF))

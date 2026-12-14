@@ -246,7 +246,7 @@ Treść: `--tresc "tekst"` albo `--opis plik.md` (`-` = stdin). Kody wyjścia: `
   - Lokalna komenda koordynatora zostaje **cienką nakładką**: zbiera stan od modelu do pliku i woła
     `sf-kit --org <org> tura zamknij --opis <plik>`; o wyniku mówi linia i kod wyjścia. Ścieżki domu są w ustawieniach Kita,
     nie w komendzie.
-- **Sprzątanie kolejki:** `kolejka --stare 14d`, potem `odbierz --hurt <id…> --status failed --notka "…"` (tylko failed/on_hold; `completed` = jeden odbiór z kontrolą wyniku; SF nie ma `cancelled` — od 0.25.1 Kit zamienia je na `failed`).
+- **Sprzątanie kolejki:** `kolejka --stare 14d` (odczyt — od 0.25.x każdy członek z nadaniami, także wykonawca; cała kolejka, nie strona na status; ADVERTPR-1623), potem `odbierz --hurt <id…> --status failed --notka "…"` (tylko failed/on_hold; `completed` = jeden odbiór z kontrolą wyniku; SF nie ma `cancelled` — od 0.25.1 Kit zamienia je na `failed`).
   - **Linia 0.24.2 (SF-656):** `--status cancelled` (dawna nazwa) zapisuje się jako `failed`, a notka dostaje „ANULOWANE: …” — sam `failed` nie odróżnia sprzątania kolejki od porażki zadania. Zadanie wskażesz też początkiem uuid (≥ 8 znaków, jak na listach); niejednoznaczny skrót = odmowa z listą.
 - **Dziennik audytu:** `SF_KIT_AUDIT_LOG=<plik>` albo `sf-kit ustawienia dziennik_audytu <plik>` — każdy zapis dostaje wiersz w formacie `sf_audit.log` floty (`hook=kit … sesja=jawny|zaplecze`; sesja z `SF_KIT_SESJA` albo `AGATA_ROLA=zaplecze`).
 
