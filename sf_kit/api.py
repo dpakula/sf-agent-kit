@@ -159,6 +159,16 @@ _WZOR_BRAKU = _re.compile(r"(?:lacks permission|Missing permission|Brak uprawnie
                           r"([a-z_]+:[a-z_:\-]+(?:\s+or\s+[a-z_]+:[a-z_:\-]+)*)")
 
 
+def _detail(tresc: str) -> str:
+    """Pole `detail` odpowiedzi błędu SF, gdy jest napisem (ADVERTPR-1561); inaczej ``""``."""
+    try:
+        d = json.loads(tresc or "")
+    except (TypeError, ValueError):
+        return ""
+    w = d.get("detail") if isinstance(d, dict) else None
+    return w.strip()[:400] if isinstance(w, str) else ""
+
+
 def _brakujace_uprawnienie(tresc: str) -> str:
     """Nazwa brakującego uprawnienia z odpowiedzi 403 (`a` albo `a lub b`) albo ``""``."""
     m = _WZOR_BRAKU.search(tresc or "")
@@ -259,10 +269,13 @@ class Klient:
                     kod=kod, szczegoly=tresc)
             podpowiedz = ""
             if "/tasks/" in gdzie and metoda == "PATCH":
-                # Dwie możliwe przyczyny i obie warto wymienić: „brak uprawnienia" i „to nie
-                # twoje zadanie" wyglądają tak samo w kodzie odpowiedzi, a naprawia się je
-                # zupełnie inaczej — jedną prosi się administratora, drugą sprawdza u siebie.
-                podpowiedz = (" Przy zmianie statusu zadania znaczy to jedno z dwojga: brak "
+                # ADVERTPR-1561 (0.24.2): SF mówi DOKŁADNIE, która z reguł `tasks:own` nie przeszła („pozwala
+                # ustawić: …”, „nie jest przypisane do ciebie”, „wyłącznie status”). Do 0.24.1 Kit zgadywał
+                # „jedno z dwojga” i powód serwera ginął — dariusz (on_hold, 12.12) i k-seco (07.12) szukali
+                # przyczyny po omacku. Zgadywanie zostaje tylko jako zapas, gdy serwer nic nie powiedział.
+                powod = _detail(tresc)
+                podpowiedz = (f" Serwer: {powod}" if powod else
+                              " Przy zmianie statusu zadania znaczy to jedno z dwojga: brak "
                               "uprawnienia `tasks:own` (nadawanego na członkostwie — README §2) "
                               "albo to zadanie nie jest przypisane do ciebie.")
             return BrakUprawnienia(

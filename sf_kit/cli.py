@@ -1097,26 +1097,59 @@ def _czas_przy_zamknieciu(klient, z: dict, args, *, kto: str = "") -> str | None
 
 
 def polecenie_zadanie(args) -> int:
-    """`sf-kit zadanie <id|external_id>` — pełna treść jednego zadania (0.15.4, JULIAPAK-13)."""
+    """`sf-kit zadanie <id|external_id>` — pełna treść jednego zadania (0.15.4, JULIAPAK-13).
+
+    ADVERTPR-1561 (0.24.2): `nastepne` bierze zadania ze WSZYSTKICH Organizacji klucza, a `zadanie` pytało tylko
+    domyślną — zadanie z innej Organizacji „nie istniało” albo zmiana statusu szła w złą stronę. Bez `--org` Kit
+    szuka teraz w pozostałych Organizacjach z nadaniami i mówi, w której znalazł."""
     konf = konfiguracja.wczytaj()
     klient = _klient(konf, args)
     wskazanie = args.zadanie.strip()
-    try:
+    jawna_org = bool(getattr(args, "org", None))
+
+    def _szukaj(kl):
         if asystent.WZORZEC_UUID.match(wskazanie):
-            z = klient.zadanie(wskazanie)
-        else:
-            z = None
-            for status in STATUSY_ZADAN_SF:
-                z = next((x for x in klient.moje_zadania(slug=konf.slug, status=status)
-                          if (x.get("external_id") or "").lower() == wskazanie.lower()), None)
+            try:
+                return kl.zadanie(wskazanie)
+            except BladAPI as b:
+                if b.kod == 404:
+                    return None
+                raise
+        for status in STATUSY_ZADAN_SF:
+            z_ = next((x for x in kl.moje_zadania(slug=konf.slug, status=status)
+                       if (x.get("external_id") or "").lower() == wskazanie.lower()), None)
+            if z_:
+                return z_
+        return None
+
+    def _inne_organizacje():
+        """Pozostałe Organizacje z nadaniami — pytamy o nie dopiero, gdy w bieżącej zadania nie ma."""
+        try:
+            toz = _tozsamosc(klient)
+            return [o for o in toz.z_nadaniami if o.uuid != klient.organizacja]
+        except Exception:                               # noqa: BLE001 — brak listy = zwykłe „nie znalazłem”
+            return []
+
+    przejrzane = 1
+    try:
+        z = _szukaj(klient)
+        if z is None and not jawna_org:
+            for o in _inne_organizacje():
+                przejrzane += 1
+                kl = klient.w_organizacji(o.uuid)
+                z = _szukaj(kl)
                 if z:
+                    print(f"(zadanie jest w Organizacji {o.slug} — działam tam; następnym razem: --org {o.slug})",
+                          file=sys.stderr)
+                    klient = kl
                     break
-            if z is None:
-                print(f"Nie znalazłem zadania „{wskazanie}” wśród Twoich zadań. Podaj identyfikator "
-                      f"z `sf-kit tasks` (kolumna id).", file=sys.stderr)
-                return 1
     except BladAPI as blad:
         print(f"Nie udało się pobrać zadania: {blad}", file=sys.stderr)
+        return 1
+    if z is None:
+        gdzie = f" (przejrzane Organizacje: {przejrzane})" if przejrzane > 1 else ""
+        print(f"Nie znalazłem zadania „{wskazanie}” wśród Twoich zadań{gdzie}. Podaj identyfikator "
+              f"z `sf-kit tasks` (kolumna id).", file=sys.stderr)
         return 1
     if getattr(args, "status", None):
         # 0.20 (SF-486, test czystym agentem): agent zmienia status WŁASNEGO zadania bez demona workera —
@@ -1139,6 +1172,11 @@ def polecenie_zadanie(args) -> int:
                 klient.komentarz_zadania(str(z["id"]), args.notka)
         except BladAPI as blad:
             print(f"Nie zmieniłem statusu zadania: {blad}", file=sys.stderr)
+            if args.status == "on_hold" and getattr(blad, "kod", None) == 403:
+                # ADVERTPR-1561: `tasks:own` (worker) nie ma `on_hold` — to status prowadzącego (SF, STATUSY_TASKS_OWN).
+                print("Odłożyć własne zadanie możesz statusem `queued` (wraca do kolejki): "
+                      f"`{_jak_wolac()} zadanie {z.get('id')} --status queued --notka \"powód\"`, "
+                      "albo poproś koordynatora o `on_hold`.", file=sys.stderr)
             return 1
         print(f"✓ {z.get('external_id') or z.get('id')}: {z.get('status')} → {args.status}"
               + (" (notka pod zadaniem)" if args.notka else "") + (f" · {linia_czasu}" if linia_czasu else ""))
@@ -5825,9 +5863,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     ty.set_defaults(funkcja=polecenie_tryb)
     zd = pod.add_parser("zadanie", help="[wykonawca] pełna treść jednego zadania: status, termin, sprawa, opis")
     zd.add_argument("zadanie", metavar="ID|EXTERNAL_ID")
-    zd.add_argument("--status", choices=["in_progress", "completed", "on_hold"], default=None,
+    zd.add_argument("--status", choices=["in_progress", "completed", "on_hold", "queued"], default=None,
                     help="zmień status WŁASNEGO zadania: in_progress = biorę się, completed = wynik jest na sprawie, "
-                         "on_hold = czekam (powód w --notka)")
+                         "queued = oddaję do kolejki (powód w --notka), on_hold = czekam — tylko z uprawnieniem "
+                         "prowadzącego (agent z `tasks:own` dostanie 403; ADVERTPR-1561)")
     zd.add_argument("--notka", default=None, metavar="TEKST", help="przy --status: jedno zdanie pod zadaniem")
     zd.add_argument("--godziny", default=None, metavar="H",
                     help="przy --status completed: czas pracy w godzinach (wpis czasu → actual_hours) — WYMAGANE "
