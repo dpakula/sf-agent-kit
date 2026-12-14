@@ -2,7 +2,11 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
-## 0.25.x (kandydat, niewydane; numer nadaje wydający) — linia 0.24.2 ireneusza nad 0.25.0: `nastepne` z bramką startu (ADVERTPR-1615), `odbierz` na długich sprawach (SF-654), znacznik anulowania przy `--hurt` (SF-656)
+## 0.25.0 (14.12.2026) — wydanie zbiorcze: flota, Poczta z Kita, alert czujki, kalendarz, komponenty, zgody, audyt AU-1 (0.25.1), `nastepne` z bramką startu i zależnościami, `zadanie --status queued`, szybkie szukanie zadań
+
+Wydanie z `99baeb5` (bramka seweryn-watcher 14.12 05:26 ZIELONA z uwagami, wpis 60467c92 na ADVERTPR-1602). Parser v0.24.1 → 0.25.0: 0 usuniętych opcji, 113 nowych, 5 zmienionych (tylko dodane wartości `--status`). **Zmiany zachowania dla floty:** `zadanie --status completed` i `odbierz` wymagają `--godziny H` albo `--bez-godzin "powód"` (ADVERTPR-1436); `zadanie --status queued` wymaga `--notka`; `nastepne` pomija zadania z bramką startu i niespełnionymi zależnościami — **demon `sf-kit worker` jeszcze tych kontroli NIE ma** (uwaga watchera; poprawka w 0.25.x); `odbierz --hurt` zamyka jako `failed` (SF nie ma `cancelled`).
+
+### linia 0.24.2 ireneusza nad kandydatem 0.25.0: `nastepne` z bramką startu (ADVERTPR-1615), `odbierz` na długich sprawach (SF-654), znacznik anulowania przy `--hurt` (SF-656)
 
 - `sf-kit nastepne` bierze tylko `queued` i pomija zadania czekające na start: identyfikator `czeka-na-start-…`, tytuł `[czeka na start] …` albo linia treści zaczynająca się od „CZEKA NA START” (5 pierwszych niepustych, także pogrubiona pod nagłówkiem). Pominięte wypisuje z powodem; `--json` ma pole `pominiete`; gdy nic nie zostaje — „Nic do wzięcia: N czeka na start”, kod 0.
 - Powód: 12.12 `nastepne` wzięło dariuszowi D05 (ADVERTPR-1425) z „CZEKA NA START” w treści, a odłożyć się nie dało (403).
@@ -16,7 +20,7 @@ Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z
 - **Szacunek i czas pracy (ADVERTPR-1436, zasada Damiana 24.11 „system szczelny”):** `zlec` wymaga `--szacunek-h H` (SF: `estimated_hours`) albo `--bez-szacunku "powód"` (komentarz „BEZ SZACUNKU: …”); zamknięcie (`zadanie --status completed`, `odbierz`) wymaga `--godziny H` (wpis czasu, SF liczy `actual_hours`) albo `--bez-godzin "powód"`. Zadanie z czasem już w SF zamyka się bez flagi. **Zmiana zachowania:** do 0.25.0 `zadanie --status completed` bez flagi przechodziło — od tej wersji dostaje odmowę z podpowiedzią.
 - **`odbierz --hurt` (SF-656, nad 0.25.1):** 0.25.1 już zamienia `cancelled` na `failed` (SF nie zna `cancelled`); linia 0.24.2 dokłada: podane wprost `cancelled` dostaje w notce „ANULOWANE: …” (sam `failed` nie odróżnia sprzątania od porażki), zadanie można wskazać początkiem uuid (≥ 8 znaków; niejednoznaczny = odmowa z listą), `failed` jest wśród szukanych statusów (powtórka = „już failed — pomijam”).
 
-## 0.25.0 (kandydat zbiorczy, 13.12.2026) — flota, Poczta z Kita, alert czujki, kalendarz, komponenty, zgody
+### kandydat zbiorczy (13.12.2026) — flota, Poczta z Kita, alert czujki, kalendarz, komponenty, zgody
 
 Złożył arek-sf na `arek/kit-025-kandydat` nad v0.24.1 (scalenia gałęzi Kita, tor ADVERTPR-1601). Dziewięć paczek z `homes/*/outgoing`
 czekających od 01–11.12; w środku 0.25 i 0.25.1 borysa. **Poza kandydatem:** `2d5419a` (SF-592, statek z migawki plików — zastąpiony flotą
