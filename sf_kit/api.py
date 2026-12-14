@@ -1157,7 +1157,8 @@ class Klient:
                       tresc: str | None = None, skrot: str | None = None,
                       priorytet: str = "medium", termin: str | None = None,
                       projekt: str | None = None, kategoria: str | None = None,
-                      tor: str | None = None, tryb_wykonania: str | None = None) -> dict:
+                      tor: str | None = None, tryb_wykonania: str | None = None,
+                      szacunek_h: float | None = None) -> dict:
         """Zadanie dla agenta, ZAWSZE na sprawie. To jedyna droga zakładania zadań w SF.
 
         `ticket_id` jest tu wymagany po stronie Kitu, choć API pozwala go pominąć — twarda
@@ -1174,6 +1175,8 @@ class Klient:
                                ("category", kategoria), ("tor", tor), ("tryb_wykonania", tryb_wykonania)):
             if wartosc:
                 cialo[klucz] = wartosc
+        if szacunek_h is not None:                   # ADVERTPR-1436: `TaskCreate.estimated_hours`
+            cialo["estimated_hours"] = szacunek_h
         return self._wywolaj("POST", "tasks", cialo=cialo)
 
     def relacja(self, *, zrodlo: tuple[str, str], cel: tuple[str, str], rodzaj: str) -> dict:
@@ -1212,6 +1215,10 @@ class Klient:
 
     def flota_wysiadam(self) -> dict:
         return self._wywolaj("POST", "flota/loty/biezacy/koniec")
+
+    def dodaj_czas(self, task_id: str, cialo: dict) -> dict:
+        """`POST /tasks/{id}/time-entries` (ADVERTPR-1436) — SF przelicza `actual_hours` z wpisów czasu."""
+        return self._wywolaj("POST", f"tasks/{task_id}/time-entries", cialo=cialo)
 
     def wpisy_sprawy(self, ticket_id: str, *, limit: int = 100, offset: int = 0) -> dict:
         """Dziennik sprawy — do sprawdzenia, czy wynik zadania w ogóle na niej wylądował."""

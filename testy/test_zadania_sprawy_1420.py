@@ -164,7 +164,8 @@ class TestZlecJson(unittest.TestCase):
                 mock.patch.object(koordynator, "sprawdz_sprawe_dla_wykonawcy"), \
                 redirect_stdout(out), redirect_stderr(err):
             args = cli.zbuduj_parser().parse_args(
-                ["zlec", "--tytul", "T", "--agent-slug", "kodeks", "--sprawa", SPRAWA, "--tresc", "x", *dodatkowe])
+                ["zlec", "--tytul", "T", "--agent-slug", "kodeks", "--sprawa", SPRAWA, "--tresc", "x",
+                 "--szacunek-h", "1.5", *dodatkowe])            # 0.24.2 (ADVERTPR-1436): szacunek wymagany
             kod = args.funkcja(args)
         return kod, out.getvalue(), err.getvalue(), k
 

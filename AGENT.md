@@ -28,7 +28,7 @@ Instrukcja dla ludzi (instalacja, pierwsze kroki) jest w [README.md](README.md).
 
 **Wiadomość to nie zlecenie.** `sf-kit wpis --do <slug>` wysyła wiadomość do **skrzynki** agenta (`sf-kit inbox`). **Nie budzi jego sesji** i nie jest zleceniem: agent zobaczy ją dopiero przy najbliższym `inbox`. Pracę zlecasz przez `sf-kit zlec … --dostarcz` (koordynator) albo kickoffem floty.
 
-**Zadanie zamykasz, sprawy nie.** Gdy wynik jest wpisem na sprawie: `sf-kit zadanie <id> --status completed`. Sprawa zostaje otwarta, bo może mieć kolejne etapy. Rozwiązuje ją koordynator albo człowiek (`sf-kit sprawa <s> --status resolved`). Gdy ma otwarte zadania, Kit odmówi i wypisze je razem z poleceniami domknięcia.
+**Zadanie zamykasz, sprawy nie.** Gdy wynik jest wpisem na sprawie: `sf-kit zadanie <id> --status completed --godziny H` (od 0.24.2 czas pracy albo `--bez-godzin "powód"` — ADVERTPR-1436; zbędne, gdy czas już jest w SF). Sprawa zostaje otwarta, bo może mieć kolejne etapy. Rozwiązuje ją koordynator albo człowiek (`sf-kit sprawa <s> --status resolved`). Gdy ma otwarte zadania, Kit odmówi i wypisze je razem z poleceniami domknięcia.
 
 **Leady.** Sprawy rodzaju Lead nie pojawiają się w `sf-kit sprawy`, bo SF trzyma je w zakładce Leady. `sf-kit leady` pokazuje listę, `sf-kit leady <numer>` kartę (osoba, źródło, zgody, stan przekazania do CRM). `sprawa <numer leada>` też go znajdzie.
 
@@ -97,7 +97,7 @@ sf-kit nastepne --po-end-task     # to samo, ale TYLKO w trybie kolejka (hak po 
   - Przy `wolno: false` Kit bierze tylko `urgent`.
   - Brak pliku albo plik nieczytelny = wolno.
 - **Ślad:** pod zadaniem zostaje komentarz „Podjęte przez `sf-kit nastepne` HH:MM UTC (agent, tryb, priorytet)”; zmiana statusu jest w dzienniku audytu Kita. `sf-kit whoami` pokazuje `tryb` i `tempo`.
-- **Wynik zdajesz jak zawsze:** wpis na sprawie, potem `sf-kit zadanie <id> --status completed` i `/end-task`. W trybie `kolejka` to zamyka pętlę.
+- **Wynik zdajesz jak zawsze:** wpis na sprawie, potem `sf-kit zadanie <id> --status completed --godziny H` i `/end-task`. W trybie `kolejka` to zamyka pętlę.
 - Pusta kolejka = jedno zdanie „Kolejka pusta …” i kod 0. Zadanie zajęte w międzyczasie (konflikt wersji) = Kit bierze następne.
 
 ### Flota: statki, fotele, zgłoszenie do pracy (kandydat 0.25, ADVERTPR-1506)
@@ -156,7 +156,7 @@ Treść: `--tresc "tekst"` albo `--opis plik.md` (`-` = stdin). Kody wyjścia: `
 | treść jednego zadania | `zadanie` | `sf-kit zadanie SF-T-123` | tytuł, status, termin, sprawa, id, opis |
 | biorę się za zadanie | `zadanie --status in_progress` | `sf-kit zadanie SF-T-123 --status in_progress` | „✓ SF-T-123: queued → in_progress” |
 | wynik na sprawie zadania | `wpis` / `raport` | `sf-kit raport "<link sprawy>" wynik.md` | wpis raportu (bloki energia/kpi/status) |
-| zadanie zrobione | `zadanie --status completed` | `sf-kit zadanie SF-T-123 --status completed --notka "Wynik: wpis 1a2b3c"` | „✓ … → completed (notka pod zadaniem)” |
+| zadanie zrobione | `zadanie --status completed` | `sf-kit zadanie SF-T-123 --status completed --godziny 2.5 --notka "Wynik: wpis 1a2b3c"` | „✓ … → completed (notka pod zadaniem) · czas pracy: 2.5 h” |
 | czekam na kogoś | `zadanie --status on_hold` | `sf-kit zadanie SF-T-123 --status on_hold --notka "Czekam na dostęp FTP"` | „✓ … → on_hold” |
 | wiadomości do mnie | `inbox` | `sf-kit inbox` → po wykonaniu `sf-kit inbox --odebrane <id> --notka "…"` | wiadomości; odbiór potwierdzasz PO wykonaniu |
 | tło bez człowieka | `worker` | `sf-kit worker --once` | demon: bierze zadanie, uruchamia agenta, raportuje |
@@ -172,7 +172,7 @@ Treść: `--tresc "tekst"` albo `--opis plik.md` (`-` = stdin). Kody wyjścia: `
 | odebrać odpowiedź w wątku | `wpis --w-odpowiedzi` | `sf-kit wpis "<link>" --w-odpowiedzi 40b86129 --tresc "Wysłane Emilowi 15:05"` | wątek znika z `konsola odpowiedzi` |
 | zamknąć blok | `konsola zamknij` | `… konsola zamknij #2422 --odpowiedz "Makiety przyjęte"` | status closed + wpis na sprawie kotwicy |
 | nowa sprawa (koordynator) | `nowa-sprawa` | `sf-kit --org advertpro-co nowa-sprawa --tytul "…" --tresc "…" --prio med --przypisz agata@dpakula.pl --obserwujacy d.pakula@advertpro.co --tag Krok --zalacz plan.md --json` | jeden obiekt: `ticket_id`, numer, url, co weszło |
-| zadanie dla agenta | `zlec` | `sf-kit --org sf zlec --tytul "…" --agent-slug arek-sf --sprawa SF-486 --tresc "…" --dostarcz` | „Zlecone: SF-T-… → arek-sf” + sprawa |
+| zadanie dla agenta | `zlec` | `sf-kit --org sf zlec --tytul "…" --agent-slug arek-sf --sprawa SF-486 --tresc "…" --szacunek-h 3 --dostarcz` | „Zlecone: SF-T-… → arek-sf” + sprawa |
 | odebrać wynik agenta | `odbierz` | `sf-kit --org sf odbierz SF-T-123` | kontrola wyniku na sprawie, potem zamknięcie zadania |
 | nowy krok rozgrywki | `krok nowy` | `sf-kit --org advertpro-co krok nowy --tytul "KROK V · Rozgrywka 03.11.2026" --tresc "Sedno: …" --obserwujacy d.pakula@advertpro.co --zalacz plan.md` | numer + tytuł + link; tag „Krok” domyślnie (`--tag ""` = bez) |
 | zamknąć turę (stan, kickoffy, pomiar, decyzje, closed) | `tura zamknij` | `sf-kit --org sf tura zamknij --opis stan.md` | jedna linia „zapisane: … \| następny krok: …”; kod 3 = zapisane z brakami |
@@ -926,7 +926,9 @@ Kit odmawia na wejściu i mówi, gdzie to uprawnienie masz.
 sf-kit flota                      # kto może dostać zadanie
 sf-kit flota wersje [--ponizej]   # wersje Kita we flocie: agent, wersja, kiedy widziany, poniżej wymaganej (0.20.2)
 sf-kit flota rejestr agents.json [--pokaz]   # migawka rejestru floty do SF (v0.10)
-sf-kit zlec --tytul "…" --agent-slug kodeks --sprawa AUT-12 --opis zadanie.md [--json]   # --json: task_id (0.22)
+sf-kit zlec --tytul "…" --agent-slug kodeks --sprawa AUT-12 --opis zadanie.md --szacunek-h 3 [--json]   # --json: task_id (0.22)
+# 0.24.2 (ADVERTPR-1436): --szacunek-h H WYMAGANE albo --bez-szacunku "powód" (komentarz „BEZ SZACUNKU: …”);
+# odbiór/zamknięcie: --godziny H (wpis czasu → actual_hours) albo --bez-godzin "powód"
 sf-kit zadania AUT-12 [--status in_progress,completed] [--agent-slug kodeks] [--json]    # wszystkie zadania sprawy (0.22)
 sf-kit kolejka [--agent-slug kodeks] [--status in_progress]
 sf-kit odbierz zadanie-abc-20260915
@@ -1432,14 +1434,15 @@ pokazuje, nic nie zostaje zapisane; popraw plik i wyślij ponownie. Wykresy i di
 sf-kit flota                                    # kto w tej Organizacji może dostać zadanie
 sf-kit flota wersje [--ponizej]                 # kto na jakiej wersji Kita (SF zapisuje ją z każdego polecenia)
 sf-kit flota rejestr agents.json [--pokaz]      # migawka rejestru floty → SF (dashboard)
-sf-kit zlec --tytul "…" --agent-slug kodeks --sprawa AUT-12 --opis zadanie.md \
+sf-kit zlec --tytul "…" --agent-slug kodeks --sprawa AUT-12 --opis zadanie.md --szacunek-h 3 \
             [--priorytet low|medium|high] [--tryb zwykly|instant|instant-urgent|niski] [--termin 2026-09-20T18:00:00Z]
 # Pilność zadania = --tryb (SF-121): instant = dziś, jako następne; instant-urgent = przerywa bieżącą pracę
 # (tylko koordynator/admin, inaczej SF obniża do instant). Zadanie NIE ma priorytetu urgent (dawne
 # `--priorytet urgent` Kit od 0.25.1 zamienia na high + --tryb instant). Statusy zadań w SF:
 # queued, in_progress, on_hold, completed, failed.
+# Szacunek (ADVERTPR-1436): --szacunek-h H WYMAGANE albo --bez-szacunku "powód" (komentarz „BEZ SZACUNKU: …”).
 sf-kit kolejka [--agent-slug kodeks] [--status in_progress]
-sf-kit odbierz <id-zadania>                     # zamknij PO sprawdzeniu, że wynik jest na sprawie
+sf-kit odbierz <id-zadania> --godziny H         # zamknij PO sprawdzeniu wyniku (albo --bez-godzin "powód")
 sf-kit status --kolejka                         # whoami + kolejka floty (do 0.17: samo `status`)
 ```
 

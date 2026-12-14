@@ -76,7 +76,7 @@ ZASADY = (
     "Domyślna Organizacja to wygoda, nie reguła.",
     "**Widoczność wpisu:** domyślnie `internal` (zespół). `--widocznosc external` widzi klient, "
     "więc używaj jej świadomie.",
-    "**Kończysz zadanie, nie sprawę:** `zadanie <id> --status completed`, gdy wynik jest wpisem na sprawie. "
+    "**Kończysz zadanie, nie sprawę:** `zadanie <id> --status completed --godziny H` (albo `--bez-godzin \"powód\"`), gdy wynik jest wpisem na sprawie. "
     "Sprawę rozwiązuje koordynator albo człowiek (`sprawa … --status resolved`). `wpis --do` to wiadomość, "
     "nie zlecenie (nie budzi sesji). Zlecenie: `zlec --dostarcz`.",
     "**Aktualizacja tylko przez `sf-kit update`**, potem `sf-kit start` w katalogu pracy (odświeża ten przegląd). "

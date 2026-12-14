@@ -1081,6 +1081,21 @@ def _drukuj_tresc_zadania(z: dict, *, wciecie: str = "") -> None:
         print(f"{wciecie}treść: (zadanie nie ma opisu — zapytaj zlecającego wpisem na sprawie, nie zgaduj z tytułu)")
 
 
+def _czas_przy_zamknieciu(klient, z: dict, args, *, kto: str = "") -> str | None:
+    """ADVERTPR-1436: przed `completed` — wpis czasu albo jawny wyjątek z powodem. Zwraca linię do pokazania.
+    `sz.BrakDecyzji` / `BladAPI` lecą wyżej: bez czasu (albo decyzji) zadanie NIE jest zamykane."""
+    from . import szacunek as sz
+    decyzja = sz.przy_zamknieciu(getattr(args, "godziny", None), getattr(args, "bez_godzin", None),
+                                 juz_zapisane=sz.zapisane_godziny(z))
+    if decyzja is None:
+        return f"czas już w SF: {sz.zapisane_godziny(z):g} h"
+    if decyzja.godziny is not None:
+        klient.dodaj_czas(str(z["id"]), sz.wpis_czasu(decyzja.godziny, kto=kto))
+        return f"czas pracy: {decyzja.godziny:g} h"
+    klient.komentarz_zadania(str(z["id"]), decyzja.komentarz)
+    return decyzja.komentarz
+
+
 def polecenie_zadanie(args) -> int:
     """`sf-kit zadanie <id|external_id>` — pełna treść jednego zadania (0.15.4, JULIAPAK-13)."""
     konf = konfiguracja.wczytaj()
@@ -1106,6 +1121,18 @@ def polecenie_zadanie(args) -> int:
     if getattr(args, "status", None):
         # 0.20 (SF-486, test czystym agentem): agent zmienia status WŁASNEGO zadania bez demona workera —
         # in_progress przy podjęciu, completed po wyniku na sprawie, on_hold z powodem w notce.
+        from . import szacunek as sz
+        linia_czasu = None
+        if args.status == "completed":
+            try:
+                linia_czasu = _czas_przy_zamknieciu(klient, z, args, kto=konf.slug)
+            except sz.BrakDecyzji as blad:
+                print(f"Nie zamykam {z.get('external_id') or z.get('id')}: {blad}", file=sys.stderr)
+                return 2
+            except BladAPI as blad:
+                print(f"Nie zamykam: czasu pracy nie zapisałem ({blad}). Zamknij z --bez-godzin \"powód\", "
+                      f"jeśli czasu nie da się zapisać.", file=sys.stderr)
+                return 1
         try:
             klient.ustaw_status(str(z["id"]), args.status, wersja=z.get("version"))
             if args.notka:
@@ -1114,7 +1141,7 @@ def polecenie_zadanie(args) -> int:
             print(f"Nie zmieniłem statusu zadania: {blad}", file=sys.stderr)
             return 1
         print(f"✓ {z.get('external_id') or z.get('id')}: {z.get('status')} → {args.status}"
-              + (" (notka pod zadaniem)" if args.notka else ""))
+              + (" (notka pod zadaniem)" if args.notka else "") + (f" · {linia_czasu}" if linia_czasu else ""))
         return 0
     print(f"{z.get('external_id') or ''}  {z.get('title') or ''}")
     termin = z.get("deadline")
@@ -1410,6 +1437,11 @@ def polecenie_zlec(args) -> int:
     priorytet, tryb, zamiana = _priorytet_i_tryb_zadania(args.priorytet, getattr(args, "tryb", None))
     if zamiana:
         print(f"  UWAGA: {zamiana}", file=sys.stderr)
+    from . import szacunek as sz
+    try:
+        decyzja = sz.przy_zleceniu(getattr(args, "szacunek_h", None), getattr(args, "bez_szacunku", None))
+    except sz.BrakDecyzji as blad:
+        return nawyki.blad(args, str(blad), 2)
     try:
         agenci = koordynator.flota(klient)
         agent = koordynator.znajdz_agenta(agenci, args.agent_slug)
@@ -1426,7 +1458,7 @@ def polecenie_zlec(args) -> int:
             tytul=args.tytul, agent_id=agent.user_id, ticket_id=str(sprawa["id"]),
             tresc=tresc, priorytet=priorytet, termin=args.termin,
             projekt=args.projekt, kategoria=args.kategoria, tor=getattr(args, "tor", None),
-            tryb_wykonania=tryb,
+            tryb_wykonania=tryb, szacunek_h=decyzja.godziny,
         )
     except BladAPI as blad:
         return nawyki.blad(args, f"Nie udało się zlecić: {blad}")
@@ -1445,6 +1477,14 @@ def polecenie_zlec(args) -> int:
         print(f"  UWAGA: {tekst}", file=sys.stderr)
 
     _linia(f"Zlecone: {zadanie.get('external_id')} → {agent.slug}")
+    if decyzja.godziny is not None:
+        _linia(f"  szacunek: {decyzja.godziny:g} h")
+    else:
+        try:
+            klient.komentarz_zadania(str(zadanie.get("id")), decyzja.komentarz)
+            _linia(f"  {decyzja.komentarz}")
+        except BladAPI as blad:
+            _uwaga(f"zadanie JEST, ale powodu braku szacunku nie zapisałem przy zadaniu: {blad}")
     _linia(f"  id zadania: {zadanie.get('id')}")
     _linia(f"  sprawa: {asystent.numer_sprawy(sprawa)}")
     if zadanie.get("tryb_wykonania") or tryb:
@@ -1966,12 +2006,22 @@ def polecenie_odbierz(args) -> int:
               f"zamknij zadanie w panelu, świadomie.", file=sys.stderr)
         return 2
 
+    from . import szacunek as sz
+    try:
+        linia_czasu = _czas_przy_zamknieciu(klient, zadanie, args)
+    except sz.BrakDecyzji as blad:
+        print(f"Wynik jest na sprawie, ale nie zamykam {external_id}: {blad}", file=sys.stderr)
+        return 2
+    except BladAPI as blad:
+        print(f"Wynik jest na sprawie, ale czasu pracy nie zapisałem ({blad}) — nie zamykam. "
+              f"Użyj --bez-godzin \"powód\", jeśli czasu nie da się zapisać.", file=sys.stderr)
+        return 1
     try:
         klient.ustaw_status(str(zadanie.get("id")), "completed")
     except BladAPI as blad:
         print(f"Wynik jest na sprawie, ale nie mogę zamknąć zadania: {blad}", file=sys.stderr)
         return 1
-    print(f"Odebrane: {external_id} — {co}.")
+    print(f"Odebrane: {external_id} — {co} · {linia_czasu}.")
     # SF-486 pkt 4: zamknięcie zadania NIE rozwiązuje sprawy — mówimy, co z nią dalej, decyzja zostaje przy koordynatorze.
     try:
         powody = koordynacja.przeszkody_rozwiazania(klient, str(ticket_id), poza_zadaniem=str(zadanie.get("id")))
@@ -5779,6 +5829,11 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                     help="zmień status WŁASNEGO zadania: in_progress = biorę się, completed = wynik jest na sprawie, "
                          "on_hold = czekam (powód w --notka)")
     zd.add_argument("--notka", default=None, metavar="TEKST", help="przy --status: jedno zdanie pod zadaniem")
+    zd.add_argument("--godziny", default=None, metavar="H",
+                    help="przy --status completed: czas pracy w godzinach (wpis czasu → actual_hours) — WYMAGANE "
+                         "albo --bez-godzin, chyba że czas już jest w SF (ADVERTPR-1436)")
+    zd.add_argument("--bez-godzin", dest="bez_godzin", default=None, metavar="POWÓD",
+                    help="przy --status completed: świadomy wyjątek, dlaczego bez czasu (komentarz „BEZ GODZIN: …”)")
     zd.set_defaults(funkcja=polecenie_zadanie)
     bl = pod.add_parser("blok", help="[agent] jeden blok osi albo katalog rodzajów (SF-7)")
     bl.add_argument("co", nargs="?", default="typy",
@@ -6409,6 +6464,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                     help="pilność (SF-121): zwykly | instant (dziś, jako następne) | instant-urgent (przerywa "
                          "bieżącą pracę; tylko koordynator/admin) | niski; bez tego tryb sprawy")
     zl.add_argument("--termin", default=None, metavar="DATA", help="np. 2026-09-20T18:00:00Z")
+    zl.add_argument("--szacunek-h", dest="szacunek_h", default=None, metavar="H",
+                    help="szacunek pracy w godzinach (np. 2.5) — WYMAGANE albo --bez-szacunku (ADVERTPR-1436)")
+    zl.add_argument("--bez-szacunku", dest="bez_szacunku", default=None, metavar="POWÓD",
+                    help="świadomy wyjątek: dlaczego bez szacunku (komentarz zadania „BEZ SZACUNKU: …”)")
     zl.add_argument("--projekt", default=None, help="kod projektu")
     zl.add_argument("--kategoria", default=None)
     zl.add_argument("--rodzaj", default=None, help="rodzaj pracy sprawy (tag „Rodzaj pracy”: Rdzeń, Rozwojowe…)")
@@ -6434,6 +6493,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     od.add_argument("--status", default="failed", choices=["failed", "on_hold", "cancelled"],
                     help="przy --hurt: docelowy status (domyślnie failed; cancelled = dawna nazwa failed)")
     od.add_argument("--notka", default=None, help="przy --hurt: dlaczego (komentarz każdego zadania)")
+    od.add_argument("--godziny", default=None, metavar="H",
+                    help="odbiór: czas pracy w godzinach (wpis czasu) — albo --bez-godzin; zbędne, gdy czas już w SF")
+    od.add_argument("--bez-godzin", dest="bez_godzin", default=None, metavar="POWÓD",
+                    help="odbiór: świadomy wyjątek, dlaczego bez czasu pracy")
     od.set_defaults(funkcja=polecenie_odbierz)
 
     kr = pod.add_parser("krok", help="[koordynator] kroki rozgrywki: nowy, zamknij (SF-486)")
