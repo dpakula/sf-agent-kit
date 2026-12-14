@@ -157,7 +157,7 @@ Treść: `--tresc "tekst"` albo `--opis plik.md` (`-` = stdin). Kody wyjścia: `
 | biorę się za zadanie | `zadanie --status in_progress` | `sf-kit zadanie SF-T-123 --status in_progress` | „✓ SF-T-123: queued → in_progress” |
 | wynik na sprawie zadania | `wpis` / `raport` | `sf-kit raport "<link sprawy>" wynik.md` | wpis raportu (bloki energia/kpi/status) |
 | zadanie zrobione | `zadanie --status completed` | `sf-kit zadanie SF-T-123 --status completed --godziny 2.5 --notka "Wynik: wpis 1a2b3c"` | „✓ … → completed (notka pod zadaniem) · czas pracy: 2.5 h” |
-| oddać zadanie do kolejki (`--notka` obowiązkowa; koordynator także cudze) | `zadanie --status queued` | `sf-kit zadanie SF-T-123 --status queued --notka "czeka na kickoff"` | „✓ … → queued” — `on_hold` może ustawić tylko prowadzący (agent z `tasks:own` dostanie 403, Kit pokaże powód i tę podpowiedź; 0.24.2, ADVERTPR-1561) |
+| oddać zadanie do kolejki (`--notka` obowiązkowa; koordynator także cudze; `nastepne` pomija zadania z niespełnionym `[czeka: …]` / „Zależy od:”) | `zadanie --status queued` | `sf-kit zadanie SF-T-123 --status queued --notka "czeka na kickoff"` | „✓ … → queued” — `on_hold` może ustawić tylko prowadzący (agent z `tasks:own` dostanie 403, Kit pokaże powód i tę podpowiedź; 0.24.2, ADVERTPR-1561) |
 | czekam na kogoś | `zadanie --status on_hold` | `sf-kit zadanie SF-T-123 --status on_hold --notka "Czekam na dostęp FTP"` | „✓ … → on_hold” |
 | wiadomości do mnie | `inbox` | `sf-kit inbox` → po wykonaniu `sf-kit inbox --odebrane <id> --notka "…"` | wiadomości; odbiór potwierdzasz PO wykonaniu |
 | tło bez człowieka | `worker` | `sf-kit worker --once` | demon: bierze zadanie, uruchamia agenta, raportuje |

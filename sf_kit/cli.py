@@ -1814,6 +1814,26 @@ def polecenie_nastepne(args) -> int:
                                          f"(bramka) — czekam na kickoff.",
                        pominiete=[{"external_id": z.get("external_id"), "powod": p} for z, p in pominiete])
 
+    # SF-637 (wpis dariusza 8ebd2eb6): `[czeka: E4]` w tytule i „Zależy od: Z6, Z7, W4” w treści — sprawdzamy stan
+    # tych zadań w tej samej sprawie; niespełnione albo niesprawdzalne = nie biorę (odłożyć `tasks:own` nie umie).
+    def _zadania_sprawy(z: dict):
+        try:
+            wynik = klient.w_organizacji(z["_org"].uuid).zadania_sprawy_stronami(str(z.get("ticket_id")))
+        except BladAPI as blad:
+            return None, str(blad)
+        if not wynik.get("kompletne", True):
+            return None, f"lista zadań sprawy niekompletna ({len(wynik.get('zadania') or [])} z {wynik.get('razem')})"
+        return wynik.get("zadania") or [], None
+
+    kandydaci, czekaja = kolejka.odsiej_zaleznosci(kandydaci, _zadania_sprawy)
+    for z, powod in czekaja:
+        print(f"  pomijam {z.get('external_id')}: {powod} — nie biorę", file=sys.stderr)
+    pominiete += czekaja
+    if not kandydaci:
+        return _koniec("zaleznosci", zdanie=f"Nic do wzięcia: {len(pominiete)} w kolejce czeka "
+                                             f"(zależności albo bramka startu) — szczegóły wyżej.",
+                       pominiete=[{"external_id": z.get("external_id"), "powod": p} for z, p in pominiete])
+
     sprawy: dict[str, str | None] = {}
 
     def _priorytet_sprawy(z: dict):
@@ -5888,7 +5908,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     nx = pod.add_parser("nastepne", help="[wykonawca] weź następne zadanie z kolejki (wszystkie Organizacje; 0.23)",
                         description="Bierze tylko `queued`. Pomija zadania z bramką startu (ADVERTPR-1615): "
                                     "identyfikator `czeka-na-start-…`, tytuł `[czeka na start] …` albo linia treści "
-                                    "zaczynająca się od „CZEKA NA START” (5 pierwszych niepustych). Pominięte wypisuje "
+                                    "zaczynająca się od „CZEKA NA START” (5 pierwszych niepustych). Pomija też zadania "
+                                    "z niespełnionymi zależnościami (SF-637): `[czeka: E4, E5]` w tytule albo „Zależy od: "
+                                    "Z6, W4” w treści — kody sprawdza wśród zadań tej samej sprawy (wszystkie completed = "
+                                    "biorę; otwarte, nieznane, opisowe albo nieczytelna lista = pomijam). Pominięte wypisuje "
                                     "z powodem; gdy nic nie zostaje — „Nic do wzięcia”, kod 0.")
     nx.add_argument("--po-end-task", action="store_true", dest="po_end_task",
                     help="wołane przez hak po /end-task: bierze TYLKO w trybie `kolejka`")
