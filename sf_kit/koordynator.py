@@ -210,8 +210,40 @@ OTWARTE_ZADANIA = ("queued", "in_progress", "on_hold")
 ZAMKNIETE_ZADANIA = ("completed", "failed")
 
 
+#: ADVERTPR-1602 (bramka watchera e25e3a9: cudze zamknięte 36 s – 1 min 39 s, nieistniejący skrót 1 min 23 s): strony
+#: etapu czytamy RÓWNOLEGLE. Pierwsza strona mówi, ile jest wszystkich; resztę pobiera pula. `q` listy SF nie pomoże —
+#: szuka w tytule, opisie i `external_id`, nie w uuid (tasks/filtry.py), więc skrót wciąż wymaga przejrzenia stron.
+WATKI_STRON = 8
+
+
+def strony_zadan(klient, *, statusy, agent_slug: str | None = None) -> tuple[list[dict], bool]:
+    """Wszystkie zadania danych statusów (opcjonalnie jednego agenta) → `(pozycje, urwane)`.
+
+    Pierwsza strona sekwencyjnie (daje `total`), pozostałe naraz w puli `WATKI_STRON`. Bezpiecznik `STRON_NAJWYZEJ`
+    zostaje; gdy przetnie listę, `urwane=True` — brak dowodu nie jest dowodem braku."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from .api import NA_STRONE, STRON_NAJWYZEJ
+
+    statusy = tuple(statusy)
+    pierwsza = klient.szukaj_zadan(statusy=statusy, agent_slug=agent_slug, limit=NA_STRONE, offset=0)
+    pozycje = list(pierwsza.get("items") or [])
+    wszystkich = int(pierwsza.get("total") or 0)
+    if not pozycje or len(pozycje) >= wszystkich:
+        return pozycje, False
+    sufit = NA_STRONE * STRON_NAJWYZEJ
+    przesuniecia = list(range(len(pozycje), min(wszystkich, sufit), NA_STRONE))
+    if przesuniecia:
+        with ThreadPoolExecutor(max_workers=min(WATKI_STRON, len(przesuniecia))) as pula:
+            for strona in pula.map(lambda o: klient.szukaj_zadan(statusy=statusy, agent_slug=agent_slug,
+                                                                  limit=NA_STRONE, offset=o), przesuniecia):
+                pozycje += strona.get("items") or []
+    return pozycje, wszystkich > sufit
+
+
 def znajdz_po_skrocie(klient, skrot: str, *, agent_slug: str | None = None) -> dict | None:
-    """Zadanie po początku uuid (≥ `MIN_SKROT_ID`) albo `None`. Rzuca `Odmowa` przy niejednoznaczności."""
+    """Zadanie po początku uuid (≥ `MIN_SKROT_ID`) albo `None`. Rzuca `Odmowa` przy niejednoznaczności
+    i wtedy, gdy bezpiecznik stron przeciął etap, a nic nie pasowało (nie udajemy „nie ma”)."""
     from .api import NA_STRONE, STRON_NAJWYZEJ
 
     s = (skrot or "").strip().lower()
@@ -219,23 +251,22 @@ def znajdz_po_skrocie(klient, skrot: str, *, agent_slug: str | None = None) -> d
     if agent_slug:
         etapy.append((OTWARTE_ZADANIA + ZAMKNIETE_ZADANIA, agent_slug))
     etapy += [(OTWARTE_ZADANIA, None), (ZAMKNIETE_ZADANIA, None)]
+    urwany_etap = False
     for statusy, slug in etapy:
         trafione: dict[str, dict] = {}
-        przejrzano = 0
-        for _ in range(STRON_NAJWYZEJ):
-            strona = klient.szukaj_zadan(statusy=statusy, agent_slug=slug, limit=NA_STRONE, offset=przejrzano)
-            pozycje = strona.get("items") or []
-            przejrzano += len(pozycje)
-            for z in pozycje:
-                if str(z.get("id") or "").lower().startswith(s) and (not slug or z.get("assigned_agent_slug") in (None, slug)):
-                    trafione[str(z["id"])] = z
-            if not pozycje or przejrzano >= int(strona.get("total") or 0):
-                break
+        pozycje, urwane = strony_zadan(klient, statusy=statusy, agent_slug=slug)
+        urwany_etap = urwany_etap or urwane
+        for z in pozycje:
+            if str(z.get("id") or "").lower().startswith(s) and (not slug or z.get("assigned_agent_slug") in (None, slug)):
+                trafione[str(z["id"])] = z
         if len(trafione) > 1:
             raise Odmowa(f"Skrót „{skrot}” pasuje do {len(trafione)} zadań — podaj dłuższy albo external_id:\n"
                          + "\n".join(f"  {z.get('id')}  {z.get('external_id')}" for z in trafione.values()))
         if trafione:
             return next(iter(trafione.values()))
+    if urwany_etap:
+        raise Odmowa(f"Skrót „{skrot}” nie pasuje do przejrzanych zadań, ale lista była dłuższa niż "
+                     f"{NA_STRONE * STRON_NAJWYZEJ} pozycji i nie przejrzałem jej całej. Podaj pełne id albo external_id.")
     return None
 
 

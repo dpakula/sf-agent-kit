@@ -1124,19 +1124,13 @@ def polecenie_zadanie(args) -> int:
             # → zamknięte). Uwaga watchera: wcześniej szło najpierw pięć PEŁNYCH przeglądów kolejki szukających
             # external_id (`moje_zadania` odsiewa slug u siebie), potem cała kolejka po skrócie — 19 s.
             return koordynator.znajdz_po_skrocie(kl, wskazanie, agent_slug=konf.slug)
-        # external_id: własne zadania filtrem serwera (`assigned_agent_slug`), wszystkie statusy jednym torem.
-        from .api import NA_STRONE, STRON_NAJWYZEJ
-        przejrzano = 0
-        for _ in range(STRON_NAJWYZEJ):
-            strona = kl.szukaj_zadan(statusy=STATUSY_ZADAN_SF, agent_slug=konf.slug, limit=NA_STRONE, offset=przejrzano)
-            pozycje = strona.get("items") or []
-            for x in pozycje:
-                if (x.get("external_id") or "").lower() == wskazanie.lower() \
-                        and (x.get("assigned_agent_slug") in (None, konf.slug)):
-                    return x
-            przejrzano += len(pozycje)
-            if not pozycje or przejrzano >= int(strona.get("total") or 0):
-                break
+        # external_id: własne zadania filtrem serwera (`assigned_agent_slug`), wszystkie statusy jednym torem,
+        # strony równolegle (ADVERTPR-1602).
+        pozycje, _ = koordynator.strony_zadan(kl, statusy=STATUSY_ZADAN_SF, agent_slug=konf.slug)
+        for x in pozycje:
+            if (x.get("external_id") or "").lower() == wskazanie.lower() \
+                    and (x.get("assigned_agent_slug") in (None, konf.slug)):
+                return x
         return None
 
     def _inne_organizacje():
@@ -1151,11 +1145,17 @@ def polecenie_zadanie(args) -> int:
     try:
         z = _szukaj(klient)
         if z is None and not jawna_org:
-            for o in _inne_organizacje():
-                przejrzane += 1
-                kl = klient.w_organizacji(o.uuid)
-                z = _szukaj(kl)
-                if z:
+            # ADVERTPR-1602: pozostałe Organizacje naraz (watcher: 1 min 31 s bez --org). Wyniki czytamy w kolejności
+            # listy — `map` oddaje je po kolei i rzuca błąd dopiero przy jego pozycji, więc rozstrzyga się tak samo
+            # jak przy szukaniu po kolei: pierwsza Organizacja z trafieniem wygrywa.
+            from concurrent.futures import ThreadPoolExecutor
+            inne = [(o, klient.w_organizacji(o.uuid)) for o in _inne_organizacje()]
+            with ThreadPoolExecutor(max_workers=max(1, min(4, len(inne)))) as pula:
+                wyniki = pula.map(lambda para: _szukaj(para[1]), inne)
+                for (o, kl), z in zip(inne, wyniki):
+                    przejrzane += 1
+                    if not z:
+                        continue
                     print(f"(zadanie jest w Organizacji {o.slug} — działam tam; następnym razem: --org {o.slug})",
                           file=sys.stderr)
                     klient = kl
