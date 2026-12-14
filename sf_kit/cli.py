@@ -1889,6 +1889,8 @@ def _odbierz_hurt(klient, args) -> int:
     """SF-486 luka 3: zamknięcie hurtem martwych zadań — `failed`/`on_hold` z notką, bez sprawdzania wyniku
     (to nie jest odbiór pracy, tylko sprzątanie kolejki). `completed` hurtem nie istnieje: odbiór = jeden wynik.
     0.25.1: `cancelled` (SF go nie zna, dawało 422) = `failed`."""
+    # Linia 0.24.2 (SF-656): zapamiętaj „cancelled” PRZED zamianą 0.25.1 — inaczej znacznik anulowania by przepadł.
+    anulowanie = args.status == "cancelled"
     if args.status in _STATUS_HURT_ZAMIENNIK:
         print(f"SF nie ma statusu {args.status} — zamykam jako {_STATUS_HURT_ZAMIENNIK[args.status]}.",
               file=sys.stderr)
@@ -1900,6 +1902,10 @@ def _odbierz_hurt(klient, args) -> int:
     if not args.notka:
         print("--hurt wymaga --notka (dlaczego zamykam — trafia jako komentarz zadania)", file=sys.stderr)
         return 2
+    # SF-656: `failed` sam nie odróżnia sprzątania kolejki od porażki zadania — podane wprost `cancelled` (dawna nazwa,
+    # podpowiada ją `kolejka --stare`) dostaje w notce „ANULOWANE: …”.
+    status_sf = args.status
+    notka = f"ANULOWANE: {args.notka}" if anulowanie else args.notka
     kod = 0
     for wsk in args.zadanie:
         try:
@@ -1907,12 +1913,13 @@ def _odbierz_hurt(klient, args) -> int:
             z = znalezione.zadanie
             if z is None:
                 raise ValueError(znalezione.powod_braku(wsk))
-            if z.get("status") == args.status:
-                print(f"  {z.get('external_id')}: już {args.status} — pomijam")
+            if z.get("status") == status_sf:
+                print(f"  {z.get('external_id')}: już {z.get('status')} — pomijam")
                 continue
-            klient.komentarz_zadania(str(z["id"]), args.notka)
-            klient.ustaw_status(str(z["id"]), args.status)
-            print(f"  ✓ {z.get('external_id')}: {z.get('status')} → {args.status}")
+            klient.komentarz_zadania(str(z["id"]), notka)
+            klient.ustaw_status(str(z["id"]), status_sf)
+            opis = f"{status_sf} (anulowane)" if anulowanie else status_sf
+            print(f"  ✓ {z.get('external_id')}: {z.get('status')} → {opis}")
         except (ValueError, koordynator.Odmowa, BladAPI) as blad:
             print(f"  ✗ {wsk}: {blad}", file=sys.stderr)
             kod = 1
@@ -1950,7 +1957,7 @@ def polecenie_odbierz(args) -> int:
         return 2
 
     jest, co = koordynator.wynik_jest_na_sprawie(
-        klient, ticket_id=str(ticket_id), external_id=external_id)
+        klient, ticket_id=str(ticket_id), external_id=external_id, task_id=str(zadanie.get("id") or ""))
     if not jest:
         # ODMOWA, nie ostrzeżenie. Zamknięcie „na słowo" znaczy, że `completed` przestaje
         # cokolwiek znaczyć — zadania schodzą z tablicy niezależnie od tego, co po nich zostało.
@@ -6422,7 +6429,7 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     ko.set_defaults(funkcja=polecenie_kolejka)
 
     od = pod.add_parser("odbierz", help="[koordynator] zamknij zadanie po sprawdzeniu wyniku")
-    od.add_argument("zadanie", nargs="+", help="identyfikator zadania (`external_id` albo uuid); kilka tylko z --hurt")
+    od.add_argument("zadanie", nargs="+", help="identyfikator zadania: `external_id`, uuid albo jego początek (≥ 8 znaków); kilka tylko z --hurt")
     od.add_argument("--hurt", action="store_true", help="[koordynator] sprzątanie kolejki: kilka zadań naraz")
     od.add_argument("--status", default="failed", choices=["failed", "on_hold", "cancelled"],
                     help="przy --hurt: docelowy status (domyślnie failed; cancelled = dawna nazwa failed)")

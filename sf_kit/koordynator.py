@@ -26,6 +26,8 @@ zgadywać, czy to usterka narzędzia, czy brak prawa.
 """
 from __future__ import annotations
 
+import re
+
 from dataclasses import dataclass
 
 #: Uprawnienie, które NAPRAWDĘ gatuje zakładanie zadań w SF (`POST /api/v1/tasks` →
@@ -124,7 +126,13 @@ def sprawdz_sprawe_dla_wykonawcy(klient, *, ticket_id: str, agent: Agent) -> Non
 
 #: Statusy przeszukiwane przy szukaniu zadania po identyfikatorze — w kolejności od
 #: najbardziej prawdopodobnego. Odbiera się zwykle to, co właśnie się skończyło.
-STATUSY_SZUKANIA = ("in_progress", "completed", "queued", "on_hold")
+#: SF-656 (0.24.2): + `failed` — tam ląduje anulowanie hurtem; bez niego drugie `odbierz --hurt` mówiło „nie znalazłem”.
+STATUSY_SZUKANIA = ("in_progress", "completed", "queued", "on_hold", "failed")
+#: SF-656: najkrótszy skrót uuid zadania przyjmowany jako wskazanie (8 znaków = to, co pokazują listy Kita i SF).
+MIN_SKROT_ID = 8
+#: SF-654: strona dziennika sprawy przy szukaniu dowodu (serwer oddaje do 100) i bezpiecznik stron (≈ 10 000 wpisów).
+WPISY_NA_STRONE = 100
+WPISY_STRON_NAJWYZEJ = 100
 
 
 @dataclass(frozen=True)
@@ -162,6 +170,9 @@ def znajdz_zadanie(klient, wskazanie: str) -> Znalezione:
     if not w:
         raise Odmowa("Podaj identyfikator zadania.")
 
+    # SF-656: skrót uuid (≥ 8 znaków szesnastkowych) — listy pokazują 8 znaków, a odbiór pełnego uuid był jedyną drogą.
+    skrot = w.lower() if len(w) >= MIN_SKROT_ID and re.fullmatch(r"[0-9a-fA-F-]+", w) and len(w) < 36 else None
+    po_skrocie: dict[str, dict] = {}
     przejrzano_razem = 0
     urwane = False
     for status in STATUSY_SZUKANIA:
@@ -175,14 +186,35 @@ def znajdz_zadanie(klient, wskazanie: str) -> Znalezione:
             for z in pozycje:
                 if w in {str(z.get("external_id") or ""), str(z.get("id") or "")}:
                     return Znalezione(zadanie=z, przejrzano=przejrzano_razem, urwane=False)
+                if skrot and str(z.get("id") or "").lower().startswith(skrot):
+                    po_skrocie[str(z["id"])] = z
             if not pozycje or przejrzano >= wszystkich:
                 break
         else:
             urwane = True
+    if len(po_skrocie) > 1:
+        raise Odmowa(f"Skrót „{w}” pasuje do {len(po_skrocie)} zadań — podaj dłuższy albo external_id:\n"
+                     + "\n".join(f"  {z.get('id')}  {z.get('external_id')}" for z in po_skrocie.values()))
+    if po_skrocie:
+        return Znalezione(zadanie=next(iter(po_skrocie.values())), przejrzano=przejrzano_razem, urwane=False)
     return Znalezione(zadanie=None, przejrzano=przejrzano_razem, urwane=urwane)
 
 
-def wynik_jest_na_sprawie(klient, *, ticket_id: str, external_id: str) -> tuple[bool, str]:
+def _wskazuje_zadanie(tresc: str, external_id: str, task_id: str | None) -> bool:
+    """SF-654: wpis wskazuje zadanie, gdy ma w treści jego `external_id`, pełne id albo 8-znakowy skrót id jako
+    osobne słowo (tak id podają listy; skrót w środku innego ciągu szesnastkowego nie liczy się)."""
+    if external_id and external_id in tresc:
+        return True
+    tid = (task_id or "").lower()
+    if not tid:
+        return False
+    niskie = tresc.lower()
+    if tid in niskie:
+        return True
+    return bool(re.search(rf"(?<![0-9a-f-]){re.escape(tid[:MIN_SKROT_ID])}(?![0-9a-f])", niskie))
+
+
+def wynik_jest_na_sprawie(klient, *, ticket_id: str, external_id: str, task_id: str | None = None) -> tuple[bool, str]:
     """Czy na sprawie widać ślad po tym zadaniu. Zwraca `(jest, co_znaleziono)`.
 
     Szukamy po `external_id` zadania w treści wpisów ALBO po jakimkolwiek załączniku dołożonym
@@ -194,21 +226,35 @@ def wynik_jest_na_sprawie(klient, *, ticket_id: str, external_id: str) -> tuple[
     """
     from .api import BladAPI
 
-    try:
-        dziennik = klient.wpisy_sprawy(ticket_id, limit=100)
-    except BladAPI as blad:
-        return False, f"nie udało się odczytać dziennika sprawy ({blad})"
-
-    pozycje = dziennik.get("pozycje") or []
+    # SF-654 (dariusz, 14.12): do 0.24.1 czytaliśmy JEDNĄ stronę (100 najstarszych wpisów) — na sprawie z > 100
+    # wpisami świeży wpis z wynikiem był zawsze poza zasięgiem, a odmowa mówiła „nie ma wpisu”. Ten sam błąd,
+    # co w `znajdz_zadanie` przed 960c0c4. Teraz cały dziennik stronami, z bezpiecznikiem i uczciwym „urwane”.
     zalaczniki = 0
-    for wpis in pozycje:
-        tresc = str(wpis.get("content") or wpis.get("tresc") or "")
-        pliki = wpis.get("attachments") or wpis.get("zalaczniki") or []
-        if external_id and external_id in tresc:
-            return True, (f"wpis z {len(pliki)} załącznikami" if pliki else "wpis bez załączników")
-        zalaczniki += len(pliki)
+    ukryte = 0
+    przejrzano = 0
+    urwane = True
+    for _ in range(WPISY_STRON_NAJWYZEJ):
+        try:
+            dziennik = klient.wpisy_sprawy(ticket_id, limit=WPISY_NA_STRONE, offset=przejrzano)
+        except BladAPI as blad:
+            return False, f"nie udało się odczytać dziennika sprawy ({blad})"
+        pozycje = dziennik.get("pozycje") or []
+        ukryte = max(ukryte, int(dziennik.get("ukryte") or 0))
+        for wpis in pozycje:
+            tresc = str(wpis.get("content") or wpis.get("tresc") or "")
+            pliki = wpis.get("attachments") or wpis.get("zalaczniki") or []
+            if _wskazuje_zadanie(tresc, external_id, task_id):
+                return True, (f"wpis z {len(pliki)} załącznikami" if pliki else "wpis bez załączników")
+            zalaczniki += len(pliki)
+        przejrzano += len(pozycje)
+        wszystkich = dziennik.get("razem", dziennik.get("total"))
+        if not pozycje or len(pozycje) < WPISY_NA_STRONE or (wszystkich is not None and przejrzano >= int(wszystkich)):
+            urwane = False
+            break
+    if urwane:
+        return False, (f"przejrzałem {przejrzano} wpisów i nie widzę śladu po {external_id}, ale dziennik jest "
+                       f"dłuższy — sprawdź w panelu")
 
-    ukryte = int(dziennik.get("ukryte") or 0)
     if ukryte:
         # Wpisy poza naszym poziomem widoczności mogą zawierać wynik — nie twierdzimy, że go nie ma.
         return False, (f"nie widzę śladu po {external_id}, ale {ukryte} wpisów jest poza moim "

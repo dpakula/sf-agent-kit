@@ -240,6 +240,7 @@ Treść: `--tresc "tekst"` albo `--opis plik.md` (`-` = stdin). Kody wyjścia: `
     `sf-kit --org <org> tura zamknij --opis <plik>`; o wyniku mówi linia i kod wyjścia. Ścieżki domu są w ustawieniach Kita,
     nie w komendzie.
 - **Sprzątanie kolejki:** `kolejka --stare 14d`, potem `odbierz --hurt <id…> --status failed --notka "…"` (tylko failed/on_hold; `completed` = jeden odbiór z kontrolą wyniku; SF nie ma `cancelled` — od 0.25.1 Kit zamienia je na `failed`).
+  - **Linia 0.24.2 (SF-656):** `--status cancelled` (dawna nazwa) zapisuje się jako `failed`, a notka dostaje „ANULOWANE: …” — sam `failed` nie odróżnia sprzątania kolejki od porażki zadania. Zadanie wskażesz też początkiem uuid (≥ 8 znaków, jak na listach); niejednoznaczny skrót = odmowa z listą.
 - **Dziennik audytu:** `SF_KIT_AUDIT_LOG=<plik>` albo `sf-kit ustawienia dziennik_audytu <plik>` — każdy zapis dostaje wiersz w formacie `sf_audit.log` floty (`hook=kit … sesja=jawny|zaplecze`; sesja z `SF_KIT_SESJA` albo `AGATA_ROLA=zaplecze`).
 
 ### Gdy coś nie działa
@@ -958,7 +959,9 @@ jest błędem konfiguracji po stronie administratora; ukrycie go znaczyłoby, ż
 że jest co naprawić.
 
 **`odbierz` nie zamyka na słowo.** Najpierw sprawdza, czy na sprawie widać ślad po tym zadaniu
-— wpis wskazujący jego identyfikator albo załącznik przy takim wpisie. Jeśli nie widzi, odmawia
+— wpis wskazujący jego identyfikator albo załącznik przy takim wpisie. Od 0.24.2 (SF-654) czyta **cały** dziennik
+sprawy stronami (do 0.24.1 tylko 100 najstarszych wpisów — na długich sprawach świeży wynik był niewidoczny), a wpis
+wskazuje zadanie, gdy ma w treści jego `external_id`, pełne id albo 8-znakowy skrót id jako osobne słowo. Jeśli nie widzi, odmawia
 i mówi dlaczego. Zamykanie bez sprawdzenia znaczyłoby, że status „zrobione" przestaje cokolwiek
 znaczyć: zadania schodzą z tablicy niezależnie od tego, czy coś po nich zostało.
 

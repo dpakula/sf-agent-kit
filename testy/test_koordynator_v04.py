@@ -42,10 +42,11 @@ class AtrapaKlienta:
     def agenci(self):
         return list(AGENCI)
 
-    def wpisy_sprawy(self, ticket_id, *, limit=100):
+    def wpisy_sprawy(self, ticket_id, *, limit=100, offset=0):
         if self._sprawa_niedostepna:
             raise BladAPI("atrapa: 404 na sprawie")
-        return self._dziennik
+        # 0.24.2 (SF-654): odbiór czyta dziennik stronami — dalsze strony atrapy są puste.
+        return self._dziennik if offset == 0 else {"pozycje": [], "ukryte": self._dziennik.get("ukryte", 0)}
 
     def zaloz_zadanie(self, **kwargs):
         self.zalozone.append(kwargs)

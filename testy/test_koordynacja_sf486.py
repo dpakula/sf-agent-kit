@@ -99,8 +99,9 @@ class TestKolejka(unittest.TestCase):
             zn.return_value = mock.Mock(zadanie={"id": "z1", "external_id": "e1", "status": "queued"})
             a = argparse.Namespace(status="cancelled", notka="martwe od sierpnia", zadanie=["e1"])
             self.assertEqual(cli._odbierz_hurt(k, a), 0)
-        k.komentarz_zadania.assert_called_once_with("z1", "martwe od sierpnia")
-        k.ustaw_status.assert_called_once_with("z1", "failed")     # 0.25.1: SF nie zna `cancelled`
+        # 0.25.1 + linia 0.24.2 (SF-656): `cancelled` = `failed`; podane wprost `cancelled` znaczy anulowanie — notka „ANULOWANE: …”.
+        k.komentarz_zadania.assert_called_once_with("z1", "ANULOWANE: martwe od sierpnia")
+        k.ustaw_status.assert_called_once_with("z1", "failed")
 
 
 class TestDostarczenie(unittest.TestCase):
