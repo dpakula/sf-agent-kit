@@ -54,12 +54,13 @@ LACZONE = (
      "moje zadania (`tasks`) / wszystkie zadania sprawy (`zadania <sprawa>`) / zgłoś się do pracy — flota albo kolejka "
      "(`nastepne`) / tryb kolejka|zlecenia|stop (`tryb`) / statki floty z licznikami (`tory`), obsada (`statek <znak>`)"),
     (("plugin", "codex", "kimi", "gemini"), "pakiet Kita dla Claude Code / Codex / Kimi / Gemini: stan, --zainstaluj, --odswiez"),
-    (("leady", "sklep-lustro", "pomiar-stron", "zrodla", "zgody-zaloz", "kalendarz"),
+    (("leady", "sklep-lustro", "pomiar-stron", "zrodla", "zgody-zaloz", "kalendarz", "rezerwacje", "rezerwacja"),
      "zakładka Leady: lista albo karta leada (`leady`) / lustro sklepu w SF: integracje, licznik 24 h, zdarzenia "
      "i odrzuty (`sklep-lustro`, owner/admin) / pomiar stron: szereg, kampanie, dziennik zmian, zgody (`pomiar-stron`) / "
      "źródła reklam: kampanie z leadami SF, dane, podział, przebiegi (`zrodla`) / konfiguracja zgód nowego serwisu, "
      "pusta albo kopia (`zgody-zaloz`, administrator stron) / kalendarz SF: siatka, nadchodzące, terminy, wydarzenie, "
-     "subskrypcje Apple/Google, moje kalendarze ICS (`kalendarz`)"),
+     "subskrypcje Apple/Google, moje kalendarze ICS (`kalendarz`) / rezerwacje zasobów: lista, odwołanie, "
+     "potwierdzenie (`rezerwacje`, `rezerwacja <id>`)"),
     (("odpowiedz", "poczta"), "odpowiedz w ISTNIEJĄCEJ sprawie: wpis na zewnątrz / notatka --wewn (`odpowiedz`) / "
                               "e-mail w wątku: wiadomości sprawy, szkic odpowiedzi → akcept albo wysyłka (`poczta`, SF-491)"),
     (("flota", "komponenty"), "agenci tej Organizacji, `flota wersje`, `flota rejestr PLIK` (`flota`) / rejestr komponentów SF "

@@ -66,6 +66,19 @@ Kilka serwisów na jednym szablonie (MG Plaza / Warszawa / Łódź): pierwszą k
   - Serwis i wzór wskazuje się jak w `pomiar-stron` (domena, adres, slug, dokładna nazwa, id). Brak albo kilka trafień = kod 1 bez zapisu; wzór = ten sam serwis albo `--z-narzedziami` bez `--z` = kod 2; serwis z konfiguracją = kod 3.
   - **Zapis — poza `pakiet/komendy.json`** (narzędzia MCP mają `readOnlyHint`), test tego pilnuje.
 
+### Kandydat 0.25.x (gałąź `borys/sf652-kit-rezerwacje-025` nad 0.25.0 `13455e7`, 13.12.2026) — rezerwacje zasobów w Kicie (SF-652)
+
+13.12 cezary (Garaż) zgłosił, że nie może wylistować ani odwołać testowych rezerwacji kalendarza zasobów. Kit nie miał takich poleceń, a wywołanie API poza Kitem blokuje agentom klasyfikator. Kit używa istniejących tras SF-629 `/api/v1/calendar/rezerwacje…`, bez zmian w API.
+
+- **`sf-kit rezerwacje`**: lista z filtrami `--od`, `--do` (włącznie, w strefie Organizacji), `--zasob` (slug, nazwa albo id), `--status do_potwierdzenia|potwierdzone|odwolane` i `--json`. Bez `--od` lista zaczyna się od wczoraj, jak w serwerze. Kolizja jest widoczna przy statusie.
+- **`sf-kit rezerwacja <PEŁNE-ID> --odwolaj | --potwierdz [--notka "…"]`**: zmiana po pełnym id. Skrótu Kit nie przyjmuje, bo to zmiana u klienta. Sukces Kit ocenia po statusie z odpowiedzi SF.
+- **Ślad na osi.** API kalendarza nie zapisuje zmiany statusu na sprawie, więc Kit dopisuje wewnętrzny wpis na sprawie rezerwacji: zasób, termin, co zrobiono i `--notka`.
+  - Kod 3 oznacza, że status się zmienił, ale śladu nie dało się zapisać (wpis odrzucony albo rezerwacja bez sprawy z `--notka`).
+  - Powtórzona zmiana (najnowszy ślad tej rezerwacji opisuje tę samą akcję, a notka nic nie dokłada) nie dopisuje drugiego identycznego wpisu, tylko wskazuje istniejący. Gdy dziennika sprawy nie da się odczytać, Kit i tak pisze ślad.
+- Uprawnienie jak w API: `tickets:update`. Przy 403 i 503 (brak migracji SF-629) Kit wypisuje zdanie z przyczyną.
+- AGENT.md, temat „kalendarz”: tabela rezerwacji. Zdanie „SF nie ma zasobów ani rezerwacji” zastępuje opis toru SF-629, który jest już na PROD.
+- Testy: `testy/test_rezerwacje_sf652.py` (23), cały zestaw nad 0.25.0 zielony. Mutanty 8/8 (biegi bez plików `.pyc`). Przegląd mieści się w 80 liniach (`rezerwacje`, `rezerwacja` dopisane do linii z kalendarzem). Uwagi bramki 2b3cfc4d: test niejednoznacznej nazwy zasobu, usunięte martwe pole `AKCJE_REZERWACJI`, bez drugiego śladu przy powtórzonej zmianie.
+
 ### Kandydat (gałąź `borys/sf628-kit-kalendarz`, 09.12.2026) — `sf-kit kalendarz` i temat „kalendarz” (SF-628, tor SF-629)
 
 09.12 Agata odpowiedziała Damianowi „SF nie ma kalendarza”, a `sf-kit pomoc terminy` kończył się „nie ma tematu”. SF ma kalendarz od 26.08 (moduł `calendar`) i kalendarze zewnętrzne ICS od 02.09. Kit o nich nie wiedział.

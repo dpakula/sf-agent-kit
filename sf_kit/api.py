@@ -633,6 +633,27 @@ class Klient:
         odp = self._wywolaj("GET", sciezka)
         return odp if isinstance(odp, dict) else {}
 
+    # ── rezerwacje zasobów (SF-652) — `router_zasoby.py` SF-629; uprawnienie `tickets:update` (notatka niesie kontakt) ──
+
+    def kalendarz_zasoby(self) -> list[dict]:
+        odp = self._wywolaj("GET", "calendar/zasoby")
+        return odp if isinstance(odp, list) else []
+
+    def rezerwacje(self, *, od: str | None = None, do: str | None = None, zasob: str | None = None,
+                   status: str | None = None) -> list[dict]:
+        """`GET /calendar/rezerwacje` — bez `od` serwer bierze „od wczoraj”; najwyżej 500 pozycji."""
+        parametry = {k: v for k, v in (("od", od), ("do", do), ("zasob", zasob), ("status", status)) if v}
+        sciezka = "calendar/rezerwacje" + (f"?{urllib.parse.urlencode(parametry)}" if parametry else "")
+        odp = self._wywolaj("GET", sciezka)
+        return odp if isinstance(odp, list) else []
+
+    def zmien_rezerwacje(self, rezerwacja_id: str, akcja: str) -> dict:
+        """`POST /calendar/rezerwacje/{id}/odwolaj|potwierdz` — odpowiedź = rezerwacja po zmianie (status do sprawdzenia)."""
+        if akcja not in ("odwolaj", "potwierdz"):
+            raise ValueError(akcja)
+        odp = self._wywolaj("POST", f"calendar/rezerwacje/{urllib.parse.quote(rezerwacja_id, safe='')}/{akcja}")
+        return odp if isinstance(odp, dict) else {}
+
     def zrodla_danych(self) -> list[dict]:
         """`GET /zrodla` (SF-608, FM-118) — rejestr źródeł Organizacji, wszystkie strony (po 200)."""
         wynik: list[dict] = []
