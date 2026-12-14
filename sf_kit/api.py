@@ -513,6 +513,30 @@ class Klient:
         """SF-170: członek TEJ Organizacji po adresie → `{user_id, email, nazwa}`; 404 = nie członek."""
         return self._wywolaj("GET", "tenants/biezaca/czlonek?" + urllib.parse.urlencode({"email": email}))
 
+    # ── przypisani sprawy (ADVERTPR-1625; SF: tickets/router.py, docs/API-PRZYPISANI.md) ──────────────
+    # Klucz API potrzebuje `tickets:assign` (ADVERTPR-592 §7) do zapisu; odczyt — członkostwo.
+
+    def przypisani(self, ticket_id: str) -> list[dict]:
+        """`GET /tickets/{id}/przypisani` → lista osób `{user_id, nazwa, kind, glowny, …}`; pusto = bez wykonawcy."""
+        odp = self._wywolaj("GET", f"tickets/{ticket_id}/przypisani")
+        lista = odp.get("przypisani") if isinstance(odp, dict) else None
+        return lista if isinstance(lista, list) else []
+
+    def dopnij_przypisanego(self, ticket_id: str, user_id: str) -> list[dict]:
+        """`POST /tickets/{id}/przypisani/{user_id}` — idempotentnie (już przypisany = 200)."""
+        odp = self._wywolaj("POST", f"tickets/{ticket_id}/przypisani/{user_id}")
+        return (odp.get("przypisani") or []) if isinstance(odp, dict) else []
+
+    def odepnij_przypisanego(self, ticket_id: str, user_id: str) -> list[dict]:
+        """`DELETE /tickets/{id}/przypisani/{user_id}` — idempotentnie; ostatni = sprawa bez wykonawcy."""
+        odp = self._wywolaj("DELETE", f"tickets/{ticket_id}/przypisani/{user_id}")
+        return (odp.get("przypisani") or []) if isinstance(odp, dict) else []
+
+    def ustaw_przypisanych(self, ticket_id: str, user_ids: list[str]) -> list[dict]:
+        """`PUT /tickets/{id}/przypisani` — pełny zestaw, pierwszy = główny."""
+        odp = self._wywolaj("PUT", f"tickets/{ticket_id}/przypisani", cialo={"user_ids": list(user_ids)})
+        return (odp.get("przypisani") or []) if isinstance(odp, dict) else []
+
     def sprawy_osoby(self, przypisany: str, *, limit: int = 100) -> tuple[list[dict], int | None, bool]:
         """SF-170: sprawy, w których osoba jest DOWOLNYM przypisanym → `(lista, poza_zasiegiem, zna_filtr)`.
 

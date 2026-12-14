@@ -3824,6 +3824,80 @@ def polecenie_wpis(args) -> int:
     return 0
 
 
+def _opis_przypisanych(lista: list[dict]) -> str:
+    if not lista:
+        return "(bez przypisania)"
+    return ", ".join(f"{p.get('nazwa') or p.get('user_id')}" + (" (główny)" if p.get("glowny") else "") for p in lista)
+
+
+def polecenie_czlonek(args) -> int:
+    """`sf-kit czlonek <slug|e-mail|id>` — id konta członka TEJ Organizacji (ADVERTPR-1625). Odczyt, członkostwo wystarcza."""
+    konf = konfiguracja.wczytaj()
+    klient, org = _klient_i_organizacja(konf, args)
+    try:
+        c = koordynator.id_czlonka(klient, args.kto)
+    except koordynator.Odmowa as odmowa:
+        return nawyki.blad(args, str(odmowa), 1)
+    except BladAPI as blad:
+        return nawyki.blad(args, f"Nie udało się odczytać członków: {blad}", 1)
+    if getattr(args, "json", False):
+        print(nawyki.wynik_json({**c, "org": org.slug}))
+        return 0
+    print(f"{c['user_id']}\t{c.get('slug') or '-'}\t{c.get('nazwa') or ''}\t{c.get('email') or ''}")
+    return 0
+
+
+def polecenie_przypisz(args) -> int:
+    """`sf-kit przypisz <sprawa> [kto…] [--glowny] [--zdejmij kto…]` — przypisani sprawy (ADVERTPR-1625).
+
+    Agata 14.12: sprawy z czujki „bez przypisania” (np. ADVERTPR-1622) nie dało się przypisać wykonawcy Kitem, czujka
+    przypominała co 30 min. SF: `POST/DELETE /tickets/{id}/przypisani/{user_id}` (idempotentne), `PUT …/przypisani`
+    (pełny zestaw, pierwszy = główny); klucz API potrzebuje `tickets:assign`. Bez `kto` — sam odczyt.
+    Wszystkich wskazanych rozwiązujemy PRZED pierwszym zapisem: literówka w drugim slugu nie zostawia połowy zmiany."""
+    konf = konfiguracja.wczytaj()
+    org_z_linku = flow.organizacja_z_linku(args.sprawa) or "" if flow.sprawa_z_linku(args.sprawa) else ""
+    klient = _klient_dla_zapisu(konf, args, org_z_linku)[0]
+    try:
+        sprawa, _ = _sprawa_dla_zapisu(klient, args.sprawa)
+    except ValueError as blad:
+        return nawyki.blad(args, str(blad), 2)
+    except BladAPI as blad:
+        return nawyki.blad(args, str(blad), 1)
+    sid, numer = str(sprawa["id"]), asystent.numer_sprawy(sprawa) or args.sprawa
+    dopnij, zdejmij = list(args.kto or []), list(args.zdejmij or [])
+    if args.glowny and not dopnij:
+        return nawyki.blad(args, "--glowny potrzebuje kogo (pierwszy wskazany zostaje głównym).", 2)
+    try:
+        do_dopiecia = [koordynator.id_czlonka(klient, k) for k in dopnij]
+        do_zdjecia = [koordynator.id_czlonka(klient, k) for k in zdejmij]
+    except koordynator.Odmowa as odmowa:
+        return nawyki.blad(args, f"Nic nie zmieniłem: {odmowa}", 2)
+    except BladAPI as blad:
+        return nawyki.blad(args, f"Nic nie zmieniłem — nie odczytałem członków: {blad}", 1)
+    try:
+        if args.glowny:
+            obecni = [str(p.get("user_id")) for p in klient.przypisani(sid)]
+            nowi = [c["user_id"] for c in do_dopiecia]
+            klient.ustaw_przypisanych(sid, list(dict.fromkeys(nowi + [u for u in obecni if u not in nowi])))
+        else:
+            for c in do_dopiecia:
+                klient.dopnij_przypisanego(sid, c["user_id"])
+        for c in do_zdjecia:
+            klient.odepnij_przypisanego(sid, c["user_id"])
+        lista = klient.przypisani(sid)
+    except BladAPI as blad:
+        if getattr(blad, "kod", None) == 403:
+            return nawyki.blad(args, f"Nie zmieniłem przypisania {numer}: brak uprawnienia `tickets:assign` dla Twojego "
+                                     f"klucza w tej Organizacji (nadaje administrator na członkostwie). ({blad})", 1)
+        return nawyki.blad(args, f"Przypisanie {numer} nie przeszło: {blad}", 1)
+    if getattr(args, "json", False):
+        print(nawyki.wynik_json({"sprawa_id": sid, "numer": numer, "przypisani": lista}))
+        return 0
+    zmiana = bool(dopnij or zdejmij)
+    print(f"{'✓ ' if zmiana else ''}{numer} — przypisani: {_opis_przypisanych(lista)}")
+    return 0
+
+
 def polecenie_raport(args) -> int:
     """SF-184: raport na sprawie — Markdown z blokami ```energia/kpi/status/tabela, styl `sitrep`.
 
@@ -6628,6 +6702,18 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     sa.add_argument("--mimo-to", action="store_true", dest="mimo_to",
                     help="rozwiąż mimo otwartych zadań / tagu blokującego (świadomie)")
     sa.set_defaults(funkcja=polecenie_sprawa)
+    pz = pod.add_parser("przypisz", help="[koordynator] przypisani sprawy: dopnij / ustaw głównego / zdejmij "
+                                         "(slug, e-mail albo id; bez kogo = odczyt)")
+    pz.add_argument("sprawa", help="numer (ADVERTPR-1622), identyfikator albo link do sprawy z ?org=…")
+    pz.add_argument("kto", nargs="*", help="slug agenta, e-mail członka albo id konta — dopnij (idempotentnie)")
+    pz.add_argument("--glowny", action="store_true", help="pierwszy wskazany zostaje przypisanym głównym")
+    pz.add_argument("--zdejmij", nargs="+", default=None, metavar="KTO", help="odepnij tych przypisanych")
+    pz.add_argument("--json", action="store_true")
+    pz.set_defaults(funkcja=polecenie_przypisz)
+    cz = pod.add_parser("czlonek", help="[wykonawca] id konta członka Organizacji po slugu agenta, e-mailu albo id")
+    cz.add_argument("kto", help="slug agenta (np. klaudiusz-radziborz), e-mail albo id konta")
+    cz.add_argument("--json", action="store_true")
+    cz.set_defaults(funkcja=polecenie_czlonek)
     ld = pod.add_parser("leady", help="[wykonawca] zakładka Leady: lista albo karta leada ze stanem przekazania do CRM")
     ld.add_argument("lead", nargs="?", default=None, help="numer, uuid albo link leada; bez tego — lista")
     ld.add_argument("--szukaj", default=None, metavar="TEKST", help="zawęź listę (numer, tytuł, kontakt)")

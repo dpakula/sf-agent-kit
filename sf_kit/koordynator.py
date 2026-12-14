@@ -79,6 +79,45 @@ def flota(klient) -> list[Agent]:
     return sorted(agenci, key=lambda a: (not a.wolalny, (a.slug or a.nazwa).lower()))
 
 
+_UUID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
+
+def id_czlonka(klient, kto: str) -> dict:
+    """Członek TEJ Organizacji po slugu agenta, adresie e-mail albo id konta → `{user_id, slug, nazwa, email}`.
+
+    ADVERTPR-1625 (Agata, 14.12): sprawy z czujki „bez przypisania” nie dało się przypisać wykonawcy Kitem, a id członka
+    po slugu nie miało prostego odczytu. Slug → `GET /agents` (członkostwo wystarcza), e-mail → `GET /tenants/biezaca/
+    czlonek` (404 = nie członek), uuid → sprawdzamy wśród agentów, a gdy go tam nie ma, przyjmujemy jak jest (człowiek
+    bez sluga) — SF i tak odrzuci nie-członka. Nieznany slug = `Odmowa` z podpowiedzią (najbliższe slugi)."""
+    from .api import BladAPI
+
+    w = (kto or "").strip()
+    if not w:
+        raise Odmowa("Podaj, kogo — slug agenta, e-mail członka albo id konta.")
+    if "@" in w:
+        try:
+            c = klient.czlonek(w)
+        except BladAPI as blad:
+            if getattr(blad, "kod", None) == 404:
+                raise Odmowa(f"„{w}” nie jest członkiem tej Organizacji.") from None
+            raise
+        return {"user_id": str(c.get("user_id") or ""), "slug": None, "nazwa": c.get("nazwa") or w,
+                "email": c.get("email") or w}
+    agenci = flota(klient)
+    if _UUID_RE.fullmatch(w):
+        for a in agenci:
+            if a.user_id.lower() == w.lower():
+                return {"user_id": a.user_id, "slug": a.slug, "nazwa": a.nazwa, "email": a.email}
+        return {"user_id": w, "slug": None, "nazwa": w, "email": ""}
+    trafione = [a for a in agenci if (a.slug or "").lower() == w.lower()]
+    if not trafione:
+        podobne = [a.slug for a in agenci if a.slug and (w.lower() in a.slug.lower() or a.slug.lower() in w.lower())]
+        rada = f" Może: {', '.join(podobne)}?" if podobne else " Lista: `sf-kit flota`."
+        raise Odmowa(f"W tej Organizacji nie ma agenta o slugu „{w}”.{rada}")
+    a = trafione[0]
+    return {"user_id": a.user_id, "slug": a.slug, "nazwa": a.nazwa, "email": a.email}
+
+
 def znajdz_agenta(agenci: list[Agent], wskazanie: str) -> Agent:
     """Agent po slugu albo identyfikacie konta. Rzuca `Odmowa` z listą do wyboru.
 
@@ -93,7 +132,10 @@ def znajdz_agenta(agenci: list[Agent], wskazanie: str) -> Agent:
     trafienia = [a for a in agenci if w in {(a.slug or "").lower(), a.user_id.lower()}]
     if not trafienia:
         lista = "\n".join(f"  {a.opis()}" for a in agenci) or "  (żadnego)"
-        raise Odmowa(f"W tej Organizacji nie ma agenta „{wskazanie}”.\nFlota:\n{lista}")
+        # ADVERTPR-1625: `zlec --agent-slug radoslaw` (14.12) — slug to `radoslaw-localhost`; podpowiedź zamiast szukania w liście.
+        podobne = [a.slug for a in agenci if a.slug and (w in a.slug.lower() or a.slug.lower() in w)]
+        rada = f" Może: {', '.join(podobne)}?" if podobne else ""
+        raise Odmowa(f"W tej Organizacji nie ma agenta „{wskazanie}”.{rada}\nFlota:\n{lista}")
     agent = trafienia[0]
     if not agent.wolalny:
         raise Odmowa(
