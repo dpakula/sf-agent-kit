@@ -1286,14 +1286,23 @@ def _koordynator(konf: konfiguracja.Konfiguracja, args):
 
 
 def polecenie_flota(args) -> int:
-    """Agenci Organizacji — kto w ogóle może dostać zadanie."""
+    """Agenci Organizacji — kto w ogóle może dostać zadanie.
+
+    ADVERTPR-1574 (borys-sf 08.12): lista to ODCZYT — wystarcza członkostwo z nadaniami, `plans:write` nie jest
+    potrzebne (SF `GET /agents` też go nie wymaga). Wykonawca, który pisał koordynatorowi skrypt zleceń (SF-625),
+    nie mógł odczytać slugów i wpisał `cezary` zamiast `cezary-dpakula` — błąd wyszedł dopiero przy zakładaniu
+    zadań. Zlecanie i podpolecenia zarządcze (`rejestr`, `statek --fotel`, `rozstrzygnij`…) zostają przy koordynatorze."""
     konf = konfiguracja.wczytaj()
-    klient, org = _koordynator(konf, args)
+    klient, org = _klient_i_organizacja(konf, args)
     try:
         agenci = koordynator.flota(klient)
     except BladAPI as blad:
         print(f"Nie udało się pobrać listy agentów: {blad}", file=sys.stderr)
         return 1
+    if getattr(args, "json", False):
+        print(nawyki.wynik_json({"org": org.slug, "agenci": [
+            {"slug": a.slug, "nazwa": a.nazwa, "user_id": a.user_id, "da_sie_zlecic": a.wolalny} for a in agenci]}))
+        return 0
 
     if not agenci:
         print(f"W „{org.slug}” nie ma zarejestrowanych agentów.")
@@ -6438,9 +6447,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     zz.set_defaults(funkcja=polecenie_zgody_zaloz)
 
     # ── profil KOORDYNATOR ────────────────────────────────────────────────────
-    fl = pod.add_parser("flota", help="[koordynator] agenci tej Organizacji; `flota wersje` — wersje Kita; "
-                                      "`flota rejestr PLIK` — migawka rejestru do SF")
+    fl = pod.add_parser("flota", help="[koordynator] agenci tej Organizacji (lista: każdy członek, ADVERTPR-1574); "
+                                      "`flota wersje` — wersje Kita; `flota rejestr PLIK` — migawka rejestru do SF")
     fl.set_defaults(funkcja=polecenie_flota)
+    fl.add_argument("--json", action="store_true", help="lista agentów jako JSON: slug, nazwa, user_id, da_sie_zlecic")
     # Podpolecenie OPCJONALNE: gołe `sf-kit flota` ma działać jak dotąd.
     fl_pod = fl.add_subparsers(dest="flota_co", required=False)
     fr = fl_pod.add_parser("rejestr", help="wyślij migawkę agents.json do SF (SF-18)")

@@ -173,6 +173,7 @@ Treść: `--tresc "tekst"` albo `--opis plik.md` (`-` = stdin). Kody wyjścia: `
 | odebrać odpowiedź w wątku | `wpis --w-odpowiedzi` | `sf-kit wpis "<link>" --w-odpowiedzi 40b86129 --tresc "Wysłane Emilowi 15:05"` | wątek znika z `konsola odpowiedzi` |
 | zamknąć blok | `konsola zamknij` | `… konsola zamknij #2422 --odpowiedz "Makiety przyjęte"` | status closed + wpis na sprawie kotwicy |
 | nowa sprawa (koordynator) | `nowa-sprawa` | `sf-kit --org advertpro-co nowa-sprawa --tytul "…" --tresc "…" --prio med --przypisz agata@dpakula.pl --obserwujacy d.pakula@advertpro.co --tag Krok --zalacz plan.md --json` | jeden obiekt: `ticket_id`, numer, url, co weszło |
+| slugi agentów Organizacji | `flota` | `sf-kit --org sf flota --json` | lista: slug, nazwa, czy da się zlecić — każdy członek (0.25.x, ADVERTPR-1574); zlecanie dalej wymaga `plans:write` |
 | zadanie dla agenta | `zlec` | `sf-kit --org sf zlec --tytul "…" --agent-slug arek-sf --sprawa SF-486 --tresc "…" --szacunek-h 3 --dostarcz` | „Zlecone: SF-T-… → arek-sf” + sprawa |
 | odebrać wynik agenta | `odbierz` | `sf-kit --org sf odbierz SF-T-123` | kontrola wyniku na sprawie, potem zamknięcie zadania |
 | nowy krok rozgrywki | `krok nowy` | `sf-kit --org advertpro-co krok nowy --tytul "KROK V · Rozgrywka 03.11.2026" --tresc "Sedno: …" --obserwujacy d.pakula@advertpro.co --zalacz plan.md` | numer + tytuł + link; tag „Krok” domyślnie (`--tag ""` = bez) |
