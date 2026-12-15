@@ -118,6 +118,39 @@ def id_czlonka(klient, kto: str) -> dict:
     return {"user_id": a.user_id, "slug": a.slug, "nazwa": a.nazwa, "email": a.email}
 
 
+#: C6 kolejki floty (B6, 15.12): po ilu dniach ciszy Kita agenta ostrzegamy, że zlecenie może nie dotrzeć.
+KIT_CISZA_DNI = 3
+
+
+def ostrzezenia_dostepu(surowy: dict | None, lustro: dict | None, *, teraz=None) -> list[str]:
+    """Co może zatrzymać wykonawcę, zanim zacznie — Kit mówi to ZLECAJĄCEMU (B6: dariusz 14.12 bez dostępu, ignacy 15.12
+    bez klucza SF; obaj stanęli z pytaniem, którego nikt nie czytał). Ostrzeżenia, nie odmowa: zlecający decyduje."""
+    from datetime import datetime, timezone
+
+    teraz = teraz or datetime.now(timezone.utc)
+    out: list[str] = []
+    s = surowy or {}
+    if lustro is not None and int(lustro.get("kluczy") or 0) == 0:
+        out.append("wykonawca nie ma w tej Organizacji żadnego klucza API — Kitem zadania nie odbierze ani nie zamknie")
+    widziany = s.get("kit_seen_at")
+    if not widziany:
+        out.append("Kit wykonawcy nigdy nie odezwał się w SF — sprawdź klucz i instalację Kita, zanim zlecisz")
+    else:
+        try:
+            dni = (teraz - datetime.fromisoformat(str(widziany).replace("Z", "+00:00"))).total_seconds() / 86400
+            if dni >= KIT_CISZA_DNI:
+                out.append(f"Kit wykonawcy milczy od {int(dni)} dni (ostatnio {str(widziany)[:16]}) — może nie słuchać")
+        except ValueError:
+            pass
+    if s.get("kit_below_min"):
+        out.append(f"Kit wykonawcy {s.get('kit_version') or '?'} jest poniżej minimalnej wersji — niech zrobi `sf-kit update`")
+    # Nieodebrane w skrzynce SF liczy sam (lustro `uwagi`: „61 nieodebranych wiadomości przy 4 zadaniach w toku”) — nie
+    # dublujemy progu po stronie Kita.
+    for u in (lustro or {}).get("uwagi") or []:
+        out.append(f"SF o wykonawcy: {u}")
+    return out
+
+
 def znajdz_agenta(agenci: list[Agent], wskazanie: str) -> Agent:
     """Agent po slugu albo identyfikacie konta. Rzuca `Odmowa` z listą do wyboru.
 

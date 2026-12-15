@@ -1251,6 +1251,12 @@ class Klient:
 
     # ── profil KOORDYNATOR (v0.4) ────────────────────────────────────────────
 
+    def lustro_agentow(self) -> list[dict]:
+        """`GET /agents/lustro` — stan floty ze strony SF: kluczy, zadań w toku, skrzynka (ostatnia, nieodebrane), uwagi.
+        Odczyt dla członka Organizacji (C6 kolejki floty: sprawdzenie dostępów wykonawcy przy `zlec`)."""
+        odp = self._wywolaj("GET", "agents/lustro")
+        return odp if isinstance(odp, list) else []
+
     def agenci(self) -> list[dict]:
         """Agenci Organizacji (`kind='agent'`). Slug bywa pusty — i to jest stan do POKAZANIA.
 

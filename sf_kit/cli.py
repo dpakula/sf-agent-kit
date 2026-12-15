@@ -1530,6 +1530,19 @@ def polecenie_zlec(args) -> int:
         return nawyki.blad(args, str(odmowa), 2)
     except (ValueError, BladAPI) as blad:
         return nawyki.blad(args, f"Nie udało się zlecić: {blad}")
+    # C6 kolejki floty (B6): dostępy wykonawcy PRZED zleceniem — ostrzeżenie dla zlecającego, nie odmowa. Odczyt nie może
+    # zatrzymać zlecenia: błąd SF przy lustrze = brak ostrzeżeń z lustra, nie błąd `zlec`.
+    def _wiersz(odczyt):
+        try:
+            lista = odczyt()
+        except Exception:                               # noqa: BLE001 — odczyt pomocniczy nie zatrzymuje zlecenia
+            return None
+        return next((a for a in lista if isinstance(a, dict) and str(a.get("user_id")) == agent.user_id), None) \
+            if isinstance(lista, list) else None
+    surowy, lustro = _wiersz(lambda: klient.agenci()), _wiersz(lambda: klient.lustro_agentow())
+    dostep = koordynator.ostrzezenia_dostepu(surowy, lustro) if surowy is not None else []
+    for o in dostep:
+        print(f"  UWAGA (dostępy {agent.slug}): {o}", file=sys.stderr)
 
     try:
         zadanie = klient.zaloz_zadanie(
@@ -1600,6 +1613,7 @@ def polecenie_zlec(args) -> int:
             "tytul": zadanie.get("title") or args.tytul, "status": zadanie.get("status"), "agent": agent.slug,
             "sprawa": {"id": str(sprawa["id"]), "numer": asystent.numer_sprawy(sprawa)}, "org": org.slug,
             "doreczone": doreczone, "ostrzezenia": zadanie.get("ostrzezenia") or [], "uwagi": uwagi_,
+            "dostepy_wykonawcy": dostep,
             "tryb": zadanie.get("tryb_wykonania") or tryb, "tryb_obnizony": bool(zadanie.get("tryb_obnizony"))}))
         return 0
     print(f"  {asystent.adres_sprawy(str(sprawa['id']), baza=konf.adres)}")
