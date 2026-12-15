@@ -3630,6 +3630,73 @@ def _zostaw_slad(konf, klient, *, co: str, tytul: str, tresc: str, powod: str, r
     return linie
 
 
+def polecenie_samokontrola(args) -> int:
+    """`sf-kit samokontrola [--json] [--zglos]` — SF-671 wersja minimum (Damian 15.12, kolejka toru floty C2).
+
+    Kit sprawdza sam (bez samooceny agenta): klucz (źródło, prawa pliku, osobisty, termin), nadania względem profilu,
+    wersję Kita oraz zapis czterech kart „Dobre praktyki” w instrukcjach agenta — z cytatem plik:linia. Raport zostaje
+    lokalnie; `--zglos` (zgoda właściciela) zakłada sprawę z samą listą poprawek, bez treści instrukcji. Kod 0 = nic do
+    poprawy, 1 = są poprawki, 2 = brak klucza/konfiguracji."""
+    from datetime import datetime, timezone
+    from . import samokontrola as sk
+
+    konf = konfiguracja.wczytaj()
+    kl = magazyn_klucza.wczytaj()
+    if not kl:
+        print("Brak klucza — najpierw `sf-kit init`.", file=sys.stderr)
+        return 2
+    klient = Klient(baza=konf.adres, klucz=kl)
+    toz = _tozsamosc(klient)
+    uprawnienia: list[str] = []
+    try:
+        org = tozsamosc.wybierz(toz, wskazana=(getattr(args, "org", None) or ""), z_pliku=konf.organizacja)
+        uprawnienia = list(org.uprawnienia)
+    except tozsamosc.BrakWyboru:
+        org = None
+    dni = None
+    if toz.klucz_wygasa:
+        try:
+            dni = (datetime.fromisoformat(str(toz.klucz_wygasa).replace("Z", "+00:00"))
+                   - datetime.now(timezone.utc)).total_seconds() / 86400
+        except ValueError:
+            dni = None
+    try:
+        plik_klucza = magazyn_klucza._plik_klucza()
+    except Exception:                                   # noqa: BLE001 — wielu agentów bez --agent: brak ścieżki
+        plik_klucza = None
+    raport = sk.Raport(agent=konf.slug or toz.konto_nazwa or "?")
+    raport.punkty.append(sk.kontrola_klucza(ze_srodowiska=magazyn_klucza.z_srodowiska(), macos=magazyn_klucza.czy_macos(),
+                                            plik_klucza=plik_klucza, prawa_chronia=magazyn_klucza.czy_prawa_chronia()))
+    raport.punkty += sk.kontrola_tozsamosci(toz, profil=konf.profil or "worker", uprawnienia=uprawnienia,
+                                            dni_do_wygasniecia=dni)
+    raport.punkty.append(sk.kontrola_wersji(WERSJA, aktualizacje.wczytaj_pamiec().get("latest"),
+                                            aktualizacje.porownaj_wersje))
+    katalogi = [Path.cwd()] + ([Path(os.environ["CLAUDE_PROJECT_DIR"])] if os.environ.get("CLAUDE_PROJECT_DIR") else []) \
+        + [Path.home()]
+    raport.punkty += sk.kontrola_instrukcji(sk.pliki_instrukcji(katalogi))
+    katalog = _katalog_agenta()
+    plik = sk.zapisz_lokalnie(raport, katalog, datetime.now().strftime("%Y%m%d-%H%M")) if katalog else None
+    if getattr(args, "json", False):
+        print(json.dumps({**raport.slownik(), "raport_lokalny": str(plik) if plik else None}, ensure_ascii=False, indent=2))
+    else:
+        print(raport.tekst())
+        if plik:
+            print(f"\nRaport zapisany lokalnie (tylko dla Ciebie): {plik}")
+    if getattr(args, "zglos", False):
+        if not raport.do_poprawy:
+            print("Nic do poprawy — nie zgłaszam.")
+        else:
+            try:
+                org_z = tozsamosc.wybierz_dla_zapisu(toz, wskazana=uwagi.org_uwag(getattr(args, "org", None)))
+                klient.organizacja = org_z.uuid
+                odp = klient.zaloz_sprawe(tytul=f"Samokontrola: {raport.agent} — {len(raport.do_poprawy)} do poprawy",
+                                          opis=raport.zgloszenie(), kategoria=uwagi.KATEGORIA_UWAGA, priorytet="low")
+                print(f"Zgłoszone jako {asystent.numer_sprawy(odp) or odp.get('id')} (bez treści instrukcji).")
+            except (tozsamosc.BrakWyboru, BladAPI) as b:
+                print(f"Zgłoszenie nie poszło ({b}) — raport lokalny zostaje.", file=sys.stderr)
+    return 1 if raport.do_poprawy else 0
+
+
 def polecenie_uwaga(args) -> int:
     """Uwaga do Kita → nowa sprawa w Organizacji SalesForge, z kontekstem maszyny i ostatnim błędem (SF-506).
 
@@ -6359,6 +6426,11 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     _parser_nowej_sprawy("nowa-sprawa", "[asystent] nowa sprawa z gotową pracą (SF-51)")
     _parser_nowej_sprawy("zglos", "[asystent] zgłoś gotową pracę jako nową sprawę")
 
+    so = pod.add_parser("samokontrola", help="[wszyscy] samokontrola agenta: klucz, nadania, wersja i 4 karty dobrych "
+                                             "praktyk w instrukcjach (cytat albo fragment do wklejenia) — SF-671")
+    so.add_argument("--json", action="store_true")
+    so.add_argument("--zglos", action="store_true", help="za Twoją zgodą: sprawa w SF z listą poprawek (bez treści instrukcji)")
+    so.set_defaults(funkcja=polecenie_samokontrola)
     uw = pod.add_parser("uwaga", help="[wszyscy] uwaga do Kita: co nie działa / czego brakuje → sprawa "
                                       "w SalesForge z wersją, systemem i ostatnim błędem (SF-506)")
     uw.add_argument("tekst", metavar="TEKST|-", help="co nie działa albo czego brakuje (`-` = ze standardowego wejścia)")
