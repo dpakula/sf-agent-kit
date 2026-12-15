@@ -1517,6 +1517,11 @@ class Klient:
             "POST", f"tasks/{task_id}/comments",
             cialo={"content": tresc, "is_internal": wewnetrzny})
 
+    def slownik_uprawnien(self) -> dict:
+        """`GET /permissions` — słownik uprawnień SF z nazwą po ludzku i opisem (SF-380); używa go `whoami` (SF-669)."""
+        wynik = self._wywolaj("GET", "/permissions")
+        return wynik if isinstance(wynik, dict) else {}
+
     def kim_jestem(self) -> dict:
         """`GET /me` — konto, klucz i WSZYSTKIE Organizacje z efektywnymi uprawnieniami.
 

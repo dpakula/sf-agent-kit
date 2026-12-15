@@ -28,6 +28,7 @@ from . import config as konfiguracja
 #: (26.09) logika `init` tam mieszka, a `cli` tylko ją woła.
 from . import klucz as magazyn_klucza
 from . import alerty
+from . import nadania
 from . import asystent
 from . import flow
 from . import os_czasu
@@ -282,6 +283,18 @@ def _wlacz_ochrone_repozytorium() -> None:
               f"Włącz ją ręcznie: ./hooks/install.sh", file=sys.stderr)
 
 
+def _nazwy_nieznanych_nadan(konf, kl, org) -> dict[str, str]:
+    """Nazwy z SF (`GET /permissions`, SF-380) dla kluczy, których Kit nie zna. Tylko gdy takie są; błąd = pusto."""
+    nieznane = [u for u in org.uprawnienia if u not in nadania.MOZESZ and not u.endswith(":off")]
+    if not nieznane:
+        return {}
+    try:
+        dane = Klient(baza=konf.adres, klucz=kl, organizacja=org.uuid).slownik_uprawnien()
+    except (BladAPI, OSError, ValueError):
+        return {}
+    return {p.get("klucz"): p.get("nazwa") for p in (dane.get("pozycje") or []) if isinstance(p, dict) and p.get("nazwa")}
+
+
 def polecenie_whoami(args) -> int:
     """Kim jestem — Z SALESFORGE, nie z pliku ustawień.
 
@@ -328,7 +341,9 @@ def polecenie_whoami(args) -> int:
     print(f"\npracuję w:    {org.slug} ({org.nazwa})"
           f"{'  ← z --org' if getattr(args, 'org', None) else ''}")
     print(f"uprawnienia:  {', '.join(org.uprawnienia) or '(brak)'}")
-    print(f"slug w SF:    {org.agent_slug or '(członkostwo bez sluga)'}")
+    # SF-669: to samo zwykłym językiem — człowiek (asystent klienta) pyta „co mój agent może, a czego nie”.
+    print("\n" + "\n".join(nadania.linie(nadania.po_ludzku(org.uprawnienia, _nazwy_nieznanych_nadan(konf, kl, org)))))
+    print(f"\nslug w SF:    {org.agent_slug or '(członkostwo bez sluga)'}")
     rozjazd = tozsamosc.rozjazd_sluga(konf.slug, org)
     if rozjazd:
         # SF-32: tu `whoami` pokazywał działające konto, a worker obok widział „0 zadań".
