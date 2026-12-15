@@ -4745,7 +4745,9 @@ def polecenie_pomiar_stron(args) -> int:
                 print(str(blad), file=sys.stderr)
                 return 1
             except BladAPI as blad:
-                bledy += 1
+                # SF-670: nowa część na starszym SF (404) to uwaga, nie błąd — reszta pomiaru jest kompletna.
+                if not (czesc in pomiar_stron.CZESCI_NOWE and blad.kod == 404):
+                    bledy += 1
                 czesci[czesc] = {"_blad": blad.kod or "sieć"}
                 uwagi.append(f"{pomiar_stron.czysta_domena(s.get('domena')) or s.get('id')}: "
                              f"{pomiar_stron.uwaga_bledu(czesc, blad.kod)}")
@@ -4764,7 +4766,7 @@ def polecenie_pomiar_stron(args) -> int:
         print(f"Pomiar stron · Organizacja {org.slug} · {od.isoformat()} – {do.isoformat()}")
         for s in serwisy:
             print("")
-            print("\n".join(pomiar_stron.linie_podsumowania(s)))
+            print("\n".join(pomiar_stron.linie_zachowania(s) if args.zachowanie else pomiar_stron.linie_podsumowania(s)))
         if uwagi:
             print("")
         for u in uwagi:
@@ -6437,8 +6439,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     sl.add_argument("--json", action="store_true")
     sl.set_defaults(funkcja=polecenie_sklep_lustro)
     ps = pod.add_parser("pomiar-stron", aliases=["pomiar"],
-                        help="[wykonawca] pomiar stron: dzienny szereg, kampanie, dziennik zmian, statystyki zgód "
-                             "(kształt pomiar-DATA.json)")
+                        help="[wykonawca] pomiar stron: dzienny szereg, kampanie, dziennik zmian, statystyki zgód, "
+                             "ekrany i kliknięte elementy (kształt pomiar-DATA.json)")
     ps.add_argument("strony", nargs="*", metavar="STRONA",
                     help="domena, adres, slug, dokładna nazwa albo id strony; bez tego — lista stron Organizacji")
     ps.add_argument("--wszystkie", action="store_true", help="wszystkie strony Organizacji")
@@ -6447,6 +6449,9 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     ps.add_argument("--json", action="store_true", help="pełny wynik w kształcie pomiar-DATA.json na stdout")
     ps.add_argument("--zapisz", default=None, metavar="PLIK|KATALOG/",
                     help="zapisz pełny wynik JSON do pliku (katalog → pomiar-<do>.json)")
+    ps.add_argument("--zachowanie", action="store_true",
+                    help="(SF-670) pełne tabele: ekrany/podstrony, czas na ekranie, kliknięte elementy, ścieżki do "
+                         "formularza, odsyłacze, urządzenia — co mierzymy: sf-kit pomoc „co mierzy pomiar”")
     ps.set_defaults(funkcja=polecenie_pomiar_stron)
     kp = pod.add_parser("komponenty", help="[koordynator] rejestr komponentów SF z rejestrów w kodzie: moduły, kontrakty, "
                                            "konektory, kanały, uprawnienia… (superadmin)")

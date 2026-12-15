@@ -1,5 +1,9 @@
 """Pomiar stron (moduł Strony SF) — logika bez sieci dla `sf-kit pomiar-stron` (SF-608).
 
+v1.1.0 (15.12.2026) - APro Agents / borys-sf · SF-670 (Damian 15.12: „które podstrony są otwierane, które elementy
+  klikane” — podstawowa analityka w Kicie): piąta część `zachowanie` (`GET /pomiar-stron/{id}/zachowanie`): top ekranów
+  z odsłonami i średnim czasem, top klikniętych elementów z rozbiciem na ekrany, ścieżki do formularza, urządzenia,
+  odsyłacze; SF bez tej trasy (404) = uwaga, nie błąd; `linie_zachowania()` dla `--zachowanie`
 v1.0.0 (01.12.2026) - APro Agents / borys-sf
 
 Polecenie czyta CZTERY istniejące trasy SF na każdą stronę i składa wynik w kształcie `pomiar-DATA.json`
@@ -8,7 +12,9 @@ Polecenie czyta CZTERY istniejące trasy SF na każdą stronę i składa wynik w
 - `GET /pomiar-stron/{id}/szereg`    — dzienny szereg (wejścia, kliknięcia, formularze, decyzje zgód, leady),
 - `GET /pomiar-stron/{id}/kampanie`  — sumy per kampania (UTM) z rozbiciem na widgety,
 - `GET /pomiar-stron/{id}/dziennik`  — zmiany ustawień pomiaru, zgód i publikacje (tylko redaktor stron),
-- `GET /sites/{id}/zgody/statystyki` — decyzje z rejestru zgód (dzień × urządzenie, tryby banera).
+- `GET /sites/{id}/zgody/statystyki` — decyzje z rejestru zgód (dzień × urządzenie, tryby banera),
+- `GET /pomiar-stron/{id}/zachowanie` — (SF-670) ekrany, czas na ekranie, kliknięte elementy, ścieżki do formularza,
+  urządzenia, odsyłacze; liczone tylko u osób ze zgodą analityczną (widget zgód ≥ 1.14.0).
 
 Tylko odczyt. Dziennik pochodzi z wewnętrznej osi Organizacji i niesie „Imię Nazwisko <e-mail>” autora zmiany —
 adresy e-mail wycinamy z CAŁEGO wyniku (zostaje imię albo część adresu przed @), identyfikator konta zlecającego
@@ -30,7 +36,9 @@ DNI_DOMYSLNIE = 30
 #: `zgody/statystyki` liczy „ostatnie N dni” (1–90) od dziś — nie przyjmuje od/do.
 MAKS_DNI_ZGOD = 90
 
-CZESCI = ("szereg", "kampanie", "dziennik", "statystyki_zgod")
+CZESCI = ("szereg", "kampanie", "dziennik", "statystyki_zgod", "zachowanie")
+#: Części, których brak (404) na starszym SF nie jest błędem polecenia — trasa przyszła później niż Kit.
+CZESCI_NOWE = ("zachowanie",)
 
 _UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 # „Imię Nazwisko <adres@domena>” → „Imię Nazwisko”; sam adres → część przed @.
@@ -126,6 +134,7 @@ def sciezki(site_id: str, od: date, do: date, dni: int) -> dict[str, str]:
         "kampanie": f"pomiar-stron/{sid}/kampanie?{q}",
         "dziennik": f"pomiar-stron/{sid}/dziennik?{q}",
         "statystyki_zgod": f"sites/{sid}/zgody/statystyki?{urllib.parse.urlencode({'dni': dni})}",
+        "zachowanie": f"pomiar-stron/{sid}/zachowanie?{q}",
     }
 
 
@@ -143,6 +152,9 @@ def bez_adresow(wartosc):
 
 def uwaga_bledu(czesc: str, kod) -> str:
     """Zdanie do `uwagi` przy części, której SF nie oddał — co znaczy i co zrobić."""
+    if czesc in CZESCI_NOWE and kod == 404:
+        return (f"{czesc}: ta wersja SalesForge jeszcze nie ma trasy (SF-670) — ekrany, czas i elementy pojawią się "
+                "po wgraniu; reszta pomiaru bez zmian")
     if czesc == "dziennik" and kod == 403:
         return ("dziennik zmian: brak uprawnienia (403) — dziennik czyta tylko redaktor stron (`pages:write` albo "
                 "właściciel/admin Organizacji); poproś administratora Organizacji o `pages:write` na członkostwie klucza")
@@ -239,4 +251,69 @@ def linie_podsumowania(s: dict) -> list[str]:
         razem = zg.get("razem") or []
         linie.append(f"  zgody ({zg.get('dni', '?')} dni): decyzje {_suma(razem, 'decyzje')} · marketing "
                      f"{_suma(razem, 'marketing')} · analityka {_suma(razem, 'analityka')} · odmowy {_suma(razem, 'odmowa')}")
+    linie.extend(_linie_zachowania_skrot(s.get("zachowanie") or {}))
+    return linie
+
+
+def _sekundy(v) -> str:
+    """42.0 → „42 s”, 125 → „2 min 5 s”, None → „—”."""
+    if v is None:
+        return "—"
+    v = int(round(float(v)))
+    return f"{v} s" if v < 60 else f"{v // 60} min {v % 60} s"
+
+
+def _linie_zachowania_skrot(z: dict) -> list[str]:
+    if "_blad" in z:
+        return [f"  zachowanie: niedostępne ({z['_blad']})"]
+    if not z:
+        return []
+    r = z.get("razem") or {}
+    if not r.get("odslony") and not z.get("elementy"):
+        return ["  zachowanie (po zgodzie analitycznej): brak danych — ekrany liczy widget zgód ≥ 1.14.0 "
+                "(szczegóły: --zachowanie)"]
+    ekrany = ", ".join(f"{e['ekran']} ({e['odslony']}, {_sekundy(e.get('czas_sredni_s'))})"
+                       for e in (z.get("ekrany") or [])[:5])
+    elementy = ", ".join(f"{e['cel']} ({e['klikniecia']})" for e in (z.get("elementy") or [])[:5])
+    linie = [f"  zachowanie (po zgodzie analitycznej, od {z.get('zbieranie_od') or '—'}): odsłony {r.get('odslony', 0)} · "
+             f"średni czas na ekranie {_sekundy(r.get('czas_sredni_s'))} · wejścia ze zgodą {r.get('wejscia_ze_zgoda', 0)}"
+             + (f" ({r['udzial_ze_zgoda']} % wejść)" if r.get("udzial_ze_zgoda") is not None else "")]
+    if ekrany:
+        linie.append(f"    top ekrany: {ekrany}")
+    if elementy:
+        linie.append(f"    top elementy: {elementy}")
+    if z.get("sciezki"):
+        sc = z["sciezki"][0]
+        linie.append(f"    najczęstsza ścieżka do formularza: {' → '.join(sc['sciezka'])} → {sc['cel']} ({sc['ile']})")
+    return linie
+
+
+def linie_zachowania(s: dict) -> list[str]:
+    """`--zachowanie`: pełne tabele jednej strony — ekrany, elementy, ścieżki, odsyłacze, urządzenia, co mierzy."""
+    z = s.get("zachowanie") or {}
+    linie = [f"{s.get('domena') or s.get('nazwa')} — zachowanie na stronie"]
+    if "_blad" in z:
+        return linie + [f"  niedostępne ({z['_blad']})"]
+    r = z.get("razem") or {}
+    linie.append(f"  od {z.get('od')} do {z.get('do')} · zbieranie od {z.get('zbieranie_od') or '— (brak danych)'} · "
+                 f"wejścia (wszystkie) {r.get('wejscia', 0)} · wejścia ze zgodą {r.get('wejscia_ze_zgoda', 0)} · "
+                 f"odsłony {r.get('odslony', 0)} · odsłon na wejście {r.get('odslony_na_wejscie_ze_zgoda') or '—'} · "
+                 f"średni czas {_sekundy(r.get('czas_sredni_s'))}")
+    linie.append("  EKRANY (odsłony · wejścia na ekran · średni czas · kliknięcia · formularze)")
+    for e in z.get("ekrany") or []:
+        linie.append(f"    {e['ekran']}\t{e['odslony']}\t{e['wejscia_na_ekran']}\t{_sekundy(e.get('czas_sredni_s'))}\t"
+                     f"{e['klikniecia']}\t{e['formularze']}")
+    linie.append("  ELEMENTY (kliknięcia · na ekranach)")
+    for e in z.get("elementy") or []:
+        gdzie = ", ".join(f"{x['ekran']} {x['klikniecia']}" for x in e.get("na_ekranach") or [])
+        linie.append(f"    {e['cel']}\t{e['klikniecia']}" + (f"\t{gdzie}" if gdzie else ""))
+    linie.append("  ŚCIEŻKI DO FORMULARZA (≤ 5 ostatnich ekranów)")
+    for sc in z.get("sciezki") or []:
+        linie.append(f"    {' → '.join(sc['sciezka'])} → {sc['cel']}\t{sc['ile']}")
+    linie.append("  ODSYŁACZE WEJŚĆ")
+    for o in z.get("odsylacze") or []:
+        linie.append(f"    {o['odsylacz']}\t{o['wejscia']}")
+    linie.append("  URZĄDZENIA (odsłony)")
+    for u in z.get("urzadzenia") or []:
+        linie.append(f"    {u['urzadzenie']}\t{u['odslony']}")
     return linie

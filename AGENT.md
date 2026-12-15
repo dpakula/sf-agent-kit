@@ -2117,6 +2117,45 @@ Ten rozdział zostanie wtedy uzupełniony.
 
 ---
 
+### 10c. Co mierzy pomiar własny stron (SF-670, 0.25.1)
+
+`sf-kit pomoc "co mierzy pomiar"`. Pomiar własny SF to licznik w widgecie zgód (`zgody.js`). Beacon trafia do
+`POST /api/v1/public/strony/{serwis}/zdarzenie` i działa tylko w serwisie z włączonym `pomiar_wlasny`. Serwer zapisuje
+same **liczniki dzienne** (dzień × rodzaj × wymiary). Pojedynczej wizyty nie da się z nich odtworzyć.
+
+**Bez zgody (każdy gość):**
+- `wejscie`: jedno na załadowanie strony. W aplikacji jednostronicowej to sesja, nie odsłona.
+- `klik`: linki `tel:` (cel `telefon`), `mailto:` (`email`) i elementy oznaczone na stronie `data-sf-cel="kod"`.
+  Elementu bez `data-sf-cel` licznik nie widzi.
+- `formularz`: wysłany formularz (cel z `data-sf-cel` albo `id`), także `SFZgody.licz('formularz', cel)` po sukcesie.
+- wymiary: kategoria urządzenia z User-Agenta (telefon / tablet / komputer), kampania z adresu (`utm_*`),
+  flagi kliknięć reklam (sama nazwa: gclid, fbclid…).
+
+**Tylko po zgodzie `analityka` (widget ≥ 1.14.0):**
+- `ekran`: każda podstrona albo ekran aplikacji. Kod powstaje ze ścieżki bez parametrów (`/modele/x55` → `modele:x55`,
+  strona główna → `glowna`). W aplikacji jednostronicowej widget liczy zmiany adresu (pushState, popstate) sam.
+  Strona może nazwać ekran jawnie: `SFZgody.ekran('model:x55')`.
+- czas na ekranie: sekundy **aktywne**, czyli karta widoczna i ruch w ostatnich 30 s. Jeden pomiar to najwyżej 30 min.
+- przy kliknięciu i formularzu: ekran, na którym to się stało; przy formularzu dodatkowo ścieżka (≤ 5 ostatnich
+  ekranów tego załadowania strony).
+- odsyłacz wejścia: `wyszukiwarka`, `social`, `bezposrednie`, `inne` albo sam host (np. `otomoto.pl`).
+
+**Nigdy:** IP, adres z parametrami, identyfikator przeglądarki lub osoby, ciasteczka, treść formularzy, godzina
+(tylko dzień).
+
+**Jak czytać:**
+```bash
+sf-kit --org fixforum pomiar-stron baic-lublin.pl --od 2026-12-16             # podsumowanie z linią „zachowanie”
+sf-kit --org fixforum pomiar-stron baic-lublin.pl --od 2026-12-16 --zachowanie # pełne tabele: ekrany, elementy,
+                                                                               # ścieżki, odsyłacze, urządzenia
+```
+Trasa: `GET /api/v1/pomiar-stron/{id}/zachowanie?od&do`, a w `--json` część `zachowanie`. Odsłony, czas i ścieżki
+liczą się tylko u osób ze zgodą, więc są mniejsze od „wejść”. `udzial_ze_zgoda` mówi, jaką część wejść widać.
+Średni czas to suma sekund podzielona przez odsłony ekranu. SF bez tej trasy odpowiada 404: Kit dopisuje uwagę
+i kończy kodem 0.
+
+---
+
 ### 11. Ograniczenia wersji 0.11
 
 Najpierw to, co **przestało** być ograniczeniem w tej wersji — bo poprzednie wydanie mówiło

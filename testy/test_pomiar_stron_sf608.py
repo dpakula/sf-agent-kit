@@ -1,5 +1,6 @@
 """Kit: `sf-kit pomiar-stron` — odczyt pomiaru stron bez przeglądarki (SF-608).
 
+v1.1.0 (15.12.2026) - APro Agents / borys-sf · SF-670: piąta trasa (`zachowanie`) — liczniki wywołań
 v1.0.0 (01.12.2026) - APro Agents / borys-sf
 
 CZEGO PILNUJĄ
@@ -153,7 +154,7 @@ class TestPolecenie(unittest.TestCase):
                                "--json"], klient_z(odpowiedzi(), wywolania))
         self.assertEqual(kod, 0)
         self.assertEqual({m for m, _ in wywolania}, {"GET"})
-        self.assertEqual(len(wywolania), 5)                          # /sites + 4 trasy jednej strony
+        self.assertEqual(len(wywolania), 6)                          # /sites + 5 tras jednej strony (SF-670: + zachowanie)
         dane = json.loads(out)
         self.assertEqual(list(dane)[:7], ["wersja", "zrodlo", "organizacja", "zebrano", "od", "do", "serwisy"])
         self.assertEqual((dane["wersja"], dane["od"], dane["do"], dane["meta"], dane["leady"]),
@@ -219,7 +220,7 @@ class TestPolecenie(unittest.TestCase):
         kod, out, _ = uruchom(["pomiar-stron", "--wszystkie", "--json"], klient_z(odpowiedzi(), wywolania))
         self.assertEqual(kod, 0)
         self.assertEqual([s["id"] for s in json.loads(out)["serwisy"]], [K, L])
-        self.assertEqual(len(wywolania), 9)
+        self.assertEqual(len(wywolania), 11)                         # /sites + 2 × 5 tras
 
 
 if __name__ == "__main__":

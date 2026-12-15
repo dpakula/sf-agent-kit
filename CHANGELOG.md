@@ -2,6 +2,12 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.1 (kandydat 15.12.2026, nad 0.25.0) — pomiar stron: ekrany, czas na ekranie, kliknięte elementy (SF-670)
+
+- **`pomiar-stron` czyta zachowanie na stronie (SF-670, Damian 15.12: „które podstrony są otwierane, które elementy klikane”):** piąta trasa `GET /pomiar-stron/{id}/zachowanie`. W podsumowaniu jest linia „zachowanie”: odsłony, średni czas na ekranie, udział wejść ze zgodą, top 5 ekranów, top 5 elementów i najczęstsza ścieżka do formularza. Nowa flaga `--zachowanie` drukuje pełne tabele: ekrany, elementy z rozbiciem na ekrany, ścieżki, odsyłacze i urządzenia. W `--json` jest część `zachowanie`; kształt `zbieracz-1.0.0` się nie zmienia, nowy klucz tylko dochodzi.
+- **SF bez tej trasy (404) to uwaga, nie błąd:** dopóki SF z SF-670 nie jest wgrany, Kit mówi „ta wersja SalesForge jeszcze nie ma trasy” i kończy kodem 0. Inne błędy części kończą się kodem 3 jak dotąd.
+- **Temat pomocy „Co mierzy pomiar własny” (AGENT.md § 10c):** co liczy się bez zgody, co tylko po zgodzie analitycznej, czego nie zbieramy nigdy i jak to czytać (`sf-kit pomoc "co mierzy pomiar"`).
+
 ## 0.25.0 (przygotowane 14.12.2026; data wydania = dzień tagu) — flota, Poczta z Kita, alert czujki, kalendarz z rezerwacjami, komponenty, zgody, bramka startu
 
 Jedno wydanie z całej linii 0.25: kandydat zbiorczy `13455e7` (bramka watchera 5ca8abd7) + linia 0.24.2 ireneusza `a6b5f12` + rezerwacje SF-652 `757296b` (bramka a7858a70) + temat pomocy „czujki” SF-639 + poprawka alertu z recenzji SF-607. Numery 0.25.1 i 0.24.2 z kandydatów nie są osobnymi wydaniami.
