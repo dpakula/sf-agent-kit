@@ -3,7 +3,7 @@
 v1.1.0 (15.12.2026) - APro Agents / borys-sf · SF-670 (Damian 15.12: „które podstrony są otwierane, które elementy
   klikane” — podstawowa analityka w Kicie): piąta część `zachowanie` (`GET /pomiar-stron/{id}/zachowanie`): top ekranów
   z odsłonami i średnim czasem, top klikniętych elementów z rozbiciem na ekrany, ścieżki do formularza, urządzenia,
-  odsyłacze; SF bez tej trasy (404) = uwaga, nie błąd; `linie_zachowania()` dla `--zachowanie`
+  odsyłacze, rozmowy czatu serwisu (`czat`); SF bez tej trasy (404) = uwaga, nie błąd; `linie_zachowania()` dla `--zachowanie`
 v1.0.0 (01.12.2026) - APro Agents / borys-sf
 
 Polecenie czyta CZTERY istniejące trasy SF na każdą stronę i składa wynik w kształcie `pomiar-DATA.json`
@@ -263,6 +263,14 @@ def _sekundy(v) -> str:
     return f"{v} s" if v < 60 else f"{v // 60} min {v % 60} s"
 
 
+def linia_czatu(c: dict | None) -> str:
+    """Rozmowy czatu Radziborza serwisu (sprawy `czat` z mostu SF-452). `None` = serwis bez domeny albo SF bez kontraktu."""
+    if not c:
+        return "  czat: brak danych (serwis bez domeny albo czat nie idzie mostem do SF)"
+    return (f"  czat ({c.get('domena')}): rozmowy {c.get('rozmowy', 0)} · wiadomości {c.get('wiadomosci', 0)} · "
+            f"leady z czatu {c.get('leady', 0)} · zgłoszenia {c.get('zgloszenia', 0)} · do człowieka {c.get('eskalacje', 0)}")
+
+
 def _linie_zachowania_skrot(z: dict) -> list[str]:
     if "_blad" in z:
         return [f"  zachowanie: niedostępne ({z['_blad']})"]
@@ -271,7 +279,7 @@ def _linie_zachowania_skrot(z: dict) -> list[str]:
     r = z.get("razem") or {}
     if not r.get("odslony") and not z.get("elementy"):
         return ["  zachowanie (po zgodzie analitycznej): brak danych — ekrany liczy widget zgód ≥ 1.14.0 "
-                "(szczegóły: --zachowanie)"]
+                "(szczegóły: --zachowanie)", linia_czatu(z.get("czat"))]
     ekrany = ", ".join(f"{e['ekran']} ({e['odslony']}, {_sekundy(e.get('czas_sredni_s'))})"
                        for e in (z.get("ekrany") or [])[:5])
     elementy = ", ".join(f"{e['cel']} ({e['klikniecia']})" for e in (z.get("elementy") or [])[:5])
@@ -285,6 +293,7 @@ def _linie_zachowania_skrot(z: dict) -> list[str]:
     if z.get("sciezki"):
         sc = z["sciezki"][0]
         linie.append(f"    najczęstsza ścieżka do formularza: {' → '.join(sc['sciezka'])} → {sc['cel']} ({sc['ile']})")
+    linie.append(linia_czatu(z.get("czat")))
     return linie
 
 
@@ -316,4 +325,6 @@ def linie_zachowania(s: dict) -> list[str]:
     linie.append("  URZĄDZENIA (odsłony)")
     for u in z.get("urzadzenia") or []:
         linie.append(f"    {u['urzadzenie']}\t{u['odslony']}")
+    linie.append("  CZAT")
+    linie.append("  " + linia_czatu(z.get("czat")))
     return linie

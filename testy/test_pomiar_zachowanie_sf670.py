@@ -37,6 +37,8 @@ ZACHOWANIE = {
     "sciezki": [{"sciezka": ["glowna", "model:x55", "jazda"], "cel": "jazda", "ile": 2}],
     "urzadzenia": [{"urzadzenie": "komputer", "odslony": 7}, {"urzadzenie": "telefon", "odslony": 5}],
     "odsylacze": [{"odsylacz": "wyszukiwarka", "wejscia": 4}, {"odsylacz": "otomoto.pl", "wejscia": 1}],
+    "czat": {"domena": "baic-kielce.pl", "rozmowy": 7, "wiadomosci": 40, "leady": 2, "zgloszenia": 0, "eskalacje": 1,
+             "ostatnia_at": None},
     "co_mierzy": {"bez_zgody": [], "po_zgodzie_analityka": [], "nigdy": []},
 }
 ARGS = ["pomiar-stron", "baic-kielce.pl", "--od", "2026-11-01", "--do", "2026-11-30"]
@@ -55,6 +57,7 @@ class TestZachowanie(unittest.TestCase):
         self.assertIn("top ekrany: model:x55 (6, 50 s), glowna (5, 20 s)", out)
         self.assertIn("top elementy: telefon (6), jazda-probna (3)", out)
         self.assertIn("najczęstsza ścieżka do formularza: glowna → model:x55 → jazda → jazda (2)", out)
+        self.assertIn("czat (baic-kielce.pl): rozmowy 7 · wiadomości 40 · leady z czatu 2 · zgłoszenia 0 · do człowieka 1", out)
 
     def test_flaga_zachowanie_drukuje_tabele(self):
         kod, out, _ = uruchom([*ARGS, "--zachowanie"], klient_z(odpowiedzi(**{"/zachowanie": ZACHOWANIE}), []))
@@ -86,6 +89,9 @@ class TestZachowanie(unittest.TestCase):
                  "sciezki": []}
         _, out, _ = uruchom(ARGS, klient_z(odpowiedzi(**{"/zachowanie": pusty}), []))
         self.assertIn("brak danych — ekrany liczy widget zgód ≥ 1.14.0", out)
+
+    def test_czat_bez_danych(self):
+        self.assertIn("czat nie idzie mostem", pomiar_stron.linia_czatu(None))
 
     def test_sekundy_po_ludzku(self):
         self.assertEqual([pomiar_stron._sekundy(v) for v in (None, 42.4, 125)], ["—", "42 s", "2 min 5 s"])

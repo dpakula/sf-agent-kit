@@ -2154,6 +2154,11 @@ liczą się tylko u osób ze zgodą, więc są mniejsze od „wejść”. `udzia
 Średni czas to suma sekund podzielona przez odsłony ekranu. SF bez tej trasy odpowiada 404: Kit dopisuje uwagę
 i kończy kodem 0.
 
+**Czat Radzibórza:** linia „czat” pokazuje rozmowy serwisu w oknie: liczbę rozmów, wiadomości, leady i zgłoszenia
+z czatu oraz rozmowy przekazane do człowieka. Same liczby, bez treści. Liczą się tylko rozmowy, które idą mostem do SF
+(SF-452: rozmowa = sprawa rodzaju `czat`) i mają domenę serwisu. „Brak danych” = czat serwisu nie jest podpięty
+albo serwis nie ma domeny.
+
 ---
 
 ### 11. Ograniczenia wersji 0.11

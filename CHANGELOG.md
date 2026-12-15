@@ -5,6 +5,7 @@ Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z
 ## 0.25.1 (kandydat 15.12.2026, nad 0.25.0) — pomiar stron: ekrany, czas na ekranie, kliknięte elementy (SF-670)
 
 - **`pomiar-stron` czyta zachowanie na stronie (SF-670, Damian 15.12: „które podstrony są otwierane, które elementy klikane”):** piąta trasa `GET /pomiar-stron/{id}/zachowanie`. W podsumowaniu jest linia „zachowanie”: odsłony, średni czas na ekranie, udział wejść ze zgodą, top 5 ekranów, top 5 elementów i najczęstsza ścieżka do formularza. Nowa flaga `--zachowanie` drukuje pełne tabele: ekrany, elementy z rozbiciem na ekrany, ścieżki, odsyłacze i urządzenia. W `--json` jest część `zachowanie`; kształt `zbieracz-1.0.0` się nie zmienia, nowy klucz tylko dochodzi.
+- **Czat Radzibórza w tym samym odczycie:** linia „czat” daje rozmowy serwisu (sprawy `czat` z mostu SF-452, po domenie serwisu): rozmowy, wiadomości, leady i zgłoszenia z czatu, przekazane do człowieka. Same liczby. Damian 15.12: „jeśli rozmowy czatu są podpięte do SalesForge, Kit powinien to wiedzieć”.
 - **SF bez tej trasy (404) to uwaga, nie błąd:** dopóki SF z SF-670 nie jest wgrany, Kit mówi „ta wersja SalesForge jeszcze nie ma trasy” i kończy kodem 0. Inne błędy części kończą się kodem 3 jak dotąd.
 - **Temat pomocy „Co mierzy pomiar własny” (AGENT.md § 10c):** co liczy się bez zgody, co tylko po zgodzie analitycznej, czego nie zbieramy nigdy i jak to czytać (`sf-kit pomoc "co mierzy pomiar"`).
 
