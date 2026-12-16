@@ -326,7 +326,7 @@ def _tryb_dodawania(*, ochrona, jak_wolac) -> int:
     print(f"Ustawienia zapisane: {plik}")
     ochrona()
     print(f"\nSprawdź, czy działa: {jak_wolac()} whoami")
-    print(f"Potem w folderze na pracę z asystentem: {jak_wolac()} start  (CLAUDE.md i zgoda na polecenia Kita)")
+    _po_zapisie(jak_wolac)
     return 0
 
 
@@ -434,7 +434,7 @@ def _tryb_edycji(nazwa: str, *, ochrona, jak_wolac) -> int:
     print(f"\nUstawienia zapisane: {plik}")
     ochrona()
     print(f"\nSprawdź, czy działa: {jak_wolac()} whoami")
-    print(f"Potem w folderze na pracę z asystentem: {jak_wolac()} start  (CLAUDE.md i zgoda na polecenia Kita)")
+    _po_zapisie(jak_wolac)
     return 0
 
 
@@ -512,7 +512,21 @@ def jak_wolac_bez_parametru() -> str:
     return "sf-kit" if shutil.which("sf-kit") else "./sf-kit"
 
 
-def polecenie(args, *, ochrona, jak_wolac=None) -> int:
+#: SF-678: co zrobić z katalogiem pracy po udanym zapisie agenta — `cli` podstawia `sf-kit start` w bieżącym
+#: katalogu (plik startowy tożsamości). Moduł zmiennej, bo tryby dodawania i edycji wołają się z kilku miejsc.
+_przygotuj_katalog = None
+
+
+def _po_zapisie(jak_wolac) -> None:
+    """SF-678 (test Jose 15.12): `init` sam zostawia plik startowy w katalogu pracy — bez pamiętania o `start`."""
+    if _przygotuj_katalog is not None:
+        print("\nKatalog pracy:")
+        _przygotuj_katalog()
+        return
+    print(f"Potem w folderze na pracę z asystentem: {jak_wolac()} start  (CLAUDE.md i zgoda na polecenia Kita)")
+
+
+def polecenie(args, *, ochrona, jak_wolac=None, przygotuj_katalog=None) -> int:
     """Ekran startowy z listą agentów → tryb dodawania albo edycji.
 
     `ochrona` — callback włączający ochronę repozytorium (mieszka w `cli`, żeby ten
@@ -520,6 +534,15 @@ def polecenie(args, *, ochrona, jak_wolac=None) -> int:
     """
     if jak_wolac is None:
         jak_wolac = jak_wolac_bez_parametru
+    global _przygotuj_katalog
+    _przygotuj_katalog = przygotuj_katalog
+    try:
+        return _polecenie(args, ochrona=ochrona, jak_wolac=jak_wolac)
+    finally:
+        _przygotuj_katalog = None              # tylko na czas tego wywołania — nie przecieka do innych wołających
+
+
+def _polecenie(args, *, ochrona, jak_wolac) -> int:
     # 0.20.2 (SF-486 pkt 1): bez terminala i bez danych w potoku `input()` czekałby w nieskończoność.
     from .nawyki import wejscie_gotowe
     if not wejscie_gotowe(sys.stdin, czekaj_s=2.0):

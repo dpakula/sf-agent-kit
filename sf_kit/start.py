@@ -1,5 +1,7 @@
 """`sf-kit start` — przygotuj bieżący katalog do pracy z asystentem (ADVERTPR-987, 0.15.1).
 
+v1.4.0 (16.12.2026) - APro Agents / arek-sf · Kit 0.25.3 (SF-678): tożsamość z danych konta pod nagłówkiem sekcji
+    (`plik_startowy`), także `GEMINI.md`; odprawa przy starcie sesji Claude Code — hook `SessionStart` z `whoami`
 v1.3.0 (02.12.2026) - APro Agents / borys-sf · Kit 0.25.1 (ADVERTPR-1523 AU-1 U1): niespójne znaczniki = odmowa
     zapisu tego pliku zamiast kasowania tekstu człowieka; kopia `.sf-kit-bak` i zapis atomowy
 v1.2.0 (12.11.2026) - APro Agents / arek · Kit 0.20.2 (SF-486 pkt 18): w sekcji przegląd Kita generowany z parsera,
@@ -42,19 +44,24 @@ ZNACZNIK_KONIEC = "<!-- sf-kit:end -->"
 #: PowerShell): na Windows bez Git for Windows polecenia idą przez PowerShell i `Bash(…)` ich nie
 #: obejmuje — kursant ForMarketing dostałby pytanie przy każdym poleceniu Kita (0.15.2).
 REGULY = ("Bash(sf-kit:*)", "PowerShell(sf-kit *)")
-PLIKI_INSTRUKCJI = ("CLAUDE.md", "AGENTS.md")
+#: SF-678: GEMINI.md — Gemini CLI czyta go z katalogu pracy tak jak Claude Code CLAUDE.md (Codex i Kimi: AGENTS.md).
+PLIKI_INSTRUKCJI = ("CLAUDE.md", "AGENTS.md", "GEMINI.md")
 
 
 def instrukcja(*, org_slug: str, org_nazwa: str, readme: Path, agent: str | None,
                kim_pisze: str | None = None, podpis: str | None = None,
-               profil: str | None = None, przeglad: str = "") -> str:
-    """Sekcja Kita: nagłówek zależny od profilu + przegląd Kita (poziom 1, z parsera)."""
+               profil: str | None = None, przeglad: str = "", tozsamosc: str = "") -> str:
+    """Sekcja Kita: nagłówek zależny od profilu + tożsamość (SF-678) + przegląd Kita (poziom 1, z parsera)."""
     if profil in (None, "asystent"):
         tekst = _instrukcja_asystenta(org_slug=org_slug, org_nazwa=org_nazwa, readme=readme, agent=agent,
                                       kim_pisze=kim_pisze, podpis=podpis)
     else:
         tekst = _instrukcja_agenta(org_slug=org_slug, org_nazwa=org_nazwa, agent=agent, profil=profil,
                                    kim_pisze=kim_pisze, podpis=podpis)
+    if tozsamosc:
+        # SF-678: zaraz pod nagłówkiem „# Praca w SalesForge…” — to pierwsze, co narzędzie przeczyta po /clear.
+        naglowek = tekst.index("\n", tekst.index("\n# ") + 1) + 1
+        tekst = tekst[:naglowek] + "\n" + tozsamosc.rstrip("\n") + "\n" + tekst[naglowek:]
     if przeglad:
         tekst = tekst.replace(ZNACZNIK_KONIEC, "\n" + przeglad.rstrip("\n") + "\n" + ZNACZNIK_KONIEC)
     return tekst
@@ -156,7 +163,12 @@ class ZepsutyPlik(Exception):
     """`settings.json` istnieje, ale nie jest obiektem JSON — nie nadpisujemy go."""
 
 
-def dopisz_regule(istniejacy: str | None) -> tuple[str, bool]:
+def odprawa(agent: str | None) -> str:
+    """SF-678: polecenie hooka `SessionStart` — wynik `whoami` trafia do kontekstu każdej nowej sesji Claude Code."""
+    return "sf-kit" + (f" --agent {agent}" if agent else "") + " whoami"
+
+
+def dopisz_regule(istniejacy: str | None, *, agent: str | None = None, odprawa_sesji: bool = False) -> tuple[str, bool]:
     """`(nowa treść, czy coś zmieniono)`. Rzuca `ZepsutyPlik`, gdy nie umiemy bezpiecznie dopisać."""
     if istniejacy is None or not istniejacy.strip():
         dane: dict = {}
@@ -174,10 +186,34 @@ def dopisz_regule(istniejacy: str | None) -> tuple[str, bool]:
     if not isinstance(dozwolone, list):
         raise ZepsutyPlik("pole `permissions.allow` nie jest listą")
     brakujace = [r for r in REGULY if r not in dozwolone]
-    if not brakujace:
-        return istniejacy or "", False
     dozwolone.extend(brakujace)
+    zmiana = bool(brakujace)
+    if odprawa_sesji:
+        zmiana = _dopisz_odprawe(dane, odprawa(agent)) or zmiana
+    if not zmiana:
+        return istniejacy or "", False
     return json.dumps(dane, ensure_ascii=False, indent=2) + "\n", True
+
+
+def _dopisz_odprawe(dane: dict, polecenie: str) -> bool:
+    """Hook `SessionStart` z naszym poleceniem — raz. Cudze hooki zostają; nasz poznajemy po `sf-kit … whoami`.
+    Zły kształt `hooks` = nie ruszamy (jak przy `permissions`), bo to cudza konfiguracja."""
+    hooki = dane.setdefault("hooks", {})
+    if not isinstance(hooki, dict):
+        raise ZepsutyPlik("pole `hooks` nie jest obiektem")
+    start = hooki.setdefault("SessionStart", [])
+    if not isinstance(start, list):
+        raise ZepsutyPlik("pole `hooks.SessionStart` nie jest listą")
+    for wpis in start:
+        for h in (wpis.get("hooks") or []) if isinstance(wpis, dict) else []:
+            komenda = str(h.get("command") or "") if isinstance(h, dict) else ""
+            if komenda.startswith("sf-kit") and komenda.endswith(" whoami"):
+                if komenda == polecenie:
+                    return False
+                h["command"] = polecenie          # inny agent w tym katalogu → nasze polecenie, bez dubla
+                return True
+    start.append({"hooks": [{"type": "command", "command": polecenie}]})
+    return True
 
 
 PLIK_KATALOGOW = "start-katalogi.json"
@@ -225,11 +261,12 @@ def ma_sekcje(katalog: Path) -> bool:
 
 def przygotuj(katalog: Path, *, org_slug: str, org_nazwa: str, readme: Path,
               agent: str | None, kim_pisze: str | None = None,
-              podpis: str | None = None, profil: str | None = None, przeglad: str = "") -> list[str]:
+              podpis: str | None = None, profil: str | None = None, przeglad: str = "",
+              tozsamosc: str = "") -> list[str]:
     """Zapisz pliki w `katalog`. Zwraca linie raportu dla człowieka (co zrobiono)."""
     raport: list[str] = []
     sekcja = instrukcja(org_slug=org_slug, org_nazwa=org_nazwa, readme=readme, agent=agent,
-                        kim_pisze=kim_pisze, podpis=podpis, profil=profil, przeglad=przeglad)
+                        kim_pisze=kim_pisze, podpis=podpis, profil=profil, przeglad=przeglad, tozsamosc=tozsamosc)
     for nazwa in PLIKI_INSTRUKCJI:
         plik = katalog / nazwa
         stary = plik.read_text(encoding="utf-8") if plik.exists() else None
@@ -246,7 +283,7 @@ def przygotuj(katalog: Path, *, org_slug: str, org_nazwa: str, readme: Path,
     ustawienia = katalog / ".claude" / "settings.json"
     stary = ustawienia.read_text(encoding="utf-8") if ustawienia.exists() else None
     try:
-        nowy, zmiana = dopisz_regule(stary)
+        nowy, zmiana = dopisz_regule(stary, agent=agent, odprawa_sesji=bool(tozsamosc))
     except ZepsutyPlik as blad:
         raport.append(f"  .claude/settings.json  NIE ZMIENIONY ({blad}) — dopisz ręcznie "
                       f"do \"permissions\": {{\"allow\": [...]}} reguły {', '.join(chr(34) + r + chr(34) for r in REGULY)}")
@@ -254,5 +291,5 @@ def przygotuj(katalog: Path, *, org_slug: str, org_nazwa: str, readme: Path,
     if zmiana:
         ustawienia.parent.mkdir(parents=True, exist_ok=True)
         ustawienia.write_text(nowy, encoding="utf-8")
-    raport.append(f"  .claude/settings.json  {'dopisane reguły ' + ', '.join(REGULY) if zmiana else 'reguły już były'}")
+    raport.append(f"  .claude/settings.json  {'zaktualizowane: reguły ' + ', '.join(REGULY) + (' i odprawa przy starcie sesji' if tozsamosc else '') if zmiana else 'reguły już były' + (' (odprawa też)' if tozsamosc else '')}")
     return raport

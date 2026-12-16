@@ -136,10 +136,49 @@ def polecenie_init(args) -> int:
                                (_gemini_zainstaluj, getattr(args, "gemini", False))) if wl]
     if not (pakiety and magazyn_klucza.wczytaj()):
         # Kit już skonfigurowany + `--claude`/`--codex` = tylko pakiety, bez ekranu agentów (SF-201/203).
-        kod = onboarding.polecenie(args, ochrona=_wlacz_ochrone_repozytorium, jak_wolac=_jak_wolac)
+        kod = onboarding.polecenie(args, ochrona=_wlacz_ochrone_repozytorium, jak_wolac=_jak_wolac,
+                                   przygotuj_katalog=lambda: _start_w_katalogu_pracy(args))
         if kod != 0:
             return kod
     return max([f() for f in pakiety], default=0)
+
+
+def _samokontrola_pliku_startowego(toz: tozsamosc.Tozsamosc, katalog: Path | None = None) -> str | None:
+    """SF-678: czy w katalogu pracy jest aktualny plik startowy. Katalog domowy pomijamy (tam `start` odmawia)."""
+    from . import plik_startowy, start
+    katalog = (katalog or Path.cwd()).resolve()
+    if katalog == Path.home().resolve() or katalog.parent == katalog:
+        return None
+    tresc = next((p.read_text(encoding="utf-8", errors="replace") for p in (katalog / n for n in start.PLIKI_INSTRUKCJI)
+                  if p.is_file()), None)
+    stan = plik_startowy.stan_pliku(tresc, email=toz.konto_email, nazwa=toz.konto_nazwa, kit=WERSJA)
+    return {"ok": f"plik startowy: aktualny ({katalog})",
+            "brak": f"plik startowy: BRAK w {katalog} — uruchom `sf-kit start`, żeby asystent pamiętał, kim jest, po nowej sesji",
+            "stary": "plik startowy: z innej wersji Kita — uruchom `sf-kit start`, żeby go odświeżyć",
+            "inne_konto": "plik startowy: zapisany dla INNEGO konta — uruchom `sf-kit start` tym agentem"}[stan]
+
+
+def _plik_startowy(konf, args, org: tozsamosc.Organizacja, toz: tozsamosc.Tozsamosc) -> str:
+    """SF-678: tożsamość do sekcji Kita — z `GET /me` (konto, uprawnienia w Organizacji domyślnej) i ustawień Kita."""
+    from . import plik_startowy
+    return plik_startowy.sekcja(
+        nazwa=toz.konto_nazwa or org.agent_slug or "asystent", email=toz.konto_email,
+        profil=getattr(konf, "profil", None), agent=getattr(args, "agent", None),
+        pracuje_dla=getattr(konf, "pracuje_dla", None), org_nazwa=org.nazwa or org.slug, org_slug=org.slug,
+        uprawnienia=list(org.uprawnienia), rola=org.rola, kit=WERSJA)
+
+
+def _start_w_katalogu_pracy(args) -> int:
+    """SF-678: `sf-kit start` w bieżącym katalogu po `init` / `agent-napraw` — plik startowy tożsamości. Odmowa
+    (katalog domowy) i błąd sieci kończą się zdaniem dla człowieka, nigdy wyjątkiem: zapis agenta już się udał."""
+    import argparse
+    try:
+        return polecenie_start(argparse.Namespace(katalog=None, odswiez=False, agent=getattr(args, "agent", None),
+                                                  org=None))
+    except (SystemExit, Exception) as blad:              # noqa: BLE001 — init nie może się wywrócić na pliku startowym
+        print(f"Pliku startowego nie przygotowałem ({blad}). W folderze pracy uruchom `{_jak_wolac()} start`.",
+              file=sys.stderr)
+        return 1
 
 
 def _codex_zainstaluj() -> int:
@@ -323,6 +362,9 @@ def polecenie_whoami(args) -> int:
     if toz.klucz_prefiks:
         zaw = " · ZAWĘŻONY" if toz.klucz_zawezony else ""
         print(f"klucz w SF:   {toz.klucz_prefiks} · scope {toz.klucz_scope}{zaw}")
+    linia_startu = _samokontrola_pliku_startowego(toz)
+    if linia_startu:
+        print(linia_startu)
     print(f"\nOrganizacje:\n{tozsamosc.lista_do_pokazania(toz.organizacje)}")
 
     try:
@@ -562,7 +604,8 @@ def _start_odswiez(args) -> int:
         raport = start.przygotuj(k, org_slug=org.slug, org_nazwa=org.nazwa or org.slug,
                                  readme=instalacja.katalog_tego_kodu() / "AGENT.md", agent=getattr(args, "agent", None),
                                  kim_pisze=tozsamosc.kim_pisze(toz), podpis=tozsamosc.regula_podpisu(toz),
-                                 profil=konf.profil, przeglad=_przeglad_dla(konf.profil))
+                                 profil=konf.profil, przeglad=_przeglad_dla(konf.profil),
+                                 tozsamosc=_plik_startowy(konf, args, org, toz))
         # Niespójne znaczniki: plik zostaje bez zmian, ale człowiek MUSI to zobaczyć (AU-1 U1, 0.25.1).
         odmowy = [linia for linia in raport if "NIE ZMIENIONY" in linia]
         print(f"Przegląd Kita {WERSJA} {'odświeżony' if not odmowy else 'odświeżony CZĘŚCIOWO'}: {k}")
@@ -600,7 +643,8 @@ def polecenie_start(args) -> int:
                                  kim_pisze=tozsamosc.kim_pisze(toz),
                                  podpis=tozsamosc.regula_podpisu(toz),
                                  profil=getattr(konf, "profil", None),
-                                 przeglad=_przeglad_dla(getattr(konf, "profil", None)))
+                                 przeglad=_przeglad_dla(getattr(konf, "profil", None)),
+                                 tozsamosc=_plik_startowy(konf, args, org, toz))
     except OSError as blad:
         print(f"Nie udało się zapisać plików w {katalog}: {blad}", file=sys.stderr)
         return 1
@@ -3705,7 +3749,7 @@ def polecenie_wpis(args) -> int:
         # przedstawić zapisanego wpisu jako nieudanego.
         _wyslij_wiadomosc(klient, args.do, tresc or "(wpis z załącznikami)")
 
-    _pokaz_sprawe(konf, sprawa_id, asystent.numer_sprawy(sprawa),
+    _pokaz_sprawe(konf, sprawa_id, asystent.numer_sprawy(sprawa), org=_org_sprawy(sprawa, klient),
                   co_dalej="Wpis dodany.")
     return 0
 
@@ -3762,7 +3806,7 @@ def polecenie_raport(args) -> int:
             return 1
         print(f"Nie udało się dodać raportu: {powod or blad}", file=sys.stderr)
         return 1
-    _pokaz_sprawe(konf, sprawa_id, asystent.numer_sprawy(sprawa), co_dalej="Raport dodany.")
+    _pokaz_sprawe(konf, sprawa_id, asystent.numer_sprawy(sprawa), org=_org_sprawy(sprawa, klient), co_dalej="Raport dodany.")
     return 0
 
 
@@ -3921,7 +3965,7 @@ def polecenie_zalacz(args) -> int:
         print(str(blad), file=sys.stderr)
         return 1
     print(f"Wysłane pliki: {len(args.pliki)}")
-    _pokaz_sprawe(konf, str(sprawa["id"]), asystent.numer_sprawy(sprawa), co_dalej="Gotowe.")
+    _pokaz_sprawe(konf, str(sprawa["id"]), asystent.numer_sprawy(sprawa), org=_org_sprawy(sprawa, klient), co_dalej="Gotowe.")
     return 0
 
 
@@ -4001,7 +4045,7 @@ def polecenie_odpowiedz(args) -> int:
     else:
         co = ("Wiadomość wysłana do klienta (widoczna na zewnątrz"
               + (f", pliki: {len(pliki)}" if pliki else "") + ").")
-    _pokaz_sprawe(konf, sprawa_id, asystent.numer_sprawy(sprawa), co_dalej=co)
+    _pokaz_sprawe(konf, sprawa_id, asystent.numer_sprawy(sprawa), org=_org_sprawy(sprawa, klient), co_dalej=co)
     return 0
 
 
@@ -4164,7 +4208,7 @@ def polecenie_tresc_wersja(args) -> int:
             return 1
 
     print(f"Wersja v{n} wysłana jako {nazwa} (wpis z opisem zmian).")
-    _pokaz_sprawe(konf, sprawa_id, asystent.numer_sprawy(sprawa),
+    _pokaz_sprawe(konf, sprawa_id, asystent.numer_sprawy(sprawa), org=_org_sprawy(sprawa, klient),
                   co_dalej="Kolejna wersja: sf-kit tresc-wersja "
                            f"{asystent.numer_sprawy(sprawa) or sprawa_id} {args.plik}")
     return 0
@@ -5824,6 +5868,8 @@ def polecenie_agent_napraw(args) -> int:
     print(f"  rodzaj: {wynik.get('kind')}   slug: {wynik.get('agent_slug') or 'brak'}")
     print(f"  katalog boardu: {wynik.get('board_root') or 'kanon ze sluga'}")
     print(f"\nUprawnień to NIE zmienia — te nadaje `{_jak_wolac()} nadaj {args.konto}`.")
+    # SF-678: plik startowy powstaje na maszynie TEGO agenta (tu powstałby z tożsamością wołającego).
+    print(f"Na maszynie tego agenta: `sf-kit start` w katalogu pracy (albo `sf-kit update`) odświeży plik startowy.")
     return 0
 
 
