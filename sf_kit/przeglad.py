@@ -63,8 +63,10 @@ LACZONE = (
      "potwierdzenie (`rezerwacje`, `rezerwacja <id>`)"),
     (("odpowiedz", "poczta"), "odpowiedz w ISTNIEJĄCEJ sprawie: wpis na zewnątrz / notatka --wewn (`odpowiedz`) / "
                               "e-mail w wątku: wiadomości sprawy, szkic odpowiedzi → akcept albo wysyłka (`poczta`, SF-491)"),
-    (("flota", "komponenty"), "agenci tej Organizacji, `flota wersje`, `flota rejestr PLIK` (`flota`) / rejestr komponentów SF "
-                              "z rejestrów w kodzie: moduły, kontrakty, konektory, kanały, uprawnienia (`komponenty`, superadmin)"),
+    (("flota", "komponenty", "organizator"),
+     "agenci tej Organizacji, `flota wersje`, `flota rejestr PLIK` (`flota`) / rejestr komponentów SF "
+     "z rejestrów w kodzie: moduły, kontrakty, konektory, kanały, uprawnienia (`komponenty`, superadmin) / "
+     "organizator ruchu: reguła przyjęcia spraw, sprawy bez opiekuna (`organizator`, SF-674)"),
     (("relacje", "przypnij", "odepnij"), "sprawa w sprawie: co sprawa zawiera i czego jest częścią; przypnij / odepnij relację"),
     (("wpis", "alert"), "dopisz postęp albo odpowiedź do sprawy (`wpis`) / alert czujki: blok w Konsoli + push → e-mail → SMS "
                         "u członków Organizacji, ślad na sprawie (`alert`)"),

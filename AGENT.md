@@ -2117,6 +2117,33 @@ Ten rozdział zostanie wtedy uzupełniony.
 
 ---
 
+### 10d. Organizator ruchu: kto przyjmuje nową sprawę (SF-674, 0.25.2)
+
+`sf-kit pomoc organizator`. W każdej Organizacji obowiązuje jedna reguła przyjęcia spraw. Każda nowa sprawa założona
+przez kogoś spoza floty (klient, jego asystent, formularz, mail) dostaje w chwili utworzenia:
+- opiekuna;
+- obserwujących;
+- licznik pierwszej odpowiedzi;
+- zadanie „Przyjmij i rozpisz” dla opiekuna.
+
+Po terminie bez publicznej odpowiedzi opiekun i koordynator dostają powiadomienie. Organizacja bez własnej reguły ma
+domyślną: opiekun = koordynator (bez niego owner/admin), 2 h robocze (pn–pt 8–17).
+
+```bash
+sf-kit --org formarketing organizator                       # reguła (albo „domyślna”)
+sf-kit --org formarketing organizator --opiekun k@firma.pl --czas-h 4 --obserwujacy a@firma.pl,b@firma.pl
+sf-kit --org formarketing organizator --opiekun -           # z powrotem koordynator
+sf-kit --org formarketing organizator --bez-opiekuna [--sprawdz]   # otwarte sprawy bez opiekuna > doba (cel: 0)
+```
+Zmienia właściciel, administrator albo koordynator Organizacji (inaczej 403). `--tor` i `--opis` zapisują tor docelowy
+i opis Organizacji dla agentów (trasowanie po torze to etap 2). Kody wyjścia:
+- 0: odczyt albo zapis udany;
+- 1: SF odmówił;
+- 2: złe argumenty, bez zapytania do SF;
+- 3: `--bez-opiekuna --sprawdz` znalazł sprawy.
+
+---
+
 ### 10c. Co mierzy pomiar własny stron (SF-670, 0.25.1)
 
 `sf-kit pomoc "co mierzy pomiar"`. Pomiar własny SF to licznik w widgecie zgód (`zgody.js`). Beacon trafia do

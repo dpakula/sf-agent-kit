@@ -555,6 +555,23 @@ class Klient:
         odp = self._wywolaj("POST", f"sites/{urllib.parse.quote(site_id, safe='')}/zgody/konfiguracja", cialo=cialo)
         return odp if isinstance(odp, dict) else {}
 
+    # ── organizator ruchu (SF-674) ───────────────────────────────────────────
+
+    def organizator(self) -> dict:
+        """`GET /organizacja/organizator` — reguła przyjęcia spraw (domyślna, gdy Organizacja nie ustawiła własnej)."""
+        odp = self._wywolaj("GET", "organizacja/organizator")
+        return odp if isinstance(odp, dict) else {}
+
+    def organizator_ustaw(self, cialo: dict) -> dict:
+        """`PUT /organizacja/organizator` — pola pominięte zostają (owner/admin/koordynator)."""
+        odp = self._wywolaj("PUT", "organizacja/organizator", cialo=cialo)
+        return odp if isinstance(odp, dict) else {}
+
+    def organizator_bez_opiekuna(self) -> dict:
+        """`GET /organizacja/organizator/bez-opiekuna` — otwarte sprawy bez prowadzącego starsze niż doba."""
+        odp = self._wywolaj("GET", "organizacja/organizator/bez-opiekuna")
+        return odp if isinstance(odp, dict) else {}
+
     def odczyt_pomiaru(self, sciezka: str) -> dict:
         """SF-608: jedna z tras pomiaru strony (`pomiar_stron.sciezki`) — tylko GET, odpowiedź bez zmian."""
         odp = self._wywolaj("GET", sciezka)

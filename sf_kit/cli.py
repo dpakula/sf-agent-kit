@@ -37,7 +37,7 @@ from . import konsola
 from . import koordynacja
 from . import nawyki
 from . import kolejka
-from . import kalendarz, pomiar_stron
+from . import kalendarz, organizator, pomiar_stron
 from . import zrodla_danych
 from . import poczta as mod_poczta
 from . import statki_floty
@@ -4695,6 +4695,45 @@ def polecenie_sklep_lustro(args) -> int:
     return 0
 
 
+def polecenie_organizator(args) -> int:
+    """SF-674: organizator ruchu Organizacji — reguła przyjęcia spraw (odczyt, zmiana) i sprawy bez opiekuna.
+
+    Kod 0 = odczyt/zapis udany (przy `--bez-opiekuna`: także gdy lista niepusta — to raport), 1 = SF odmówił albo nie
+    odpowiedział, 2 = złe argumenty (bez zapytania), 3 = `--bez-opiekuna` znalazł sprawy (do skryptów: `--sprawdz`)."""
+    try:
+        zmiany = organizator.cialo(opiekun=args.opiekun, obserwujacy=args.obserwujacy, czas_h=args.czas_h,
+                                   tor=args.tor, opis=args.opis, wlacz=args.wlacz, wylacz=args.wylacz)
+    except organizator.ZleWejscie as blad:
+        print(str(blad), file=sys.stderr)
+        return 2
+    konf = konfiguracja.wczytaj()
+    klient, org = _klient_i_organizacja(konf, args)
+    try:
+        if args.bez_opiekuna:
+            odp = klient.organizator_bez_opiekuna()
+            print(json.dumps(odp, ensure_ascii=False, indent=2) if args.json
+                  else "\n".join(organizator.linie_bez_opiekuna(odp, organizacja=org.slug)))
+            return 3 if (args.sprawdz and odp.get("sprawy")) else 0
+        odp = klient.organizator_ustaw(zmiany) if zmiany else klient.organizator()
+    except ZlyKlucz as blad:
+        print(str(blad), file=sys.stderr)
+        return 1
+    except BladAPI as blad:
+        if blad.kod == 404:
+            print(f"Ta wersja SalesForge nie ma jeszcze organizatora ruchu (SF-674) — Organizacja {org.slug}.",
+                  file=sys.stderr)
+        elif blad.kod == 403:
+            print("Regułę zmienia właściciel, administrator albo koordynator Organizacji (403).", file=sys.stderr)
+        else:
+            print(f"SalesForge odmówił ({blad.kod}): {blad}", file=sys.stderr)
+        return 1
+    print(json.dumps(odp, ensure_ascii=False, indent=2) if args.json
+          else "\n".join(organizator.linie_reguly(odp, organizacja=org.slug)))
+    if zmiany and not args.json:
+        print(f"\nZapisano: {', '.join(sorted(zmiany))}.")
+    return 0
+
+
 def polecenie_pomiar_stron(args) -> int:
     """SF-608: pomiar stron bez przeglądarki — szereg, kampanie, dziennik zmian i statystyki zgód jednej albo kilku stron.
 
@@ -6453,6 +6492,22 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                     help="(SF-670) pełne tabele: ekrany/podstrony, czas na ekranie, kliknięte elementy, ścieżki do "
                          "formularza, odsyłacze, urządzenia — co mierzymy: sf-kit pomoc „co mierzy pomiar”")
     ps.set_defaults(funkcja=polecenie_pomiar_stron)
+    og = pod.add_parser("organizator", help="[koordynator] organizator ruchu Organizacji: reguła przyjęcia spraw (opiekun, "
+                                            "obserwujący, czas pierwszej odpowiedzi), sprawy bez opiekuna (SF-674)")
+    og.add_argument("--opiekun", default=None, metavar="EMAIL|-", help="opiekun nowej sprawy; `-` = reguła domyślna (koordynator)")
+    og.add_argument("--obserwujacy", default=None, metavar="A,B|-", help="obserwujący domyślni po przecinku; `-` = żadni")
+    og.add_argument("--czas-h", dest="czas_h", type=float, default=None, metavar="H",
+                    help="czas pierwszej odpowiedzi w godzinach roboczych (pn–pt 8–17)")
+    og.add_argument("--tor", default=None, metavar="NAZWA|-", help="tor/statek docelowy (zapis; trasowanie = etap 2)")
+    og.add_argument("--opis", default=None, metavar="TEKST|-", help="czego dotyczy ta Organizacja (dla agentów)")
+    og_wl = og.add_mutually_exclusive_group()
+    og_wl.add_argument("--wlacz", action="store_true", help="włącz regułę")
+    og_wl.add_argument("--wylacz", action="store_true", help="wyłącz regułę (nowe sprawy bez opiekuna z reguły!)")
+    og.add_argument("--bez-opiekuna", dest="bez_opiekuna", action="store_true",
+                    help="otwarte sprawy bez opiekuna starsze niż doba (kryterium odbioru: 0)")
+    og.add_argument("--sprawdz", action="store_true", help="przy --bez-opiekuna: kod 3, gdy lista niepusta")
+    og.add_argument("--json", action="store_true")
+    og.set_defaults(funkcja=polecenie_organizator)
     kp = pod.add_parser("komponenty", help="[koordynator] rejestr komponentów SF z rejestrów w kodzie: moduły, kontrakty, "
                                            "konektory, kanały, uprawnienia… (superadmin)")
     kp.add_argument("--rodzaj", default=None, metavar="LISTA", help="np. modul,kanal,konektor (kody z odpowiedzi `rodzaje`)")

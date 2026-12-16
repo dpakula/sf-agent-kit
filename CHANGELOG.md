@@ -2,6 +2,15 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.2 (kandydat 16.12.2026, nad 0.25.1) — organizator ruchu (SF-674)
+
+- **`sf-kit organizator` (SF-674 etap 1, Damian 15.12: „zgłoszenie bez opiekuna to kardynalny błąd”):**
+  - Odczyt reguły przyjęcia spraw Organizacji: opiekun, obserwujący domyślni, czas pierwszej odpowiedzi w godzinach roboczych, tor, opis. Organizacja bez własnej reguły dostaje domyślną i Kit mówi to wprost.
+  - Zmiana flagami `--opiekun`, `--obserwujacy`, `--czas-h`, `--tor`, `--opis`, `--wlacz`/`--wylacz`. Wysyłane są tylko podane pola, a `-` czyści pole.
+  - `--bez-opiekuna [--sprawdz]` pokazuje otwarte sprawy bez opiekuna starsze niż doba (kryterium odbioru: 0).
+  - Trasy SF: `GET/PUT /organizacja/organizator` i `GET …/bez-opiekuna`. SF bez nich (404) daje komunikat „ta wersja SalesForge nie ma jeszcze organizatora ruchu”.
+- **Pomoc:** temat „Organizator ruchu” w AGENT.md § 10d.
+
 ## 0.25.1 (kandydat 15.12.2026, nad 0.25.0) — pomiar stron: ekrany, czas na ekranie, kliknięte elementy (SF-670)
 
 - **`pomiar-stron` czyta zachowanie na stronie (SF-670, Damian 15.12: „które podstrony są otwierane, które elementy klikane”):** piąta trasa `GET /pomiar-stron/{id}/zachowanie`. W podsumowaniu jest linia „zachowanie”: odsłony, średni czas na ekranie, udział wejść ze zgodą, top 5 ekranów, top 5 elementów i najczęstsza ścieżka do formularza. Nowa flaga `--zachowanie` drukuje pełne tabele: ekrany, elementy z rozbiciem na ekrany, ścieżki, odsyłacze i urządzenia. W `--json` jest część `zachowanie`; kształt `zbieracz-1.0.0` się nie zmienia, nowy klucz tylko dochodzi.
