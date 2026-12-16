@@ -88,7 +88,7 @@ class TestPrzygotuj(unittest.TestCase):
                 self.assertLess(t.index("## Kim jesteś"), t.index("## Człowiek mówi"), n)
                 self.assertLess(t.index("# Praca w SalesForge"), t.index("## Kim jesteś"), n)
             ust = json.loads((k / ".claude" / "settings.json").read_text(encoding="utf-8"))
-            self.assertEqual(ust["hooks"]["SessionStart"], [{"hooks": [{"type": "command", "command": "sf-kit --agent jose whoami"}]}])
+            self.assertEqual(ust["hooks"]["SessionStart"], [{"hooks": [{"type": "command", "command": start.odprawa("jose")}]}])
 
     def test_odprawa_raz_i_cudze_hooki_zostaja(self):
         with tempfile.TemporaryDirectory() as d:
@@ -102,6 +102,26 @@ class TestPrzygotuj(unittest.TestCase):
             self.assertEqual(sum(h["command"].endswith(" whoami") for w in start_ for h in w["hooks"]), 1)
             tresc = (k / ".claude" / "settings.json").read_text(encoding="utf-8")
             self.assertFalse(start.dopisz_regule(tresc, agent="jose", odprawa_sesji=True)[1], "drugi przebieg = bez zmian")
+
+    def test_cudzy_hook_z_koncowka_whoami_zostaje(self):
+        """Bramka 0.25.3, żółte N6: rozpoznajemy tylko własny hook (polecenie Kita), nie każdy `… whoami`."""
+        with tempfile.TemporaryDirectory() as d:
+            k = Path(d); (k / ".claude").mkdir()
+            cudzy = {"hooks": [{"type": "command", "command": "./narzedzie whoami"}]}
+            (k / ".claude" / "settings.json").write_text(json.dumps({"hooks": {"SessionStart": [cudzy]}}), encoding="utf-8")
+            self._przygotuj(k, plik_startowy.sekcja(**DANE))
+            start_ = json.loads((k / ".claude" / "settings.json").read_text(encoding="utf-8"))["hooks"]["SessionStart"]
+            self.assertEqual(start_[0], cudzy)
+            self.assertEqual(len(start_), 2)
+
+    def test_odprawa_bez_kita_w_path_pelna_sciezka(self):
+        from unittest import mock
+        with mock.patch("shutil.which", return_value=None):
+            pol = start.odprawa("jose")
+        self.assertTrue(pol.endswith('sf-kit" --agent jose whoami'), pol)
+        self.assertTrue(start._NASZA_ODPRAWA.search(pol))
+        self.assertTrue(start._NASZA_ODPRAWA.search("sf-kit whoami"))
+        self.assertFalse(start._NASZA_ODPRAWA.search("./narzedzie whoami"))
 
     def test_bez_tozsamosci_bez_odprawy(self):
         with tempfile.TemporaryDirectory() as d:

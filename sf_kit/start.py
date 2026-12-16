@@ -34,6 +34,7 @@ coś ważnego) — mówimy, co dopisać ręcznie.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from . import sekcja as _sekcja
@@ -163,9 +164,25 @@ class ZepsutyPlik(Exception):
     """`settings.json` istnieje, ale nie jest obiektem JSON — nie nadpisujemy go."""
 
 
-def odprawa(agent: str | None) -> str:
+#: Nasz hook odprawy: polecenie Kita (gołe `sf-kit` albo ścieżka kończąca się na `sf-kit`) + ` whoami` na końcu.
+#: Cudzy hook z podobną końcówką (`./narzedzie whoami`) nie pasuje i zostaje nietknięty (bramka 0.25.3, żółte N6).
+_NASZA_ODPRAWA = re.compile(r'(?:^|[\s/\\"])sf-kit"?(?:\s+--agent\s+\S+)?\s+whoami$')
+
+
+def polecenie_kita() -> str:
+    """`sf-kit`, gdy jest w PATH; inaczej Python + pełna ścieżka skryptu Kita — hook musi się wykonać bez PATH
+    (bramka 0.25.3, żółte 2: `./sf-kit` z `_jak_wolac` nie zadziała z katalogu pracy)."""
+    import shutil
+    import sys
+    if shutil.which("sf-kit"):
+        return "sf-kit"
+    from . import instalacja
+    return f'"{sys.executable}" "{instalacja.katalog_tego_kodu() / "sf-kit"}"'
+
+
+def odprawa(agent: str | None, kit: str | None = None) -> str:
     """SF-678: polecenie hooka `SessionStart` — wynik `whoami` trafia do kontekstu każdej nowej sesji Claude Code."""
-    return "sf-kit" + (f" --agent {agent}" if agent else "") + " whoami"
+    return (kit or polecenie_kita()) + (f" --agent {agent}" if agent else "") + " whoami"
 
 
 def dopisz_regule(istniejacy: str | None, *, agent: str | None = None, odprawa_sesji: bool = False) -> tuple[str, bool]:
@@ -207,7 +224,7 @@ def _dopisz_odprawe(dane: dict, polecenie: str) -> bool:
     for wpis in start:
         for h in (wpis.get("hooks") or []) if isinstance(wpis, dict) else []:
             komenda = str(h.get("command") or "") if isinstance(h, dict) else ""
-            if komenda.startswith("sf-kit") and komenda.endswith(" whoami"):
+            if _NASZA_ODPRAWA.search(komenda):
                 if komenda == polecenie:
                     return False
                 h["command"] = polecenie          # inny agent w tym katalogu → nasze polecenie, bez dubla
