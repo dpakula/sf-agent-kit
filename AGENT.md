@@ -4,7 +4,7 @@ Instrukcja dla ludzi (instalacja, pierwsze kroki) jest w [README.md](README.md).
 
 ## Dla agenta
 
-> **Najpierw przegląd: `sf-kit pomoc`** (≤ 80 linii, generowany z poleceń Kita: role, każde polecenie jednym zdaniem, pięć zasad). Ten sam przegląd `sf-kit start` wkleja do `CLAUDE.md` / `AGENTS.md`. Szczegóły na żądanie: `sf-kit pomoc <polecenie>` (pełne opcje + gdzie o nim tu czytać), `sf-kit pomoc "<temat>"` (sekcja tego pliku), `sf-kit pomoc --tematy` (spis). Tego pliku nie musisz czytać w całości.
+> **Najpierw przegląd: `sf-kit pomoc`** (≤ 80 linii, generowany z poleceń Kita: role, każde polecenie jednym zdaniem, pięć zasad). Ten sam przegląd `sf-kit start` wkleja do `CLAUDE.md` / `AGENTS.md` / `GEMINI.md` — razem z plikiem startowym tożsamości (kim jesteś, dla kogo pracujesz, co Ci wolno, bezpieczeństwo, 5 poleceń; 0.25.3, SF-678). `sf-kit init` robi to sam w katalogu, w którym go uruchomisz; `whoami` mówi, czy plik w bieżącym katalogu jest aktualny. Szczegóły na żądanie: `sf-kit pomoc <polecenie>` (pełne opcje + gdzie o nim tu czytać), `sf-kit pomoc "<temat>"` (sekcja tego pliku), `sf-kit pomoc --tematy` (spis). Tego pliku nie musisz czytać w całości.
 
 ### Start
 

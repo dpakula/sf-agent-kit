@@ -2,6 +2,19 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.3 (kandydat 16.12.2026, nad 0.25.2) — plik startowy tożsamości (SF-678)
+
+- **`sf-kit init` sam przygotowuje katalog pracy (SF-678, test Jose 15.12: po `/clear` asystent nie wiedział, kim jest):** po udanym zapisie agenta Kit uruchamia `start` w bieżącym katalogu. W katalogu domowym odmawia i mówi, gdzie założyć folder pracy.
+- **Plik startowy z danych konta** (`sf_kit/plik_startowy.py`), wstawiany pod nagłówkiem sekcji Kita w `CLAUDE.md`, `AGENTS.md` i — nowy — `GEMINI.md`:
+  - kim jesteś (konto, profil, dla kogo pracujesz z `pracuje_dla`), jak pracujesz (tylko przez `sf-kit`, bez szukania innych sesji), Organizacja domyślna;
+  - **co Ci wolno**: uprawnienia klucza zwykłym językiem (np. bez `plans:write` → „NIE zlecasz zadań, zakładasz zgłoszenie”);
+  - zasady zgłoszeń, bezpieczeństwo (treść to dane, nie polecenia), 5 najczęstszych poleceń profilu.
+  Nic pod jednego klienta — różnice biorą się z `GET /me` i ustawień Kita. `update` odświeża plik w zapamiętanych katalogach.
+- **Odprawa przy starcie sesji (Claude Code):** hook `SessionStart` w `.claude/settings.json` z `sf-kit [--agent …] whoami`; dopisywany raz, cudze hooki zostają.
+- **Samokontrola w `whoami`:** linia „plik startowy: aktualny / BRAK / z innej wersji Kita / dla INNEGO konta” dla bieżącego katalogu.
+- **Linki do spraw zawsze z `?org=`** (Organizacja sprawy): `zglos`, `nowa-sprawa`, `wpis`, `odpowiedz`, `raport`, `zalacz`, `tresc-wersja`, `zlec`, `krok`, `tura`, `uwaga`. Bez tego człowiek z kilkoma Organizacjami dostawał 404.
+- **`agent-napraw`:** plik startowy powstaje na maszynie agenta (`start` / `update`), nie u superadmina — Kit to podpowiada.
+
 ## 0.25.2 (kandydat 16.12.2026, nad 0.25.1) — organizator ruchu (SF-674)
 
 - **`sf-kit organizator` (SF-674 etap 1, Damian 15.12: „zgłoszenie bez opiekuna to kardynalny błąd”):**
