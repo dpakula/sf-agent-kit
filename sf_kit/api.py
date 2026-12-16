@@ -468,7 +468,11 @@ class Klient:
         cialo: dict = {"status": status}
         if wersja is not None:
             cialo["version"] = wersja
-        return self._wywolaj("PATCH", f"tasks/{task_id}", cialo=cialo)
+        wynik = self._wywolaj("PATCH", f"tasks/{task_id}", cialo=cialo)
+        # C5 (ADVERTPR-1220): lokalny ślad dla kolektora kosztów — po UDANEJ zmianie, nigdy nie psuje wyniku.
+        from . import slad_zadan
+        slad_zadan.zapisz(task_id, status, wynik if isinstance(wynik, dict) else None)
+        return wynik
 
     # ── sprawy: profil ASYSTENT (v0.3) ──────────────────────────────────────────
 
