@@ -93,6 +93,15 @@ def _klient_i_organizacja(konf: konfiguracja.Konfiguracja,
     return klient, org
 
 
+def _org_sprawy(sprawa: dict | None, klient=None) -> str | None:
+    """SF-678: Organizacja do `?org=` w linku sprawy — ze sprawy (`tenant_id`), inaczej Organizacja klienta, w której
+    sprawę założono albo przeczytano. Uuid wystarcza: SF rozpoznaje `?org=` po slugu i po uuid."""
+    for klucz in ("tenant_id", "tenant_uuid"):
+        if isinstance(sprawa, dict) and sprawa.get(klucz):
+            return str(sprawa[klucz])
+    return getattr(klient, "organizacja", None) or None
+
+
 def _klient_organizacja_tozsamosc(
         konf: konfiguracja.Konfiguracja,
         args=None) -> tuple[Klient, tozsamosc.Organizacja, tozsamosc.Tozsamosc]:
@@ -1562,7 +1571,7 @@ def polecenie_zlec(args) -> int:
             "doreczone": doreczone, "ostrzezenia": zadanie.get("ostrzezenia") or [], "uwagi": uwagi_,
             "tryb": zadanie.get("tryb_wykonania") or tryb, "tryb_obnizony": bool(zadanie.get("tryb_obnizony"))}))
         return 0
-    print(f"  {asystent.adres_sprawy(str(sprawa['id']), baza=konf.adres)}")
+    print(f"  {asystent.adres_sprawy(str(sprawa['id']), baza=konf.adres, org=_org_sprawy(sprawa, klient))}")
     print(f"\nWynik pojawi się na tej sprawie. Sprawdź: "
           f"{_jak_wolac()} odbierz {zadanie.get('external_id')}")
     return 0
@@ -2150,9 +2159,9 @@ def _opis_z_wejscia(args) -> str | None:
         raise SystemExit(nawyki.blad(args, str(blad), 2)) from None
 
 
-def _pokaz_sprawe(konf, sprawa_id: str, numer: str, *, co_dalej: str) -> None:
+def _pokaz_sprawe(konf, sprawa_id: str, numer: str, *, co_dalej: str, org: str | None) -> None:
     print(f"\nSprawa: {numer or sprawa_id}")
-    print(f"Adres:  {asystent.adres_sprawy(sprawa_id, baza=konf.adres)}")
+    print(f"Adres:  {asystent.adres_sprawy(sprawa_id, baza=konf.adres, org=org)}")
     print(f"\n{co_dalej}")
 
 
@@ -2423,7 +2432,7 @@ def polecenie_krok_nowy(args) -> int:
             print(f"UWAGA krok: {b}", file=sys.stderr)
     print(f"{asystent.numer_sprawy(krok) or sid}  {args.tytul or krok.get('title') or ''}".strip())
     if sid:
-        print(asystent.adres_sprawy(str(sid), baza=konf.adres), file=sys.stderr)
+        print(asystent.adres_sprawy(str(sid), baza=konf.adres, org=_org_sprawy(krok, klient)), file=sys.stderr)
     return 3 if braki else 0
 
 
@@ -2628,7 +2637,7 @@ def polecenie_tura_zamknij(args) -> int:
             cel, zamknac = klient.sprawa(str(nowy.get("ticket_id") or nowy.get("id"))), True
             wynik.zapisane.append(f"nowy krok {asystent.numer_sprawy(cel)}")
         nazwa = asystent.numer_sprawy(cel) or str(cel.get("id"))[:8]
-        wynik.krok = {"id": cel.get("id"), "numer": nazwa, "url": asystent.adres_sprawy(str(cel["id"]), baza=konf.adres)}
+        wynik.krok = {"id": cel.get("id"), "numer": nazwa, "url": asystent.adres_sprawy(str(cel["id"]), baza=konf.adres, org=_org_sprawy(cel, klient))}
         klient.wpis(str(cel["id"]), tresc_wpisu, widocznosc=args.widocznosc)
         wynik.zapisane.append(f"wpis {nazwa}")
         if zamknac:
@@ -3414,7 +3423,7 @@ def _nowa_sprawa(args) -> tuple[int, dict]:
 
     sprawa_id = str(odp.get("ticket_id") or odp.get("id") or "")
     numer = asystent.numer_sprawy(odp) or ""
-    dane.update(ticket_id=sprawa_id, numer=numer, url=asystent.adres_sprawy(sprawa_id, baza=konf.adres),
+    dane.update(ticket_id=sprawa_id, numer=numer, url=asystent.adres_sprawy(sprawa_id, baza=konf.adres, org=_org_sprawy(odp, klient)),
                 przypisany=args.przypisz if przypisany else None, kategoria=kategoria, tagi=[], ostrzezenia=[])
     kod = 0
     for tag, typ in tagi:
@@ -3434,7 +3443,7 @@ def _nowa_sprawa(args) -> tuple[int, dict]:
         except (BladAPI, FileNotFoundError) as blad:
             # Sprawa JUŻ jest — mówimy, czego brakuje, zamiast udawać, że nic nie powstało.
             print(f"Sprawa powstała, ale załączniki NIE poszły: {blad}", file=sys.stderr)
-            _pokaz_sprawe(konf, sprawa_id, numer,
+            _pokaz_sprawe(konf, sprawa_id, numer, org=_org_sprawy(odp, klient),
                           co_dalej="Dołóż pliki: sf-kit zalacz <sprawa> <plik…>")
             dane["ostrzezenia"].append(f"załączniki: {blad}")
             return 1, dane
@@ -3456,7 +3465,7 @@ def _nowa_sprawa(args) -> tuple[int, dict]:
         dane["obserwujacy"] = [a for a in obserwujacy if a not in nieudane]
         if nieudane:
             dane["obserwujacy_nieudani"] = nieudane
-            _pokaz_sprawe(konf, sprawa_id, numer,
+            _pokaz_sprawe(konf, sprawa_id, numer, org=_org_sprawy(odp, klient),
                           co_dalej=f"Dołóż brakujących: sf-kit obserwujacy {numer or sprawa_id} "
                                    f"--dodaj {' '.join(nieudane)}")
             return 1, dane
@@ -3475,7 +3484,7 @@ def _nowa_sprawa(args) -> tuple[int, dict]:
         # Szkic bez tego zdania wygląda jak zgłoszenie, które nie doszło: nie ma maila, nie ma
         # sprawy na liście, nie ma numeru w powiadomieniu. Mówimy wprost, co się stało i jak
         # się domyka — publikacja to akt człowieka: koordynator na zgodę albo panel SF.
-        _pokaz_sprawe(konf, sprawa_id, numer,
+        _pokaz_sprawe(konf, sprawa_id, numer, org=_org_sprawy(odp, klient),
                       co_dalej="To jest SZKIC — nie poszło żadne powiadomienie i sprawy nie ma "
                                "na listach.\nDo obiegu sprawę wprowadza człowiek: koordynator "
                                "poleceniem `sf-kit publikuj --zgoda <wpis>` (zgoda ownera/"
@@ -3484,7 +3493,7 @@ def _nowa_sprawa(args) -> tuple[int, dict]:
                                "wpisami jak zwykle (też po cichu):\n"
                                f"  sf-kit wpis {numer or sprawa_id} --opis notatka.md")
         return kod, dane
-    _pokaz_sprawe(konf, sprawa_id, numer,
+    _pokaz_sprawe(konf, sprawa_id, numer, org=_org_sprawy(odp, klient),
                   co_dalej="Od tej chwili pytania i postęp idą WPISAMI na tej sprawie:\n"
                            f"  sf-kit wpis {numer or sprawa_id} --opis notatka.md")
     return kod, dane
@@ -3583,7 +3592,7 @@ def polecenie_uwaga(args) -> int:
     if katalog and blad:
         uwagi.usun_blad(katalog)                       # wysłany błąd nie pojedzie drugi raz z następną uwagą
     dane = {"ok": True, "ticket_id": sprawa_id, "numer": numer, "org": org.slug,
-            "url": asystent.adres_sprawy(sprawa_id, baza=konf.adres), "z_bledem": bool(blad), "ostrzezenia": []}
+            "url": asystent.adres_sprawy(sprawa_id, baza=konf.adres, org=org.slug), "z_bledem": bool(blad), "ostrzezenia": []}
 
     try:
         typy = konsola.typy_wszystkie(klient)

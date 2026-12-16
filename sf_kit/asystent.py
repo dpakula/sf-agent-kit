@@ -38,9 +38,14 @@ def numer_sprawy(sprawa: dict) -> str:
     return f"{prefiks}-{numer}" if prefiks else str(numer)
 
 
-def adres_sprawy(sprawa_id: str, *, baza: str) -> str:
-    """Adres sprawy w przeglądarce. Liczony, nigdy nie zapisywany — jak `url` boxa w SF."""
-    return f"{baza.rstrip('/')}/tickets/{sprawa_id}"
+def adres_sprawy(sprawa_id: str, *, baza: str, org: str | None) -> str:
+    """Adres sprawy w przeglądarce. Liczony, nigdy nie zapisywany — jak `url` boxa w SF.
+
+    SF-678: zawsze z `?org=` Organizacji SPRAWY (slug albo uuid — SF przyjmuje oba). Bez niego człowiek z kilkoma
+    Organizacjami dostawał 404, gdy w oknie miał wybraną inną. `org` jest obowiązkowe z nazwy, żeby nowe miejsce
+    wypisujące link nie mogło go po cichu pominąć; `None` tylko tam, gdzie Organizacji naprawdę nie znamy."""
+    adres = f"{baza.rstrip('/')}/tickets/{sprawa_id}"
+    return f"{adres}?org={org}" if org else adres
 
 
 def znajdz_sprawe(klient, wskazanie: str) -> dict:
