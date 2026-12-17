@@ -52,6 +52,32 @@ STANY_DO_ODEBRANIA = ("new", "delivered", "failed")
 #: w następnym takcie — dlatego skrzynka oddaje `razem`, żeby dało się powiedzieć „i 47 dalej".
 LIMIT_TAKTU = 5
 
+#: 0.25.3 (AU-1 N1): długość skrótu identyfikatora w wydruku skrzynki — ta sama, którą pokazuje hook konsoli
+#: („1 nowa wiadomość (8ad50191)”), więc człowiek i agent widzą jedną postać.
+DLUGOSC_SKROTU = 8
+
+
+def rozwin_identyfikatory(podane: list[str], znane: list[str]) -> tuple[list[str], list[str]]:
+    """Skróty → pełne identyfikatory z listy znanych (nieodebranych). → (rozwinięte, błędy).
+
+    Pełny identyfikator przechodzi bez zmian (może być spoza listy — `odbierz_wiadomosc` szuka dalej sam).
+    Skrót pasujący do kilku albo do żadnego = błąd: potwierdzenie odbioru NIEWŁAŚCIWEJ wiadomości wygląda
+    identycznie jak poprawne, a odebranej już się nie zobaczy."""
+    rozwiniete, bledy = [], []
+    for p in podane:
+        p = (p or "").strip().lower()
+        if len(p) >= 32:
+            rozwiniete.append(p)
+            continue
+        trafione = [z for z in znane if z.lower().startswith(p)] if p else []
+        if len(trafione) == 1:
+            rozwiniete.append(trafione[0])
+        elif not trafione:
+            bledy.append(f"{p}: brak takiej wiadomości wśród nieodebranych (podaj pełny identyfikator albo --org)")
+        else:
+            bledy.append(f"{p}: pasuje do kilku wiadomości ({', '.join(z[:12] for z in trafione)}) — podaj dłuższy")
+    return rozwiniete, bledy
+
 #: Ranga priorytetu (SF-86). Nieznana wartość = `normal`: nowy priorytet po stronie SF nie ma
 #: prawa wyrzucić wiadomości z kolejki ani wypchnąć jej na sam początek.
 RANGI_PRIORYTETU = {"pilne": 0, "normal": 1, "niski": 2}
@@ -424,7 +450,11 @@ def opis(odebrane: Odebrane) -> str:
         zalega = " [ZALEGA]" if w.get("zalega") else ""
         pilne = " [PILNE]" if w.get("priorytet") == "pilne" else ""
         eskalowana = " [ESKALOWANA]" if w.get("eskalowano_at") else ""
-        czesci.append(f"[{znacznik}] od {w.get('nadawca') or '?'}{pilne}{eskalowana}{zalega}\n"
+        # 0.25.3 (AU-1 N1): skrót identyfikatora — `inbox --odebrane <skrót>` go przyjmuje. Bez tego potwierdzić
+        # odbiór dało się tylko przez `--wszystkie-org --json` (flaga koordynatora).
+        mid = str(w.get("message_id") or "")[:DLUGOSC_SKROTU]
+        identyfikator = f" [{mid}]" if mid else ""
+        czesci.append(f"[{znacznik}]{identyfikator} od {w.get('nadawca') or '?'}{pilne}{eskalowana}{zalega}\n"
                       f"{w.get('body') or ''}")
     if odebrane.ile_dalej:
         czesci.append(f"(i {odebrane.ile_dalej} dalej w skrzynce — przyjdą w następnym takcie)")

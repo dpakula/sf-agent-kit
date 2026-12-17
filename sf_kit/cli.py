@@ -2923,10 +2923,19 @@ def _inbox_odebrane(args) -> int:
     kod = 0
     slug = args.sesja or konf.slug
     mapa = None
-    if not args.org:
-        # Jedno przejście po Organizacjach dla całej paczki id — nie po jednym na wiadomość.
+    identyfikatory = list(args.odebrane)
+    skroty = any(len((m or "").strip()) < 32 for m in identyfikatory)
+    if not args.org or skroty:
+        # Jedno przejście po Organizacjach dla całej paczki id — nie po jednym na wiadomość. Przy skrótach
+        # (0.25.3, AU-1 N1: `inbox` drukuje `[8ad50191]`) ta sama lista rozwija je do pełnych identyfikatorów.
         mapa = {str(w.get("id")): w["_org_uuid"] for w in konsola.wiadomosci_wszedzie(klient, toz, slug)[0]}
-    for mid in args.odebrane:
+        identyfikatory, bledy = skrzynka.rozwin_identyfikatory(identyfikatory, list(mapa))
+        for b in bledy:
+            print(f"✗ {b}", file=sys.stderr)
+            kod = 1
+        if args.org:
+            mapa = None                          # Organizacja wskazana jawnie wygrywa z mapą (jak dotąd)
+    for mid in identyfikatory:
         try:
             org = konsola.odbierz_wiadomosc(klient, toz, mid, notka=notka, org_wskazana=args.org,
                                             slug=slug, mapa=mapa)
@@ -6240,7 +6249,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     ib.add_argument("--sesja", default=None, metavar="SLUG",
                     help="session_target dyspozycji (domyślnie slug agenta z SF / z ustawień)")
     ib.add_argument("--odebrane", nargs="+", default=None, metavar="ID",
-                    help="potwierdź odbiór tych wiadomości (consumed + --notka); Organizację Kit znajdzie sam")
+                    help="potwierdź odbiór tych wiadomości (consumed + --notka); ID albo skrót z wydruku "
+                         "skrzynki, np. 8ad50191; Organizację Kit znajdzie sam")
     ib.add_argument("--notka", default=None, help="notka odbioru (co zrobiono) — przy --odebrane")
     ib.add_argument("--json", action="store_true", help="wynik jako JSON (przy --wszystkie-org)")
     ib.set_defaults(funkcja=polecenie_inbox)
