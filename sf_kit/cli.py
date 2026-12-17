@@ -2081,11 +2081,21 @@ def polecenie_status(args) -> int:
     from . import postac
     try:
         print(postac.ekran(kto=args.kto, wskazniki=args.wskazniki, kolor=args.kolor, rozbicie=not args.krotko,
-                           pelny=getattr(args, "pelny", False)))
+                           pelny=getattr(args, "pelny", False), klient=_klient_presji(args)))
     except (postac.BrakWskaznikow, subprocess.TimeoutExpired) as blad:
         print(str(blad), file=sys.stderr)
         return 2
     return 0
+
+
+def _klient_presji(args):
+    """ADVERTPR-1506: klient do `GET /api/v1/presja` dla ekranu statusu. Bez klucza, konfiguracji czy Organizacji
+    ekran działa jak dotąd (presja z wskazniki.py) — brak SF nie może zabrać pozostałych trzech miar."""
+    try:
+        klient, _ = _klient_i_organizacja(konfiguracja.wczytaj(), args)
+        return klient
+    except (Exception, SystemExit):                    # noqa: BLE001 — miara opcjonalna
+        return None
 
 
 def _status_koordynatora(args) -> int:

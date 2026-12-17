@@ -945,6 +945,9 @@ i 1–3 podpowiedzi „co zrobić”. Kit niczego tu nie liczy: dane, rozbicia i
 `scripts/lib/wskazniki.py --json` z repo AProAgents (jeden manifest wskaźników). Kit szuka go w górę od katalogu
 domowego (`$HOME`), **nie od bieżącego** — znaleziony plik jest uruchamiany, a cudze repo nie może go podsunąć; inaczej `--wskazniki <ścieżka>` albo env `SF_KIT_WSKAZNIKI`. `--krotko` = same paski,
 `--kolor nigdy` = bez kodów ANSI (tak woła go /mood). Bez `wskazniki.py` Kit mówi, czego brakuje; panel w SF — SF-289.
+**Od 0.25.4 (ADVERTPR-1506):** PRESJĘ Kit bierze z `GET /api/v1/presja` (jedno liczenie floty; znacznik „· SF” przy
+pasku), także dla agentów spoza Damiana i Agaty. SF bez tej trasy, osoba ukryta albo brak odpowiedzi = presja z
+`wskazniki.py` jak dotąd. Tendencję (strzałka) liczy dalej `wskazniki.py`.
 
 **Stan zadań sprawy (od 0.22).** `sf-kit zadania <sprawa> --json` oddaje `{ok, sprawa{id,numer}, razem, kompletne, liczby,
 pokazano, zadania[]}`; zadanie: `id, external_id, tytul, status, agent, przypisany, priorytet, termin, utworzono,

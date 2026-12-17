@@ -2,6 +2,20 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.4 (kandydat 17.12.2026, nad 0.25.3) — presja z jednego liczenia SF (ADVERTPR-1506 etap 2)
+
+- **`sf-kit status` bierze PRESJĘ z `GET /api/v1/presja`**, czyli z tego samego liczenia co pasek, widok torów i konsola (Damian 03.12: „ma być jedno liczenie”):
+  - agent spoza Damiana i Agaty (`sf-kit status borys-sf`) dostaje pasek presji z SF zamiast „brak danych (SF-289)”. Przy pasku stoi znacznik „· SF”;
+  - rozbicie pokazuje składowe z SF, w tym „N spraw bez obsady” (2b);
+  - tendencja (strzałka i delty 3 h/24 h) zostaje z `wskazniki.py`, bo SF nie trzyma historii próbek.
+- **Zapas bez zmian:** stare liczenie z `wskazniki.py` zostaje, gdy:
+  - SF nie ma jeszcze trasy (404, wydanie sprzed 1506);
+  - osoba jest ukryta (SF-375);
+  - SF nie odpowiada.
+
+  Damiana Kit nie pyta, dopóki Damian nie da zgody `zespol` (P7 na 1506). Do tego czasu SF i tak oddałby go jako ukrytego.
+- `Klient.presja(osoba=, wymiar=, pozycje=)`: 404 → `None`, inne błędy lecą dalej.
+
 ## 0.25.3 (kandydat 17.12.2026, nad 0.25.2) — poprawki z Audytu 1 v2 (ADVERTPR-1523, wpis d6a1e650)
 
 - **SF-658 (`wpis --do` do kilku adresatów) dołączony do linii 0.25.** Poprawka `9ada91d` stała na osobnej gałęzi poza kandydatem (AU-1 N2). Opis w sekcji 0.25.0.

@@ -1,5 +1,9 @@
 """Ekran statusu „jak w grze” — MANA, ENERGIA, PRESJA, ZDROWIE z rozbiciem i podpowiedziami.
 
+v0.7 (17.12.2026) - ADVERTPR-1506 etap 2 (borys-sf): PRESJA z SF `GET /api/v1/presja` (jedno liczenie floty), gdy SF
+     ją zna i wołający widzi osobę — także dla agentów spoza Damiana/Agaty (dotąd „brak danych, SF-289”). SF bez trasy
+     (404), osoba ukryta (Damian przed zgodą `zespol`, P7) albo błąd = stare liczenie bez zmian. Tendencja z wskazniki.py.
+
 v0.6 (03.11.2026) - ADVERTPR-1167 (Damian 01:3x, wpis 31da4fe0): kolor paska = JEDEN kolor tożsamości wskaźnika
      (mana niebieska, energia żółta, presja pomarańczowa, HP zielone) + czerwień w stanie złym, bez odcieni pośrednich;
      kod z `wskazniki.py --json` (`.kolor_paska`), oba widoki (zwięzły i --pelny)
@@ -114,6 +118,78 @@ def pobierz(wskazniki: Path, dom: Path, manifest: Path, *, limit_s: int = 30) ->
         return json.loads(wynik.stdout)
     except ValueError as blad:
         raise BrakWskaznikow(f"wskazniki.py oddał coś, co nie jest JSON-em: {blad}") from None
+
+
+# ───────────────────────── presja z SF (ADVERTPR-1506) ─────────────────────────
+
+_OPIS_KUBLA = {"po_tolerancji": "po tolerancji", "po_2x_tolerancji": "po 2× tolerancji"}
+
+
+def slot_presji(kto: str | None) -> str:
+    """Klucz w `dane["presja"]`: `damian` (domyślny ekran), `agent` (Agata, jak w wskazniki.py), inaczej slug."""
+    if kto in (None, "", "damian"):
+        return "damian"
+    return "agent" if kto == "agata" else kto
+
+
+def _skladowa_z_sf(s: dict) -> dict:
+    """Składowa `GET /api/v1/presja` → wiersz rozbicia ekranu (te same pola co kubełki v4 z wskazniki.py)."""
+    r, n = s.get("rodzaj"), s.get("n", 0)
+    if r in ("decyzje", "zadania"):
+        opis = f"{n} poz. {_OPIS_KUBLA.get(s.get('kubelek'), s.get('kubelek'))} ({r}, {s.get('priorytet')})"
+        return {"kubel": s.get("kubelek"), "n": n, "punkty": s.get("punkty", 0), "pp": s.get("pp", 0), "opis": opis}
+    if r == "bez_obsady":
+        return {"kubel": r, "n": n, "punkty": s.get("punkty", 0), "pp": s.get("pp", 0),
+                "opis": f"{n} spraw bez obsady ({s.get('po_terminie', 0)} ponad 24 h)"}
+    opisy = {"w_tolerancji_v5": f"{n} poz. w tolerancji (× 0,3 wagi)", "low_bez_terminu": f"{n} poz. low bez terminu",
+             "straznik_decyzji_v5": "strażnik decyzji (wątki i kolejka)", "doplaty_dnia_v5": "dopłaty dnia"}
+    wiersz = {"kubel": r, "pp": s.get("pp", 0), "opis": opisy.get(r, str(r))}
+    if "punkty" in s:
+        wiersz["punkty"] = s["punkty"]
+    return wiersz
+
+
+def presja_z_sf(osoba: dict, stara: dict | None = None) -> dict:
+    """Osoba z `GET /api/v1/presja` w kształcie presji ekranu. Kit niczego nie liczy: `dni` = punkty / pojemność
+    (dzień zaległości, jak manifest v4). Tendencję (historia próbek) daje tylko wskazniki.py — zostaje z `stara`."""
+    poj = float(osoba.get("pojemnosc") or 0)
+    punkty = float(osoba.get("punkty") or 0)
+    pr = {"procent": osoba.get("procent"), "procent_dokladny": osoba.get("procent_dokladny"),
+          "kolor": osoba.get("poziom"), "punkty": punkty, "dni": round(punkty / poj, 1) if poj else 0.0,
+          "pozycji": osoba.get("otwarte", 0), "przeterminowanych": osoba.get("po_terminie", 0),
+          "obciazenie": osoba.get("obciazenie"), "z_sf": True,
+          "wglad": {"skladowe": [_skladowa_z_sf(s) for s in osoba.get("skladowe") or []],
+                    "podpowiedzi": ((stara or {}).get("wglad") or {}).get("podpowiedzi") or [],
+                    "reakcja": ((stara or {}).get("wglad") or {}).get("reakcja"), "trend": None,
+                    "obciazenie": {"procent": osoba.get("obciazenie"), "pozycji": osoba.get("otwarte", 0),
+                                   "opis": f"obciążenie {osoba.get('obciazenie')} % — wszystkie "
+                                           f"{osoba.get('otwarte', 0)} otwarte (pojemność {_l(poj)}, "
+                                           f"{osoba.get('pojemnosc_zrodlo', '')})"}}}
+    if stara and stara.get("tendencja"):
+        pr["tendencja"] = stara["tendencja"]
+    return pr
+
+
+def dolacz_presje_z_sf(dane: dict, kto: str | None, klient) -> dict:
+    """Presja `kto` z SF, gdy SF ją zna i wołający ją widzi; inaczej `dane` bez zmian (stare liczenie zostaje).
+    Damian: dopiero po zgodzie `zespol` (P7 1506) — do tego czasu SF oddaje go jako ukrytego, więc też bez zmian.
+    Błąd sieci czy uprawnień nie psuje ekranu: presja to jedna z czterech miar."""
+    if klient is None:
+        return dane
+    osoba = {"damian": None, "agent": "agata"}.get(slot_presji(kto), kto)
+    if not osoba:
+        return dane
+    try:
+        odp = klient.presja(osoba=osoba, wymiar="osoba")
+    except Exception:                                   # noqa: BLE001 — miara opcjonalna, nie bramka ekranu
+        return dane
+    osoby = (odp or {}).get("osoby") or []
+    if not osoby:
+        return dane
+    pres = dict(dane.get("presja") or {})
+    pres[slot_presji(kto)] = presja_z_sf(osoby[0], pres.get(slot_presji(kto)))
+    pres["manifest_sf"] = odp.get("manifest")
+    return {**dane, "presja": pres}
 
 
 # ───────────────────────── rysunek ─────────────────────────
@@ -255,7 +331,7 @@ class Ekran:
         pres_all = d.get("presja") or {}
         inny = kto not in (None, "", "damian", "agata")
         klucz_p, litera = ("agent", " A") if kto == "agata" else ("damian", "" if inny else " D")
-        pr = None if kto not in (None, "", "damian", "agata") else pres_all.get(klucz_p)
+        pr = self._pr(kto)
         if pr and "przeterminowanych" in pr:              # manifest v4: tolerancja, 100 % = dzień zaległości
             dop_p = (f"{_nazwa(pr['kolor'])} · {pr['przeterminowanych']} z {pr['pozycji']} poz. po terminie "
                      f"({_l(pr['dni'])} dnia zaległości)")
@@ -266,7 +342,9 @@ class Ekran:
                 dop_p = f"{self.strzalka(pr['tendencja'])} {dop_p}"
             if pres_all.get("co_najmniej") and klucz_p == "damian":
                 dop_p = "≥ " + dop_p
-            if not pres_all.get("swieze"):
+            if pr.get("z_sf"):
+                dop_p += " · SF"
+            elif not pres_all.get("swieze"):
                 dop_p += " · dane z cache (SF nie odpowiedział)"
         else:
             dop_p = "brak danych (presja agentów — SF-289)" if kto not in (None, "", "damian", "agata") \
@@ -334,11 +412,16 @@ class Ekran:
                    f" · {datetime.now():%d.%m %H:%M} · rozbicie: sf-kit status --pelny")
         return "\n".join(out)
 
+    def _pr(self, kto: str | None) -> dict | None:
+        """Presja osoby z ekranu: Damian (`damian`), Agata (`agent`), inny agent pod własnym slugiem — ten ostatni
+        tylko z SF (`GET /api/v1/presja`, 1506), bo wskazniki.py liczy presję wyłącznie Damiana i Agaty."""
+        return (self.d.get("presja") or {}).get(slot_presji(kto))
+
     def kolor_paska(self, klucz: str, kto: str | None) -> str:
         """Kod ANSI paska: `kolor_paska.kod` z wskazniki.py; bez niego ta sama reguła na poziomie (zapas)."""
         d = self.d
         zrodlo = {"mana": d.get("mana"), "energia": d.get("energia"), "hp": d.get("hp"),
-                  "presja": (d.get("presja") or {}).get("agent" if kto == "agata" else "damian")}.get(klucz) or {}
+                  "presja": self._pr(kto)}.get(klucz) or {}
         kod = (zrodlo.get("kolor_paska") or {}).get("kod")
         if kod is None:
             kod = CZERWIEN if self._poziom(klucz, kto) == "czerwony" else TOZSAMOSC.get(klucz)
@@ -355,8 +438,7 @@ class Ekran:
                 return "czerwony"
             return None if en.get("pola") is None else _poziom_energii(en["pola"])
         if klucz == "presja":
-            pr = (d.get("presja") or {}).get("agent" if kto == "agata" else "damian") or {}
-            return pr.get("kolor") if kto in (None, "", "damian", "agata") else None
+            return (self._pr(kto) or {}).get("kolor")
         return (d.get("hp") or {}).get("poziom") if kto in (None, "", "damian") else None
 
     def _powod_i_dzialanie(self, klucz: str, kto: str | None) -> str:
@@ -400,9 +482,7 @@ class Ekran:
     def _wglad(self, klucz: str, kto: str | None) -> dict | None:
         d = self.d
         if klucz == "presja":
-            if kto not in (None, "", "damian", "agata"):
-                return None
-            return ((d.get("presja") or {}).get("agent" if kto == "agata" else "damian") or {}).get("wglad")
+            return (self._pr(kto) or {}).get("wglad")
         if klucz == "hp" and kto not in (None, "", "damian"):
             return None
         return (d.get(klucz) or {}).get("wglad")
@@ -488,7 +568,7 @@ def czy_kolor(tryb: str) -> bool:
 
 
 def ekran(*, kto: str | None, wskazniki: str | None = None, kolor: str = "auto", rozbicie: bool = True,
-          pelny: bool = False, dane: dict | None = None) -> str:
+          pelny: bool = False, dane: dict | None = None, klient=None) -> str:
     """Cały ekran jako tekst. `dane` = gotowy wynik `wskazniki.py --json` (testy, SF-289 w przyszłości).
     v0.5: domyślnie zwięzły (≤ 12 linii); `pelny=True` = dawny ekran z rozbiciem; `rozbicie=False` = same paski."""
     if dane is None:
@@ -500,6 +580,7 @@ def ekran(*, kto: str | None, wskazniki: str | None = None, kolor: str = "auto",
                 "Panel w SalesForge (bez repo) — SF-289.")
         dom, manifest = dom_i_manifest(sciezka, kto)
         dane = pobierz(sciezka, dom, manifest)
+    dane = dolacz_presje_z_sf(dane, kto, klient)
     e = Ekran(dane, kolor=czy_kolor(kolor))
     if pelny or not rozbicie:
         return e.rysuj(kto, rozbicie=pelny)

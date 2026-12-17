@@ -1175,6 +1175,22 @@ class Klient:
         wynik = (odp or {}).get("items") or [] if isinstance(odp, dict) else odp or []
         return [z for z in wynik if isinstance(z, dict)]
 
+    def presja(self, *, osoba: str | None = None, wymiar: str = "osoba", pozycje: bool = False) -> dict | None:
+        """`GET /api/v1/presja` — jedno liczenie presji floty (ADVERTPR-1506 etap 2). `osoba` = uuid, slug agenta,
+        e-mail albo `ja`. `None` = SF bez tej trasy (404, starsze wydanie) — wołający zostaje przy swoim liczeniu."""
+        param = {"wymiar": wymiar}
+        if osoba:
+            param["osoba"] = osoba
+        if pozycje:
+            param["pozycje"] = 1
+        try:
+            odp = self._wywolaj("GET", f"presja?{urllib.parse.urlencode(param)}")
+        except BladAPI as blad:
+            if getattr(blad, "kod", None) == 404:
+                return None
+            raise
+        return odp if isinstance(odp, dict) else None
+
     def presja_zadan(self) -> dict:
         """`GET /tasks/presja` — presja Organizacji na zadaniach (SF-363): razem, decyzje ważone, praca."""
         odp = self._wywolaj("GET", "tasks/presja")
