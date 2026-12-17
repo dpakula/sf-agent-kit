@@ -4506,6 +4506,42 @@ def _osoba_leada(osoba, *, pelne: bool = False) -> str:
     return " · ".join(str(osoba.get(k)) for k in ("nazwa", "imie_nazwisko", "email", "telefon") if osoba.get(k))
 
 
+#: Stany `status_crm.stan` z SF (`tickets/status_crm.py`, FX-1 etap 3) po ludzku.
+STANY_CRM = {"w_toku": "w toku", "wygrany": "wygrany", "przegrany": "przegrany", "usuniety_w_crm": "usunięty w CRM"}
+
+
+def _przekazanie_crm(przek: dict, status_crm: dict | None, numer) -> list[str]:
+    """0.25.3 (AU-1 pkt 1, fałszywy alarm 02.12): przekazanie do CRM z `status_crm` SF, nie z samej kolejki.
+
+    `przekazanie.stan` SF liczy WYŁĄCZNIE z kolejki wysyłek SF. Lead przekazany innym torem (np. MG zapisuje wynik
+    we wpisie) ma tam „brak”, choć w CRM jest — Kit drukował to jak „nie wysłano” i Agata podniosła alarm.
+    Teraz: gdy SF zna status leada w CRM (`status_crm`), mówimy „jest w CRM” niezależnie od kolejki; gdy nie zna,
+    „brak” brzmi „brak w kolejce SF” i odsyła na oś, zamiast udawać pewność."""
+    stan = przek.get("stan") or "brak"
+    linie = []
+    if isinstance(status_crm, dict) and status_crm.get("crm"):
+        s = status_crm.get("stan")
+        opis = STANY_CRM.get(s, s) if s else "czeka na pierwszy odczyt z CRM"
+        szczegoly = " · ".join(str(x) for x in (
+            status_crm.get("etap") and f"etap: {status_crm['etap']}",
+            status_crm.get("powod") and f"powód: {status_crm['powod']}",
+            status_crm.get("handlowiec") and f"handlowiec: {status_crm['handlowiec']}",
+            status_crm.get("lead_id") and f"id w CRM: {status_crm['lead_id']}",
+            status_crm.get("odczyt_at") and f"odczyt: {status_crm['odczyt_at']}") if x)
+        linie.append(f"Status w CRM ({status_crm['crm']}): {opis}" + (f" · {szczegoly}" if szczegoly else ""))
+        if stan == "brak":
+            linie.append("Przekazanie do CRM: lead JEST w CRM (status powyżej); kolejka wysyłek SF go nie widzi, "
+                         "bo przyszedł innym torem — to nie jest błąd przekazania.")
+        else:
+            linie.append(f"Przekazanie do CRM: {stan}")
+    elif stan == "brak":
+        linie.append("Przekazanie do CRM: brak w kolejce wysyłek SF i brak statusu z CRM. To NIE znaczy „nie wysłano”: "
+                     f"tory spoza kolejki zapisują wynik na osi — sprawdź `sf-kit sprawa {numer}` przed alarmem.")
+    else:
+        linie.append(f"Przekazanie do CRM: {stan}")
+    return linie
+
+
 def _zgody_leada(zgody: list) -> list[str]:
     """0.25.3 (AU-1 pkt 4): zgoda NIEudzielona to nie zgoda — dotąd liczyła się w „Zgody: N” jak udzielona."""
     linie = []
@@ -4575,7 +4611,8 @@ def polecenie_leady(args) -> int:
         print(f"Zgody: {udzielone} udzielone z {len(zgody)}" + ("" if zgody else " (formularz nie przesłał zgód)"))
         for linia in _zgody_leada(zgody):
             print(linia)
-    print(f"Przekazanie do CRM: {przek.get('stan') or 'brak'}")
+    for linia in _przekazanie_crm(przek, karta.get("status_crm"), karta.get("numer") or karta.get("ticket_id")):
+        print(linia)
     for w in przek.get("wysylki") or []:
         print(f"  {w.get('crm')}: {w.get('status')} · próby {w.get('proby')}/{w.get('maks_prob')}"
               + (f" · id w CRM {w.get('zewn_id')}" if w.get("zewn_id") else "")

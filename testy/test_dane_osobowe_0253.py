@@ -91,6 +91,30 @@ class TestKartaLeada(unittest.TestCase):
         self.assertNotIn("jan.kowalski@firma.pl", out)
 
 
+class TestPrzekazanieCrmZeStatusuSF(unittest.TestCase):
+    """0.25.3 pkt 2 (fałszywy alarm 02.12): „Przekazanie do CRM: brak” przy leadzie, który JEST w CRM."""
+
+    def test_status_crm_przy_stanie_kolejki_brak_mowi_jest_w_crm(self):
+        karta = {**KARTA, "status_crm": {"crm": "autobahn", "stan": "w_toku", "etap": "Kontakt",
+                                         "handlowiec": "Ola", "lead_id": "4711"}}
+        _, out, _ = _uruchom(["MGPLAZA-55"], karta=karta)
+        self.assertIn("Status w CRM (autobahn): w toku", out)
+        self.assertIn("lead JEST w CRM", out)
+        self.assertNotIn("Przekazanie do CRM: brak\n", out)
+
+    def test_bez_statusu_brak_nie_udaje_pewnosci(self):
+        _, out, _ = _uruchom(["MGPLAZA-55"])
+        self.assertIn("To NIE znaczy „nie wysłano”", out)
+        self.assertIn("sf-kit sprawa MGPLAZA-55", out)
+
+    def test_status_czeka_na_pierwszy_odczyt(self):
+        karta = {**KARTA, "status_crm": {"crm": "autobahn", "stan": None},
+                 "przekazanie": {"stan": "wyslane", "wysylki": []}}
+        _, out, _ = _uruchom(["MGPLAZA-55"], karta=karta)
+        self.assertIn("czeka na pierwszy odczyt z CRM", out)
+        self.assertIn("Przekazanie do CRM: wyslane", out)
+
+
 class TestUwagaBezDanychOsobowych(unittest.TestCase):
     def test_wyczysc_zaslania_email_i_telefon(self):
         t = uwagi.wyczysc("leady --szukaj jan@firma.pl → 500, klient dzwonił z 601 234 567", proza=True)
