@@ -1,5 +1,7 @@
 """Uwagi do Kita prosto z terminala — `sf-kit uwaga "…"` (SF-506, Kit 0.20.1).
 
+v1.1.0 (17.12.2026) - APro Agents / borys-sf · 0.25.3 (AU-1 P4): `wyczysc` zasłania też e-maile i telefony
+  (`dane_osobowe`), bo uwaga trafia do Organizacji `sf`, a argumenty i stderr niosą dane klientów
 v1.0.0 (09.11.2026) - APro Agents / klaudiusz-general · punkt 1 SF-506: „jeśli Kit nie ma endpointu
 do zgłaszania uwag — to punkt pierwszy” (Damian 09.11)
 
@@ -37,6 +39,8 @@ import re
 import sys
 import time
 from pathlib import Path
+
+from . import dane_osobowe
 
 #: Organizacja, w której lądują uwagi — tam żyje rozwój Kita (SF-486, SF-506).
 ORG_UWAG = "sf"
@@ -87,7 +91,9 @@ def wyczysc(tekst: str, klucz: str | None = None, *, proza: bool = False) -> str
         tekst = tekst.replace(klucz, "[klucz ukryty]")
     for wzorzec, zamiana in (_WZORCE_PROZA if proza else _WZORCE):
         tekst = wzorzec.sub(zamiana, tekst)
-    return tekst
+    # 0.25.3 (AU-1 P4): uwaga ląduje w Organizacji `sf`, a argumenty i stderr niosą dane klientów (np. e-mail
+    # z `leady --szukaj`). E-maile i telefony znikają tak samo jak w SF.
+    return dane_osobowe.maskuj_tekst(tekst)
 
 
 class Lustro(io.TextIOBase):

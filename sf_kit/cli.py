@@ -20,6 +20,7 @@ from pathlib import Path
 
 from . import WERSJA
 from . import audyt
+from . import dane_osobowe
 from . import skrzynka
 from . import aktualizacje
 from . import config as konfiguracja
@@ -4496,10 +4497,25 @@ def _sprawa_jeden_wpis(klient, args) -> int:
     return 0
 
 
-def _osoba_leada(osoba) -> str:
+def _osoba_leada(osoba, *, pelne: bool = False) -> str:
+    """0.25.3 (AU-1 P2/P3): e-mail i telefon osoby zasłonięte znacznikami SF, chyba że `--pelne`."""
     if not isinstance(osoba, dict):
         return ""
+    if not pelne:
+        osoba = dane_osobowe.maskuj_osobe(osoba)
     return " · ".join(str(osoba.get(k)) for k in ("nazwa", "imie_nazwisko", "email", "telefon") if osoba.get(k))
+
+
+def _zgody_leada(zgody: list) -> list[str]:
+    """0.25.3 (AU-1 pkt 4): zgoda NIEudzielona to nie zgoda — dotąd liczyła się w „Zgody: N” jak udzielona."""
+    linie = []
+    for z in zgody:
+        if not isinstance(z, dict):
+            continue
+        stan = "udzielona" if z.get("udzielona") else "NIE udzielona"
+        wersja = f" (wersja {z.get('wersja')})" if z.get("wersja") else ""
+        linie.append(f"  {z.get('kod') or '?'}{wersja}: {stan}")
+    return linie
 
 
 def polecenie_leady(args) -> int:
@@ -4512,18 +4528,24 @@ def polecenie_leady(args) -> int:
     if args.lead and flow.sprawa_z_linku(args.lead) and not getattr(args, "org", None):
         args.org = flow.organizacja_z_linku(args.lead) or None
     klient = _klient(konf, args)
+    pelne = bool(getattr(args, "pelne", False))
+    tekst = (lambda t: t) if pelne else dane_osobowe.maskuj_tekst
+    if pelne:
+        print(dane_osobowe.OSTRZEZENIE_PELNE, file=sys.stderr)
     try:
         if not args.lead:
             lista = klient.sprawy(limit=args.limit, widok="leady", szukaj=args.szukaj)
             if args.json:
-                print(json.dumps(lista, ensure_ascii=False, indent=2, default=str))
+                print(json.dumps(lista if pelne else dane_osobowe.maskuj_rekurencyjnie(lista),
+                                 ensure_ascii=False, indent=2, default=str))
                 return 0
             if not lista:
                 print("Brak leadów w tej Organizacji (zakładka Leady jest pusta).")
                 return 0
             for s in lista:
                 print(f"{asystent.numer_sprawy(s) or s.get('id')}\t{s.get('status') or ''}\t"
-                      f"{(s.get('created_at') or '')[:10]}\t{(s.get('title') or '')[:70]}\t{_osoba_leada(s.get('osoba'))}")
+                      f"{(s.get('created_at') or '')[:10]}\t{tekst((s.get('title') or '')[:70])}\t"
+                      f"{_osoba_leada(s.get('osoba'), pelne=pelne)}")
             print(f"\n{len(lista)} leadów. Karta jednego (osoba, źródło, przekazanie do CRM): sf-kit leady <numer>")
             return 0
         wskazana, _ = _sprawa_dla_zapisu(klient, args.lead)
@@ -4535,19 +4557,24 @@ def polecenie_leady(args) -> int:
         print(f"Nie udało się pobrać leada: {blad}", file=sys.stderr)
         return 1
     if args.json:
-        print(json.dumps(karta, ensure_ascii=False, indent=2, default=str))
+        print(json.dumps(karta if pelne else dane_osobowe.maskuj_rekurencyjnie(karta),
+                         ensure_ascii=False, indent=2, default=str))
         return 0
     przek = karta.get("przekazanie") or {}
     zrodlo = karta.get("zrodlo") or {}
-    print(f"Lead {karta.get('numer') or karta.get('ticket_id')}: {karta.get('tytul') or ''}")
+    print(f"Lead {karta.get('numer') or karta.get('ticket_id')}: {tekst(karta.get('tytul') or '')}")
     print(f"Status: {karta.get('status')} · priorytet: {karta.get('priorytet')} · utworzony: {karta.get('created_at')}")
     if karta.get("osoba"):
-        print(f"Osoba: {_osoba_leada(karta.get('osoba'))}")
+        print(f"Osoba: {_osoba_leada(karta.get('osoba'), pelne=pelne)}"
+              + ("" if pelne else "  (kontakt zasłonięty; odpowiedź do klienta przez `sf-kit odpowiedz`)"))
     print(f"Źródło: {zrodlo.get('wartosc') or '?'} · integracja: {zrodlo.get('integracja') or '?'}"
           + (f" · strona: {zrodlo.get('url_strony')}" if zrodlo.get("url_strony") else ""))
     zgody = karta.get("zgody")
     if zgody is not None:
-        print(f"Zgody: {len(zgody)}" + ("" if zgody else " (formularz nie przesłał zgód)"))
+        udzielone = sum(1 for z in zgody if isinstance(z, dict) and z.get("udzielona"))
+        print(f"Zgody: {udzielone} udzielone z {len(zgody)}" + ("" if zgody else " (formularz nie przesłał zgód)"))
+        for linia in _zgody_leada(zgody):
+            print(linia)
     print(f"Przekazanie do CRM: {przek.get('stan') or 'brak'}")
     for w in przek.get("wysylki") or []:
         print(f"  {w.get('crm')}: {w.get('status')} · próby {w.get('proby')}/{w.get('maks_prob')}"
@@ -6502,6 +6529,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     ld.add_argument("--szukaj", default=None, metavar="TEKST", help="zawęź listę (numer, tytuł, kontakt)")
     ld.add_argument("--limit", type=int, default=50)
     ld.add_argument("--json", action="store_true")
+    ld.add_argument("--pelne", action="store_true",
+                    help="pokaż pełny e-mail i telefon osoby (domyślnie zasłonięte jak w SF: [e-mail], [numer])")
     ld.set_defaults(funkcja=polecenie_leady)
     za = pod.add_parser("zalacznik", help="[wykonawca] pobierz jeden załącznik do pliku (SF-38)")
     za.add_argument("id", help="identyfikator załącznika (z `sf-kit sprawa`)")
