@@ -313,14 +313,16 @@ class Klient:
     # ── zadania ──────────────────────────────────────────────────────────────
 
     def zadania(self, *, status: str = "queued", limit: int = 50,
-                offset: int = 0) -> dict:
-        """Jedna STRONA zadań agentów o danym statusie. Bez zawężenia do mnie.
+                offset: int = 0, slug: str | None = None) -> dict:
+        """Jedna STRONA zadań agentów o danym statusie; `slug` = tylko zadania tego agenta (filtr SERWERA).
 
         Oddaje całą odpowiedź serwera (`items`, `total`, `offset`), a nie samą listę: bez
         `total` wołający nie ma jak odróżnić „to wszystko" od „tyle zmieściło się na stronie".
         """
-        zapytanie = urllib.parse.urlencode(
-            {"assignee_kind": "agent", "status": status, "limit": limit, "offset": offset})
+        parametry = {"assignee_kind": "agent", "status": status, "limit": limit, "offset": offset}
+        if slug:
+            parametry["assigned_agent_slug"] = slug   # SF-71 (27.09): `GET /tasks?assigned_agent_slug=`
+        zapytanie = urllib.parse.urlencode(parametry)
         odp = self._wywolaj("GET", f"tasks?{zapytanie}")
         return odp if isinstance(odp, dict) else {"items": [], "total": 0}
 
@@ -368,12 +370,12 @@ class Klient:
 
     def moje_zadania(self, *, slug: str, status: str = "queued",
                      ile_najwyzej: int | None = None) -> WynikSzukania:
-        """Moje zadania — odsiane PO STRONIE KLIENTA, ale przez CAŁĄ kolejkę.
+        """Moje zadania — filtr SERWERA po slugu, przez CAŁĄ kolejkę (0.25.3, AU-1 pkt 11).
 
-        SalesForge nie ma dziś filtru „zadania agenta o slugu X": parametr `assignee` przyjmuje
-        wewnętrzny numer konta, którego posiadacz klucza nie zna. To jest OBEJŚCIE i tak jest
-        opisane w README — nie funkcja. Filtr po stronie serwera jest zgłoszony jako osobna
-        potrzeba (README, „Ograniczenia wersji 0.2").
+        Od SF-71 (27.09) `GET /tasks` ma `assigned_agent_slug`. Do 0.25.2 Kit go nie używał (komentarz twierdził,
+        że filtra nie ma) i przeglądał stronami kolejkę WSZYSTKICH agentów, odsiewając u siebie. Teraz pyta serwer
+        o swoje, a odsiewanie u siebie ZOSTAJE jako bezpiecznik: serwer, który parametru nie zna, odda całą kolejkę
+        — wynik nadal będzie poprawny, tylko wolniejszy.
 
         DLACZEGO STRONICOWANIE, A NIE WIĘKSZY `limit`
         ══════════════════════════════════════════════
@@ -396,7 +398,7 @@ class Klient:
         wszystkich = 0
 
         for _ in range(STRON_NAJWYZEJ):
-            strona = self.zadania(status=status, limit=NA_STRONE, offset=przejrzano)
+            strona = self.zadania(status=status, limit=NA_STRONE, offset=przejrzano, slug=slug)
             pozycje = strona.get("items") or []
             wszystkich = int(strona.get("total") or 0)
             przejrzano += len(pozycje)
@@ -1339,6 +1341,14 @@ class Klient:
         przeczytać, tylko podaje dalej to, co SF mu wydał.
         """
         odp = self._wywolaj("GET", f"tickets/{ticket_id}")
+        return odp if isinstance(odp, dict) else {}
+
+    def sprawa_po_numerze(self, numer: str) -> dict:
+        """Karta sprawy po numerze z prefiksem (`GET /tickets/by-number/FM-12`, ADVERTPR-792) — 0.25.3, AU-1 pkt 19.
+
+        Widzi każdy rodzaj sprawy (leady, czaty, szkice), których domyślna lista nie oddaje. 404 = nie ma
+        (także cudzy prefiks) albo serwer bez tej trasy — wołający wtedy wraca do szukania przez listę."""
+        odp = self._wywolaj("GET", f"tickets/by-number/{urllib.parse.quote(numer, safe='')}")
         return odp if isinstance(odp, dict) else {}
 
     def pobierz_zalacznik(self, attachment_id: str, cel, *, limit_bajtow: int) -> int:

@@ -46,12 +46,13 @@ def adres_sprawy(sprawa_id: str, *, baza: str) -> str:
 def znajdz_sprawe(klient, wskazanie: str) -> dict:
     """Sprawa wskazana numerem (`FM-12`, `12`) albo identyfikatorem. Rzuca, gdy nie ma jednej.
 
-    NUMER ROZWIĄZUJEMY PRZEZ LISTĘ, bo SalesForge nie ma dziś odczytu po numerze — to jest
-    obejście i tak ma być opisane, nie ukryte. Cena: jedno pytanie o listę spraw.
+    0.25.3 (AU-1 pkt 19): NUMER Z PREFIKSEM czytamy wprost `GET /tickets/by-number` (ADVERTPR-792) — jedno
+    żądanie, każdy rodzaj sprawy (leady, czaty, szkice), bez zależności od stronicowania listy. Przy 404 albo
+    starszym serwerze wracamy do dawnej drogi przez listę.
 
-    Sam numer bez prefiksu (`12`) jest dopuszczony, bo tak ludzie mówią w rozmowie. Jeśli
-    pasuje wtedy więcej niż jedna sprawa, ODMAWIAMY i wypisujemy kandydatów — dopisanie
-    postępu do niewłaściwej sprawy jest nie do odróżnienia od poprawnej pracy.
+    Sam numer bez prefiksu (`12`) zostaje na liście: SF przy kilku sprawach o tym numerze (różne prefiksy po zmianie
+    prefiksu Organizacji) nie umie odmówić, a my ODMAWIAMY i wypisujemy kandydatów — dopisanie postępu do
+    niewłaściwej sprawy jest nie do odróżnienia od poprawnej pracy.
     """
     wskazanie = (wskazanie or "").strip()
     if WZORZEC_UUID.match(wskazanie):
@@ -64,6 +65,15 @@ def znajdz_sprawe(klient, wskazanie: str) -> dict:
             f"albo jej identyfikator.")
 
     prefiks, numer = trafienie.group(1), int(trafienie.group(2))
+
+    po_numerze = getattr(klient, "sprawa_po_numerze", None)
+    if prefiks and callable(po_numerze):
+        try:
+            sprawa = po_numerze(f"{prefiks}-{numer}")
+            if isinstance(sprawa, dict) and sprawa.get("id"):
+                return sprawa
+        except Exception:                       # noqa: BLE001 — 404 / starszy SF / atrapa: dawna droga niżej
+            pass
 
     def _pasuje(lista: list[dict]) -> list[dict]:
         return [s for s in lista
