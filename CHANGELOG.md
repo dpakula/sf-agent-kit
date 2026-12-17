@@ -2,6 +2,26 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.3 (kandydat 17.12.2026, nad 0.25.2) — poprawki z Audytu 1 v2 (ADVERTPR-1523, wpis d6a1e650)
+
+- **SF-658 (`wpis --do` do kilku adresatów) dołączony do linii 0.25.** Poprawka `9ada91d` stała na osobnej gałęzi poza kandydatem (AU-1 N2). Opis w sekcji 0.25.0.
+- **Dane osobowe w karcie i liście leadów (AU-1 P2–P4):**
+  - e-mail i telefon osoby są zasłonięte znacznikami SF `[e-mail]` i `[numer]`. Wzorce są te same co w SF (`zrodla/autobahn_leady`), dotyczą też `--json` i tytułu leada. Imię zostaje.
+  - `--pelne` pokazuje pełne dane z ostrzeżeniem na stderr. Kontakt z osobą idzie przez SalesForge (`odpowiedz`).
+  - `sf-kit uwaga` zasłania e-maile i telefony, bo uwaga trafia do Organizacji `sf`.
+  - Świadomie bez zmian: treść wpisów spraw (agent bywa proszony o konkretny adres) oraz `pomiar-stron` (dziennik zmian zespołu, nie klientów).
+- **Zgody leada (AU-1 poz. 4):** zamiast „Zgody: N” jest „Zgody: K udzielone z N”, a pod spodem kod, wersja i stan każdej. Zgoda nieudzielona nie liczy się już jak udzielona.
+- **Przekazanie do CRM bez fałszywego „brak” (AU-1 poz. 1, alarm 02.12):**
+  - karta czyta `status_crm` SF (FX-1 etap 3): stan w CRM, etap, powód, handlowca, id;
+  - gdy SF zna status z CRM, a kolejka wysyłek mówi „brak”, Kit pisze, że lead JEST w CRM i przyszedł innym torem;
+  - bez statusu „brak” brzmi „brak w kolejce SF” i odsyła na oś, zamiast udawać „nie wysłano”.
+- **Sprawa po numerze przez SF (AU-1 poz. 19):**
+  - numer z prefiksem (`FM-12`) Kit czyta jednym żądaniem `GET /tickets/by-number` (ADVERTPR-792) i widzi też leady, czaty i szkice;
+  - przy 404 albo starszym SF wraca do dawnej drogi przez listę;
+  - sam numer (`12`) zostaje na liście, bo przy kilku prefiksach Kit odmawia z kandydatami.
+- **Moje zadania filtrem serwera (AU-1 poz. 11):** `GET /tasks?assigned_agent_slug=` (SF-71) zamiast przeglądania kolejki wszystkich agentów. Odsiewanie u siebie zostaje jako bezpiecznik.
+- **Skrzynka (AU-1 N1):** wydruk `inbox` ma skrót identyfikatora `[8ad50191]` (ta sama postać co hook konsoli), a `inbox --odebrane` przyjmuje skrót. Skrót niejednoznaczny albo nieznany daje błąd, nie zgadywanie.
+
 ## 0.25.2 (kandydat 16.12.2026, nad 0.25.1) — organizator ruchu (SF-674)
 
 - **`sf-kit organizator` (SF-674 etap 1, Damian 15.12: „zgłoszenie bez opiekuna to kardynalny błąd”):**

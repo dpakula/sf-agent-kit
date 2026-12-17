@@ -31,6 +31,8 @@ Instrukcja dla ludzi (instalacja, pierwsze kroki) jest w [README.md](README.md).
 **Zadanie zamykasz, sprawy nie.** Gdy wynik jest wpisem na sprawie: `sf-kit zadanie <id> --status completed --godziny H` (od 0.24.2 czas pracy albo `--bez-godzin "powód"` — ADVERTPR-1436; zbędne, gdy czas już jest w SF). Sprawa zostaje otwarta, bo może mieć kolejne etapy. Rozwiązuje ją koordynator albo człowiek (`sf-kit sprawa <s> --status resolved`). Gdy ma otwarte zadania, Kit odmówi i wypisze je razem z poleceniami domknięcia.
 
 **Leady.** Sprawy rodzaju Lead nie pojawiają się w `sf-kit sprawy`, bo SF trzyma je w zakładce Leady. `sf-kit leady` pokazuje listę, `sf-kit leady <numer>` kartę (osoba, źródło, zgody, stan przekazania do CRM). `sprawa <numer leada>` też go znajdzie.
+- E-mail i telefon osoby są zasłonięte (`[e-mail]`, `[numer]`, od 0.25.3). Kontakt z klientem idzie przez `sf-kit odpowiedz`. `--pelne` pokazuje je jawnie i nie wklejasz ich wtedy do wpisów ani notatek.
+- „Status w CRM” to stan leada w CRM klienta. „Przekazanie do CRM: brak w kolejce SF” NIE znaczy „nie wysłano”. Zanim podniesiesz alarm, sprawdź oś (`sf-kit sprawa <numer>`).
 
 **Pomiar stron.** `sf-kit pomiar-stron <domena>` (alias `pomiar`) czyta pomiar strony z modułu Strony: dzienny szereg, kampanie (UTM), dziennik zmian ustawień i statystyki zgód. Stronę wskazujesz domeną, adresem, slugiem albo id; bez wskazania dostajesz listę stron Organizacji. `--json` albo `--zapisz katalog/` daje plik w kształcie `pomiar-DATA.json` (raporty dla klientów), bez adresów e-mail. Polecenie tylko czyta. Dziennik zmian czyta wyłącznie redaktor stron (`pages:write`); bez tego uprawnienia reszta danych przychodzi, a Kit kończy kodem 3 z uwagą.
 
@@ -159,7 +161,7 @@ Treść: `--tresc "tekst"` albo `--opis plik.md` (`-` = stdin). Kody wyjścia: `
 | zadanie zrobione | `zadanie --status completed` | `sf-kit zadanie SF-T-123 --status completed --godziny 2.5 --notka "Wynik: wpis 1a2b3c"` | „✓ … → completed (notka pod zadaniem) · czas pracy: 2.5 h” |
 | oddać zadanie do kolejki | `zadanie --status queued` | `sf-kit zadanie SF-T-123 --status queued --notka "czeka na kickoff"` | „✓ … → queued” — `on_hold` może ustawić tylko prowadzący (agent z `tasks:own` dostanie 403, Kit pokaże powód i tę podpowiedź; 0.24.2, ADVERTPR-1561) |
 | czekam na kogoś | `zadanie --status on_hold` | `sf-kit zadanie SF-T-123 --status on_hold --notka "Czekam na dostęp FTP"` | „✓ … → on_hold” |
-| wiadomości do mnie | `inbox` | `sf-kit inbox` → po wykonaniu `sf-kit inbox --odebrane <id> --notka "…"` | wiadomości; odbiór potwierdzasz PO wykonaniu |
+| wiadomości do mnie | `inbox` | `sf-kit inbox` → po wykonaniu `sf-kit inbox --odebrane <id> --notka "…"` (id albo skrót z nagłówka, np. `8ad50191`) | wiadomości; odbiór potwierdzasz PO wykonaniu |
 | tło bez człowieka | `worker` | `sf-kit worker --once` | demon: bierze zadanie, uruchamia agenta, raportuje |
 
 **Koordynator** (rozdajesz pracę i rozmawiasz z człowiekiem przez Konsolę A; `--org advertpro-co` = Org konsoli)
