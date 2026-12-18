@@ -770,9 +770,18 @@ class Klient:
                  "is_internal": "true" if widocznosc == "internal" else "false"},
                 paczka,
             )
-            wyniki.append(self._wywolaj_surowo(
-                "POST", f"tickets/{ticket_id}/entries/with-attachments",
-                dane=cialo, typ_tresci=typ))
+            try:
+                wyniki.append(self._wywolaj_surowo(
+                    "POST", f"tickets/{ticket_id}/entries/with-attachments",
+                    dane=cialo, typ_tresci=typ))
+            except BladAPI as blad:
+                if len(paczki) == 1:
+                    raise
+                juz = [w.get("id") for w in wyniki if isinstance(w, dict)]
+                raise type(blad)(
+                    f"paczka {i}/{len(paczki)} ({len(paczka)} plików) nie przeszła; "
+                    f"{'wcześniejsze są już na sprawie: ' + ', '.join(map(str, juz)) if juz else 'nic nie wysłano'}. "
+                    f"{blad}", kod=blad.kod, szczegoly=blad.szczegoly) from None
         pierwszy = wyniki[0] if wyniki and isinstance(wyniki[0], dict) else {}
         if len(wyniki) > 1:
             pierwszy = {**pierwszy, "paczki": [w.get("id") for w in wyniki if isinstance(w, dict)]}

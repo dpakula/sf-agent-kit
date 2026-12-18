@@ -58,6 +58,17 @@ class WysylkaWpisu(unittest.TestCase):
         self.assertEqual(ciala[0].count(b'name="files"'), 20)
         self.assertEqual((wynik["id"], wynik["paczki"]), ("w1", ["w1", "w2"]))
 
+    def test_blad_drugiej_paczki_mowi_ktora_i_co_juz_jest(self):
+        from sf_kit.api import BrakUprawnienia
+        kl = Klient(baza="https://sf.test", klucz="sk_test")
+        with tempfile.TemporaryDirectory() as k, \
+                mock.patch.object(kl, "_wywolaj_surowo",
+                                  side_effect=[{"id": "w1"}, BrakUprawnienia("x (403)", kod=403)]):
+            with self.assertRaises(BrakUprawnienia) as b:
+                kl.wpis_z_plikami("t1", "Zrzuty", pliki(Path(k), 22))
+        self.assertIn("paczka 2/2 (2 plików) nie przeszła; wcześniejsze są już na sprawie: w1", str(b.exception))
+        self.assertEqual(b.exception.kod, 403)
+
     def test_jedna_paczka_bez_dopisku_i_bez_listy(self):
         kl = Klient(baza="https://sf.test", klucz="sk_test")
         with tempfile.TemporaryDirectory() as k, \
