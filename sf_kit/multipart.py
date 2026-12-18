@@ -1,5 +1,6 @@
 """Składanie `multipart/form-data` ręcznie — bo Kit nie ma `requests` (v0.3, profil ASYSTENT).
 
+v0.4 (18.12.2026) - APro Agents / borys-sf · SF-694: limity paczki SF (20 plików, 60 MB razem) i `podziel_na_paczki`
 v0.3 (15.09.2026) - APro Agents / borys-sf
 
 DLACZEGO RĘCZNIE
@@ -20,6 +21,31 @@ from __future__ import annotations
 import mimetypes
 import secrets
 from pathlib import Path
+
+#: SF-694: limity JEDNEGO żądania `POST /entries/with-attachments` po stronie SF (`core/pliki.py`:
+#: `LIMIT_PLIKOW_W_PACZCE`, `MAX_PACZKA_BAJTOW`). Paczkę ponad limit SF odrzuca w całości — Kit dzieli ją wcześniej.
+LIMIT_PLIKOW_W_PACZCE = 20
+LIMIT_BAJTOW_PACZKI = 60 * 1024 * 1024
+
+
+def podziel_na_paczki(pliki: list[Path], *, limit_plikow: int = LIMIT_PLIKOW_W_PACZCE,
+                      limit_bajtow: int = LIMIT_BAJTOW_PACZKI) -> list[list[Path]]:
+    """Pliki → kolejne paczki w tej samej kolejności, każda ≤ `limit_plikow` i ≤ `limit_bajtow` razem.
+    Plik większy niż cały limit paczki idzie sam (SF powie wtedy, że za duży — nie zgadujemy za niego)."""
+    paczki: list[list[Path]] = []
+    biezaca: list[Path] = []
+    waga = 0
+    for p in pliki:
+        rozmiar = Path(p).stat().st_size
+        if biezaca and (len(biezaca) >= limit_plikow or waga + rozmiar > limit_bajtow):
+            paczki.append(biezaca)
+            biezaca, waga = [], 0
+        biezaca.append(p)
+        waga += rozmiar
+    if biezaca:
+        paczki.append(biezaca)
+    return paczki
+
 
 #: Domyślny typ dla pliku, którego nie rozpoznajemy. „Strumień bajtów" jest uczciwy —
 #: zgadnięty `text/html` przy pliku, który nim nie jest, myliłby odbiorcę po drugiej stronie.

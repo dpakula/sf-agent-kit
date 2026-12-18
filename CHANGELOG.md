@@ -2,6 +2,11 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.5 (kandydat 18.12.2026, nad 0.25.4): paczki plików i powód 403 (SF-694)
+
+- **`zalacz`, `wpis --zalacz` i każde wysłanie plików dzielą za dużą paczkę.** SF przyjmuje w jednym żądaniu najwyżej 20 plików i 60 MB razem, a większą paczkę odrzuca w całości. Kit wysyła więc kolejne paczki, każdą jako osobny wpis z dopiskiem „(1/2)”, „(2/2)”. Zgłoszenie: 22 zrzuty seweryna na ADVERTPR-1715.
+- **403 pokazuje powód z SF** („Serwer: Za dużo plików w jednym żądaniu: 22 (limit 20)”). Dotąd każde 403 wyglądało na brak uprawnienia, także gdy SF odmawiał z powodu limitu albo typu pliku.
+
 ## 0.25.4 (kandydat 17.12.2026, nad 0.25.3) — presja z jednego liczenia SF (ADVERTPR-1506 etap 2)
 
 - **`sf-kit status` bierze PRESJĘ z `GET /api/v1/presja`**, czyli z tego samego liczenia co pasek, widok torów i konsola (Damian 03.12: „ma być jedno liczenie”):

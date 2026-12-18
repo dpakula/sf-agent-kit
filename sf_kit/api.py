@@ -267,7 +267,11 @@ class Klient:
                     f"ale uprawnienia daje członkostwo w Organizacji — poproś administratora "
                     f"Organizacji o nadanie `{brak}` na Twoim członkostwie. Ponawianie nic nie da.",
                     kod=kod, szczegoly=tresc)
-            podpowiedz = ""
+            # SF-694 (0.25.5): 403 bywa też ODMOWĄ Z POWODU (limit paczki plików, typ pliku — SF do wgrania poprawki
+            # zwraca je jako ForbiddenError). Powód serwera pokazujemy zawsze; „nie wolno ci” bez niego wyglądało na
+            # brak uprawnienia i seweryn szukał go po omacku (22 pliki > limit 20, ADVERTPR-1715).
+            powod = _detail(tresc)
+            podpowiedz = f" Serwer: {powod}" if powod else ""
             if "/tasks/" in gdzie and metoda == "PATCH":
                 # ADVERTPR-1561 (0.24.2): SF mówi DOKŁADNIE, która z reguł `tasks:own` nie przeszła („pozwala
                 # ustawić: …”, „nie jest przypisane do ciebie”, „wyłącznie status”). Do 0.24.1 Kit zgadywał
@@ -753,14 +757,26 @@ class Klient:
         from . import multipart
 
         gotowe = multipart.sprawdz_pliki([str(p) for p in pliki])
-        cialo, typ = multipart.zloz(
-            {"content": tresc or "", "entry_type": rodzaj,
-             "is_internal": "true" if widocznosc == "internal" else "false"},
-            gotowe,
-        )
-        return self._wywolaj_surowo(
-            "POST", f"tickets/{ticket_id}/entries/with-attachments",
-            dane=cialo, typ_tresci=typ)
+        # SF-694 (0.25.5): SF przyjmuje ≤ 20 plików i ≤ 60 MB w jednym żądaniu, a większą paczkę odrzuca W CAŁOŚCI
+        # (do poprawki SF — kodem 403, który wyglądał na brak uprawnienia). Dzielimy sami: każda paczka = jeden wpis
+        # z dopiskiem „(i/n)” i jedno powiadomienie. Zwracamy PIERWSZY wpis (wołający pokazują jego id/adres),
+        # a id wszystkich w `paczki`.
+        paczki = multipart.podziel_na_paczki(gotowe)
+        wyniki = []
+        for i, paczka in enumerate(paczki, start=1):
+            dopisek = f" ({i}/{len(paczki)})" if len(paczki) > 1 else ""
+            cialo, typ = multipart.zloz(
+                {"content": (tresc or "") + dopisek, "entry_type": rodzaj,
+                 "is_internal": "true" if widocznosc == "internal" else "false"},
+                paczka,
+            )
+            wyniki.append(self._wywolaj_surowo(
+                "POST", f"tickets/{ticket_id}/entries/with-attachments",
+                dane=cialo, typ_tresci=typ))
+        pierwszy = wyniki[0] if wyniki and isinstance(wyniki[0], dict) else {}
+        if len(wyniki) > 1:
+            pierwszy = {**pierwszy, "paczki": [w.get("id") for w in wyniki if isinstance(w, dict)]}
+        return pierwszy
 
     def _wywolaj_surowo(self, metoda: str, sciezka: str, *, dane: bytes,
                         typ_tresci: str) -> dict:
