@@ -35,6 +35,7 @@ from pathlib import Path
 from .api import BladAPI, BrakUprawnienia, Klient, ZlyKlucz
 from .config import Konfiguracja
 from . import klucz as magazyn_klucza
+from . import kolejka
 from . import kontekst as mod_kontekst
 from . import aktualizacje as mod_aktualizacje
 from . import ramka
@@ -687,6 +688,30 @@ def _przyjmij_skrzynke(klient: Klient, katalog: Path, slug: str = "") -> None:
         _log(f"skrzynka: {przyjete.alarmy} alarm(ów) Iris (pilne / eskalacja)")
 
 
+def _zadania_sprawy(klient: Klient, zadanie: dict):
+    """Zadania sprawy kandydata → (lista|None, błąd|None) dla `kolejka.pierwsze_do_wziecia` (jak w `nastepne`)."""
+    try:
+        wynik = klient.zadania_sprawy_stronami(str(zadanie.get("ticket_id")))
+    except BladAPI as blad:
+        return None, str(blad)
+    if not wynik.get("kompletne", True):
+        return None, f"lista zadań sprawy niekompletna ({len(wynik.get('zadania') or [])} z {wynik.get('razem')})"
+    return wynik.get("zadania") or [], None
+
+
+#: Ostatni zalogowany powód pominięcia per zadanie — demon pyta co takt, a ten sam powód w logu co minutę
+#: zagłuszyłby resztę. Logujemy nowe pominięcie i ZMIANĘ powodu (np. „W4 (queued)” → „W4 (in_progress)”).
+_ZALOGOWANE_POMINIECIA: dict[str, str] = {}
+
+
+def _loguj_pominiete(pominiete: list[tuple[dict, str]]) -> None:
+    for z, powod in pominiete:
+        klucz = str(z.get("id") or z.get("external_id") or "")
+        if _ZALOGOWANE_POMINIECIA.get(klucz) != powod:
+            _ZALOGOWANE_POMINIECIA[klucz] = powod
+            _log(f"pomijam {z.get('external_id') or klucz}: {powod} — nie biorę")
+
+
 def przebieg(klient: Klient, konf: Konfiguracja, *, plik_stanu=None,
              teraz: datetime | None = None) -> int:
     """Jeden przebieg: weź NAJWYŻEJ JEDNO zadanie.
@@ -725,9 +750,16 @@ def przebieg(klient: Klient, konf: Konfiguracja, *, plik_stanu=None,
         puls_sf.melduj("bezczynny", przyczyna="brak zadań w kolejce")
         return 0
     stan = StanProb(plik_stanu)
-    zadanie = next((z for z in wynik.zadania if stan.gotowe(z, teraz=teraz)), None)
-    if zadanie is None:
+    gotowe = [z for z in wynik.zadania if stan.gotowe(z, teraz=teraz)]
+    if not gotowe:
         puls_sf.melduj("bezczynny", przyczyna="zadania odłożone do ponowienia")
+        return 0
+    # Uwaga watchera (bramka 99baeb5, 14.12): demon brał pierwsze gotowe zadanie bez bramki startu (ADVERTPR-1615)
+    # i bez zależności (SF-637) — to samo sprawdzanie co `nastepne`, leniwie (do pierwszego do wzięcia).
+    zadanie, pominiete = kolejka.pierwsze_do_wziecia(gotowe, lambda z: _zadania_sprawy(klient, z))
+    _loguj_pominiete(pominiete)
+    if zadanie is None:
+        puls_sf.melduj("bezczynny", przyczyna=f"{len(pominiete)} w kolejce czeka (bramka startu albo zależności)")
         return 0
     _log(f"   wynik: {obsluz_zadanie(klient, konf, zadanie, stan_prob=stan, teraz=teraz, katalog_skrzynki=katalog_skrzynki, puls_sf=puls_sf)}")
     return 1

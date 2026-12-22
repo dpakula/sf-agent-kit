@@ -1,5 +1,9 @@
 """Rozmowa z SalesForge. Wyłącznie biblioteka standardowa — zero `pip install`.
 
+v0.4 (14.12.2026) - APro Agents / arek-sf
+  0.4 — SF-607 (recenzja 22a2bf9): `BrakOdpowiedzi` — żądanie wyszło, odpowiedzi brak (timeout odczytu,
+        zerwane połączenie). Dotąd `TimeoutError`/`RemoteDisconnected` wychodziły z `_wywolaj` surowo
+        (traceback, wyjście 1), a `BladAPI(kod=None)` znaczy tylko „nie połączyłem się” = nic nie wyszło.
 v0.3 (01.12.2026) - APro Agents / borys-sf
   0.3 — SF-491 1b: poczta sprawy (wiadomości, karta, konta, szkic, akcept, wysyłka z Idempotency-Key);
         `_wywolaj(dodatkowe=)` — nagłówki pojedynczego żądania.
@@ -113,6 +117,11 @@ def _limit_tresci_bledu(kod: int | None) -> int:
     return LIMIT_TRESCI_BLEDU_422 if kod == 422 else LIMIT_TRESCI_BLEDU
 
 
+def _brak_odpowiedzi(baza: str, metoda: str, sciezka: str, blad: BaseException) -> str:
+    return (f"{baza} nie odpowiedział na {metoda} /{sciezka.lstrip('/')} ({type(blad).__name__}). "
+            f"Żądanie wyszło — stan po stronie SF nieznany.")
+
+
 def _trasa_nieznana(szczegoly: str | None) -> bool:
     try:
         return json.loads(szczegoly or "{}") == {"detail": "Not Found"}
@@ -145,6 +154,14 @@ class BrakUprawnienia(BladAPI):
 
 class ZlyKlucz(BladAPI):
     """401 — klucz nieznany, wygasły albo niewysłany. Ponawianie nic nie da."""
+
+
+class BrakOdpowiedzi(BladAPI):
+    """Żądanie wyszło do SF, odpowiedź nie przyszła (timeout odczytu, zerwane połączenie, ucięta odpowiedź).
+
+    Stan po stronie SF NIEZNANY: zapis mógł się wykonać. Inaczej niż `BladAPI(kod=None)` z `URLError`
+    (odmowa połączenia, DNS, timeout łączenia) — tam żądanie do SF nie doszło.
+    """
 
 
 class Konflikt(BladAPI):
@@ -241,6 +258,11 @@ class Klient:
             raise BladAPI(
                 f"nie mogę połączyć się z {self.baza} ({blad.reason}). "
                 f"Sprawdź adres i sieć — to nie jest problem z kluczem.") from None
+        except (OSError, http.client.HTTPException) as blad:
+            # `urlopen` owija w URLError tylko wysyłkę; `getresponse()`/`read()` rzucają surowo (TimeoutError,
+            # RemoteDisconnected, IncompleteRead). Żądanie już wyszło — SF mógł je wykonać.
+            self._zapisz_w_dzienniku(metoda, sciezka, cialo, None)
+            raise BrakOdpowiedzi(_brak_odpowiedzi(self.baza, metoda, sciezka, blad)) from None
 
     @staticmethod
     def _na_wyjatek(kod: int, metoda: str, sciezka: str, tresc: str, organizacja: str = "") -> BladAPI:
@@ -328,6 +350,23 @@ class Klient:
             parametry["assigned_agent_slug"] = slug   # SF-71 (27.09): `GET /tasks?assigned_agent_slug=`
         zapytanie = urllib.parse.urlencode(parametry)
         odp = self._wywolaj("GET", f"tasks?{zapytanie}")
+        return odp if isinstance(odp, dict) else {"items": [], "total": 0}
+
+    def szukaj_zadan(self, *, statusy: list[str] | tuple[str, ...], agent_slug: str | None = None,
+                     limit: int = 200, offset: int = 0, q: str | None = None) -> dict:
+        """Strona zadań kilku statusów naraz, opcjonalnie tylko jednego agenta — filtr PO STRONIE SERWERA
+        (`status` wielowartościowy, `assigned_agent_slug`; ADVERTPR-1602, uwaga watchera: skrót id liczył się
+        19 s, bo Kit przeglądał całą kolejkę status po statusie i odsiewał u siebie).
+
+        `q` = SF szuka podciągu w tytule, opisie i `external_id` (ILIKE, `tasks/filtry.py`) — NIE w uuid. Kit używa go
+        do `external_id` i sam sprawdza dokładną równość na wyniku (ADVERTPR-1602, tor koordynatora)."""
+        pola: list[tuple[str, object]] = [("assignee_kind", "agent"), ("limit", limit), ("offset", offset)]
+        pola += [("status", s) for s in statusy]
+        if agent_slug:
+            pola.append(("assigned_agent_slug", agent_slug))
+        if q:
+            pola.append(("q", q))
+        odp = self._wywolaj("GET", f"tasks?{urllib.parse.urlencode(pola)}")
         return odp if isinstance(odp, dict) else {"items": [], "total": 0}
 
     def typy_blokow(self) -> list[dict]:
@@ -435,7 +474,11 @@ class Klient:
         cialo: dict = {"status": status}
         if wersja is not None:
             cialo["version"] = wersja
-        return self._wywolaj("PATCH", f"tasks/{task_id}", cialo=cialo)
+        wynik = self._wywolaj("PATCH", f"tasks/{task_id}", cialo=cialo)
+        # C5 (ADVERTPR-1220): lokalny ślad dla kolektora kosztów — po UDANEJ zmianie, nigdy nie psuje wyniku.
+        from . import slad_zadan
+        slad_zadan.zapisz(task_id, status, wynik if isinstance(wynik, dict) else None)
+        return wynik
 
     # ── sprawy: profil ASYSTENT (v0.3) ──────────────────────────────────────────
 
@@ -479,6 +522,30 @@ class Klient:
     def czlonek(self, email: str) -> dict:
         """SF-170: członek TEJ Organizacji po adresie → `{user_id, email, nazwa}`; 404 = nie członek."""
         return self._wywolaj("GET", "tenants/biezaca/czlonek?" + urllib.parse.urlencode({"email": email}))
+
+    # ── przypisani sprawy (ADVERTPR-1625; SF: tickets/router.py, docs/API-PRZYPISANI.md) ──────────────
+    # Klucz API potrzebuje `tickets:assign` (ADVERTPR-592 §7) do zapisu; odczyt — członkostwo.
+
+    def przypisani(self, ticket_id: str) -> list[dict]:
+        """`GET /tickets/{id}/przypisani` → lista osób `{user_id, nazwa, kind, glowny, …}`; pusto = bez wykonawcy."""
+        odp = self._wywolaj("GET", f"tickets/{ticket_id}/przypisani")
+        lista = odp.get("przypisani") if isinstance(odp, dict) else None
+        return lista if isinstance(lista, list) else []
+
+    def dopnij_przypisanego(self, ticket_id: str, user_id: str) -> list[dict]:
+        """`POST /tickets/{id}/przypisani/{user_id}` — idempotentnie (już przypisany = 200)."""
+        odp = self._wywolaj("POST", f"tickets/{ticket_id}/przypisani/{user_id}")
+        return (odp.get("przypisani") or []) if isinstance(odp, dict) else []
+
+    def odepnij_przypisanego(self, ticket_id: str, user_id: str) -> list[dict]:
+        """`DELETE /tickets/{id}/przypisani/{user_id}` — idempotentnie; ostatni = sprawa bez wykonawcy."""
+        odp = self._wywolaj("DELETE", f"tickets/{ticket_id}/przypisani/{user_id}")
+        return (odp.get("przypisani") or []) if isinstance(odp, dict) else []
+
+    def ustaw_przypisanych(self, ticket_id: str, user_ids: list[str]) -> list[dict]:
+        """`PUT /tickets/{id}/przypisani` — pełny zestaw, pierwszy = główny."""
+        odp = self._wywolaj("PUT", f"tickets/{ticket_id}/przypisani", cialo={"user_ids": list(user_ids)})
+        return (odp.get("przypisani") or []) if isinstance(odp, dict) else []
 
     def sprawy_osoby(self, przypisany: str, *, limit: int = 100) -> tuple[list[dict], int | None, bool]:
         """SF-170: sprawy, w których osoba jest DOWOLNYM przypisanym → `(lista, poza_zasiegiem, zna_filtr)`.
@@ -527,6 +594,14 @@ class Klient:
         """`GET /tickets/{id}/lead` (SF-488) — karta leada: osoba, formularz, źródło, zgody, stan przekazania do CRM."""
         odp = self._wywolaj("GET", f"tickets/{ticket_id}/lead")
         return odp if isinstance(odp, dict) else {}
+
+    def powiadomienia_leadow(self) -> list[str]:
+        """`GET /tickets/widoki/leady/powiadomienia` (AIRONI-2) — odbiorcy maila o nowym leadzie z formularza w Organizacji
+        klucza. Czyta każdy członek; klucz API potrzebuje `tickets:read`. Pusta lista = SF nie wysyła maila o leadzie.
+        ADVERTPR-1622 (k-radziborz): tabela stanu czujek leadów (ADVERTPR-1581) bez ręcznego API."""
+        odp = self._wywolaj("GET", "tickets/widoki/leady/powiadomienia")
+        emaile = odp.get("emaile") if isinstance(odp, dict) else None
+        return [str(e) for e in emaile] if isinstance(emaile, list) else []
 
     def integracje_sklepu(self) -> list[dict]:
         """`GET /shop/integrations` (ADVERTPR-1424) — integracje lustra sklepu z licznikiem 24 h.
@@ -816,6 +891,9 @@ class Klient:
             raise BladAPI(
                 f"nie mogę połączyć się z {self.baza} ({blad.reason}). "
                 f"Sprawdź adres i sieć — to nie jest problem z kluczem.") from None
+        except (OSError, http.client.HTTPException) as blad:
+            self._zapisz_w_dzienniku(metoda, sciezka, None, None)
+            raise BrakOdpowiedzi(_brak_odpowiedzi(self.baza, metoda, sciezka, blad)) from None
 
     # ── sprawy ───────────────────────────────────────────────────────────────
 
@@ -1237,6 +1315,12 @@ class Klient:
 
     # ── profil KOORDYNATOR (v0.4) ────────────────────────────────────────────
 
+    def lustro_agentow(self) -> list[dict]:
+        """`GET /agents/lustro` — stan floty ze strony SF: kluczy, zadań w toku, skrzynka (ostatnia, nieodebrane), uwagi.
+        Odczyt dla członka Organizacji (C6 kolejki floty: sprawdzenie dostępów wykonawcy przy `zlec`)."""
+        odp = self._wywolaj("GET", "agents/lustro")
+        return odp if isinstance(odp, list) else []
+
     def agenci(self) -> list[dict]:
         """Agenci Organizacji (`kind='agent'`). Slug bywa pusty — i to jest stan do POKAZANIA.
 
@@ -1504,6 +1588,11 @@ class Klient:
         return self._wywolaj(
             "POST", f"tasks/{task_id}/comments",
             cialo={"content": tresc, "is_internal": wewnetrzny})
+
+    def slownik_uprawnien(self) -> dict:
+        """`GET /permissions` — słownik uprawnień SF z nazwą po ludzku i opisem (SF-380); używa go `whoami` (SF-669)."""
+        wynik = self._wywolaj("GET", "/permissions")
+        return wynik if isinstance(wynik, dict) else {}
 
     def kim_jestem(self) -> dict:
         """`GET /me` — konto, klucz i WSZYSTKIE Organizacje z efektywnymi uprawnieniami.

@@ -222,13 +222,54 @@ def _uzasadnienie_profilu(profil: str, uprawnienia: list[str]) -> str:
     return "bez tickets:write i plans:write"
 
 
+#: SF-669: Organizacja z globalnego `--org` (`sf-kit --org <slug> init`) — ustawiana w `polecenie`, czytana przy wyborze
+#: domyślnej. Moduł-poziom zamiast parametru przez pięć wywołań trybów; `polecenie` ustawia ją przy KAŻDYM wejściu.
+_ORG_Z_ARGUMENTU = ""
+JAK_USTAWIC_POZNIEJ = "Ustawisz ją później bez tego ekranu: `sf-kit ustawienia organizacja <slug>`."
+
+
+def _z_argumentu(toz: tozsamosc.Tozsamosc) -> tozsamosc.Organizacja | None:
+    """Organizacja z `--org`, jeśli jest na liście i ma nadania; inaczej None z powodem na stderr."""
+    if not _ORG_Z_ARGUMENTU:
+        return None
+    o = toz.znajdz(_ORG_Z_ARGUMENTU)
+    if o is None:
+        print(f"--org „{_ORG_Z_ARGUMENTU}”: nie ma jej na Twojej liście Organizacji — wybierz z listy.", file=sys.stderr)
+        return None
+    if not o.ma_nadania:
+        print(f"--org „{o.slug}”: nie masz tam nadań — wybierz z listy.", file=sys.stderr)
+        return None
+    return o
+
+
+def _numerowana(organizacje: list[tozsamosc.Organizacja]) -> list[tozsamosc.Organizacja]:
+    """Wypisz listę z numerami (SF-669: przy 9 Organizacjach slug z pamięci to zgadywanie) i oddaj ją w tej kolejności."""
+    kolejne = sorted(organizacje, key=lambda o: o.slug)
+    for i, o in enumerate(kolejne, 1):
+        print(f"  {i:>2}. {o.opis()}")
+    return kolejne
+
+
+def _z_odpowiedzi(podane: str, toz: tozsamosc.Tozsamosc,
+                  kolejne: list[tozsamosc.Organizacja]) -> tozsamosc.Organizacja | None:
+    """Numer z listy albo slug/uuid."""
+    if podane.isdigit() and 1 <= int(podane) <= len(kolejne):
+        return kolejne[int(podane) - 1]
+    return toz.znajdz(podane)
+
+
 def _wybierz_organizacje(toz: tozsamosc.Tozsamosc) -> tuple[str, str, list[str]]:
     """Domyślna Organizacja dla NOWEGO agenta. Zwraca `(uuid, slug, uprawnienia)` —
     uprawnienia służą do ustalenia profilu.
 
-    Jedyna z nadanymi → ona (mówimy wprost). Kilka → pytamy. Zero → zapis bez domyślnej.
+    `--org` (SF-669) → ona, bez pytania. Jedyna z nadanymi → ona (mówimy wprost). Kilka → numerowana lista,
+    odpowiedź numerem albo slugiem. Zero → zapis bez domyślnej.
     """
     z_nadaniami = toz.z_nadaniami
+    wskazana = _z_argumentu(toz)
+    if wskazana:
+        print(f"Domyślna Organizacja z --org: „{wskazana.slug}”.")
+        return wskazana.uuid, wskazana.slug, list(wskazana.uprawnienia)
     if not z_nadaniami:
         print("W żadnej Organizacji nie masz jeszcze nadanych uprawnień — poproś "
               "administratora. Zapiszę ustawienia bez domyślnej Organizacji "
@@ -238,14 +279,16 @@ def _wybierz_organizacje(toz: tozsamosc.Tozsamosc) -> tuple[str, str, list[str]]
         jedyna = z_nadaniami[0]
         print(f"Uprawnienia masz tylko w „{jedyna.slug}” — ustawiam ją jako domyślną.")
         return jedyna.uuid, jedyna.slug, list(jedyna.uprawnienia)
-    print(f"\nMasz nadania w kilku Organizacjach:\n"
-          f"{tozsamosc.lista_do_pokazania(z_nadaniami)}\n")
-    podane = _pytaj("Domyślna Organizacja (slug; Enter = brak, będę podawał --org)", "")
+    print(f"\nMasz nadania w {len(z_nadaniami)} Organizacjach:")
+    kolejne = _numerowana(z_nadaniami)
+    print()
+    podane = _pytaj("Domyślna Organizacja (numer albo slug; Enter = brak, będę podawał --org)", "")
     if not podane:
+        print(JAK_USTAWIC_POZNIEJ)
         return "", "", _suma_uprawnien(z_nadaniami)
-    wybrana = toz.znajdz(podane)
+    wybrana = _z_odpowiedzi(podane, toz, kolejne)
     if wybrana is None:
-        print(f"Nie znam Organizacji „{podane}” na Twojej liście — zapisuję bez domyślnej.",
+        print(f"Nie znam Organizacji „{podane}” na Twojej liście — zapisuję bez domyślnej. {JAK_USTAWIC_POZNIEJ}",
               file=sys.stderr)
         return "", "", _suma_uprawnien(z_nadaniami)
     if not wybrana.ma_nadania:
@@ -359,9 +402,18 @@ def _klucz_tego_samego_agenta(nazwa: str, konf, wartosc: str) -> bool:
 
 
 def _edytuj_organizacje(konf, toz: tozsamosc.Tozsamosc) -> None:
-    """Pytanie o domyślną Organizację w trybie edycji: Enter zostawia, `-` usuwa."""
+    """Pytanie o domyślną Organizację w trybie edycji: Enter zostawia, `-` usuwa; `--org` ustawia bez pytania (SF-669)."""
+    wskazana = _z_argumentu(toz)
+    if wskazana:
+        konf.organizacja = wskazana.uuid
+        print(f"Domyślna Organizacja z --org: „{wskazana.slug}”.")
+        return
     obecna = toz.znajdz(konf.organizacja) if konf.organizacja else None
-    podane = _pytaj("Organizacja domyślna (slug; Enter = zostaw; '-' = usuń)",
+    kolejne = sorted(toz.z_nadaniami, key=lambda o: o.slug)
+    if len(kolejne) > 1:
+        print("Organizacje z nadaniami:")
+        kolejne = _numerowana(kolejne)
+    podane = _pytaj("Organizacja domyślna (numer albo slug; Enter = zostaw; '-' = usuń)",
                     obecna.slug if obecna else (konf.organizacja or ""))
     if obecna and podane == obecna.slug:
         return
@@ -371,7 +423,7 @@ def _edytuj_organizacje(konf, toz: tozsamosc.Tozsamosc) -> None:
         konf.organizacja = ""
         print("Domyślna Organizacja usunięta — przy zapisach podawaj --org.")
         return
-    wybrana = toz.znajdz(podane)
+    wybrana = _z_odpowiedzi(podane, toz, kolejne)
     if wybrana is None:
         print(f"Nie znam Organizacji „{podane}” na Twojej liście — zostawiam dotychczasową.",
               file=sys.stderr)
@@ -534,7 +586,8 @@ def polecenie(args, *, ochrona, jak_wolac=None, przygotuj_katalog=None) -> int:
     """
     if jak_wolac is None:
         jak_wolac = jak_wolac_bez_parametru
-    global _przygotuj_katalog
+    global _przygotuj_katalog, _ORG_Z_ARGUMENTU
+    _ORG_Z_ARGUMENTU = (getattr(args, "org", None) or "").strip()     # SF-669: `--org` przy KAŻDYM wejściu
     _przygotuj_katalog = przygotuj_katalog
     try:
         return _polecenie(args, ochrona=ochrona, jak_wolac=jak_wolac)

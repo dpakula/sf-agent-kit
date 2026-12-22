@@ -1,5 +1,6 @@
 """SF-607 etap 1 — `sf-kit alert` (alert z eskalacją SF-598 dla czujek każdej Organizacji).
 
+v1.2.0 (14.12.2026) - APro Agents / arek-sf · recenzja 22a2bf9: kod 3 tylko gdy żądanie WYSZŁO (transport naprawdę)
 v1.1.0 (14.12.2026) - APro Agents / borys-sf · brak odpowiedzi SF = stan nieznany, kod 3 (recenzja SF-607)
 v1.0.0 (11.12.2026) - APro Agents / borys-sf
 
@@ -14,10 +15,16 @@ CZEGO PILNUJĘ
 6. Ze sprawą: `ticket_id` w ciele + wpis WEWNĘTRZNY po alercie; błąd wpisu = kod 3, alert zostaje;
    `--bez-wpisu` = sam alert; bez sprawy = bez `ticket_id` i bez wpisu.
 7. Odrzucenie przez SF (422) = kod 1 z komunikatem SF.
+8. Stan nieznany (kod 3) tylko, gdy żądanie wyszło: timeout odczytu / zerwanie po POST (`BrakOdpowiedzi`) i 504.
+   Odmowa połączenia (SF leży) = kod 1 — czujka bierze zapasowy kanał, alert nie ginie jako „może wyszedł”.
+   Sprawdzane na prawdziwym `Klient` z lokalnym serwerem HTTP, nie na atrapie wyjątku.
 """
 import contextlib
+import http.server
 import io
+import socket
 import sys
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -26,7 +33,8 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sf_kit import alerty, cli  # noqa: E402
-from sf_kit.api import BladAPI  # noqa: E402
+from sf_kit import api  # noqa: E402
+from sf_kit.api import BladAPI, BrakOdpowiedzi  # noqa: E402
 
 TICKET = "b69f1bbb-82ea-4e84-8f3b-128c8619ffc6"
 AGATA = "11111111-2222-4333-8444-555555555555"
@@ -184,18 +192,78 @@ class Polecenie(unittest.TestCase):
 
     def test_brak_odpowiedzi_sf_stan_nieznany_kod_3(self):
         """Timeout: SF mógł rozesłać drabinę — nie mówimy „nie wysłany” (czujka by ponowiła = drugi SMS)."""
-        k = _Klient(blad_alertu=BladAPI("timed out", kod=None))
+        for blad in (BrakOdpowiedzi("timed out"), BladAPI("Gateway Timeout", kod=504)):
+            with self.subTest(blad=type(blad).__name__, kod=blad.kod):
+                k = _Klient(blad_alertu=blad)
+                kod, _, bl = self.uruchom(["alert", "SF-607", "--tytul", "T"], k)
+                self.assertEqual(kod, 3)
+                self.assertIn("stan NIEZNANY", bl)
+                self.assertNotIn("nie wysłany", bl)
+                self.assertEqual(k.ile("wpis"), 0)
+
+    def test_brak_polaczenia_nie_wyslany_kod_1(self):
+        """SF nieosiągalny = żądanie nie doszło. Kod 3 kazałby czujce czekać na Konsolę, której nie ma."""
+        k = _Klient(blad_alertu=BladAPI("nie mogę połączyć się z https://sales-forge.pl (Connection refused)"))
         kod, _, bl = self.uruchom(["alert", "SF-607", "--tytul", "T"], k)
-        self.assertEqual(kod, 3)
-        self.assertIn("stan NIEZNANY", bl)
-        self.assertNotIn("nie wysłany", bl)
-        self.assertEqual(k.ile("wpis"), 0)
+        self.assertEqual(kod, 1)
+        self.assertIn("nie wysłany", bl)
 
     def test_odrzucenie_sf_kod_1(self):
         k = _Klient(blad_alertu=BladAPI("eskalacja wyłączona", kod=422))
         kod, _, bl = self.uruchom(["alert", "--tytul", "T"], k)
         self.assertEqual(kod, 1)
         self.assertIn("eskalacja wyłączona", bl)
+
+
+class _Wolny(http.server.BaseHTTPRequestHandler):
+    """SF przyjął POST, odpowiedź nie zdążyła przed limitem czasu Kita."""
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        self.server.zatrzymaj.wait(5)
+
+    def log_message(self, *_):
+        pass
+
+
+class _Zrywa(http.server.BaseHTTPRequestHandler):
+    """SF przyjął POST i zerwał połączenie bez odpowiedzi (restart workera)."""
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        self.connection.shutdown(socket.SHUT_RDWR)
+
+    def log_message(self, *_):
+        pass
+
+
+class Transport(unittest.TestCase):
+    """Prawdziwy `Klient._wywolaj`: `urlopen` owija w URLError tylko wysyłkę, odczyt odpowiedzi rzuca surowo."""
+
+    def _serwer(self, handler):
+        srv = http.server.HTTPServer(("127.0.0.1", 0), handler)
+        srv.zatrzymaj = threading.Event()
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        self.addCleanup(srv.zatrzymaj.set)
+        return api.Klient(baza=f"http://127.0.0.1:{srv.server_port}", klucz="x")
+
+    def test_po_wyslaniu_brak_odpowiedzi(self):
+        for nazwa, handler in (("timeout odczytu", _Wolny), ("zerwanie po POST", _Zrywa)):
+            with self.subTest(nazwa), mock.patch.object(api, "LIMIT_CZASU_S", 0.5):
+                with self.assertRaises(BrakOdpowiedzi) as ctx:
+                    self._serwer(handler).alert({"tytul": "T", "autor": "a@b", "adresaci": []})
+                self.assertIsNone(ctx.exception.kod)
+                self.assertIn("stan po stronie SF nieznany", str(ctx.exception))
+
+    def test_odmowa_polaczenia_to_nie_brak_odpowiedzi(self):
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+        s.close()                                   # port wolny = nikt nie słucha = Connection refused
+        with self.assertRaises(BladAPI) as ctx:
+            api.Klient(baza=f"http://127.0.0.1:{port}", klucz="x").alert({"tytul": "T", "autor": "a", "adresaci": []})
+        self.assertNotIsInstance(ctx.exception, BrakOdpowiedzi)
+        self.assertIn("nie mogę połączyć się", str(ctx.exception))
 
 
 if __name__ == "__main__":

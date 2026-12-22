@@ -79,6 +79,78 @@ def flota(klient) -> list[Agent]:
     return sorted(agenci, key=lambda a: (not a.wolalny, (a.slug or a.nazwa).lower()))
 
 
+_UUID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
+
+def id_czlonka(klient, kto: str) -> dict:
+    """Członek TEJ Organizacji po slugu agenta, adresie e-mail albo id konta → `{user_id, slug, nazwa, email}`.
+
+    ADVERTPR-1625 (Agata, 14.12): sprawy z czujki „bez przypisania” nie dało się przypisać wykonawcy Kitem, a id członka
+    po slugu nie miało prostego odczytu. Slug → `GET /agents` (członkostwo wystarcza), e-mail → `GET /tenants/biezaca/
+    czlonek` (404 = nie członek), uuid → sprawdzamy wśród agentów, a gdy go tam nie ma, przyjmujemy jak jest (człowiek
+    bez sluga) — SF i tak odrzuci nie-członka. Nieznany slug = `Odmowa` z podpowiedzią (najbliższe slugi)."""
+    from .api import BladAPI
+
+    w = (kto or "").strip()
+    if not w:
+        raise Odmowa("Podaj, kogo — slug agenta, e-mail członka albo id konta.")
+    if "@" in w:
+        try:
+            c = klient.czlonek(w)
+        except BladAPI as blad:
+            if getattr(blad, "kod", None) == 404:
+                raise Odmowa(f"„{w}” nie jest członkiem tej Organizacji.") from None
+            raise
+        return {"user_id": str(c.get("user_id") or ""), "slug": None, "nazwa": c.get("nazwa") or w,
+                "email": c.get("email") or w}
+    agenci = flota(klient)
+    if _UUID_RE.fullmatch(w):
+        for a in agenci:
+            if a.user_id.lower() == w.lower():
+                return {"user_id": a.user_id, "slug": a.slug, "nazwa": a.nazwa, "email": a.email}
+        return {"user_id": w, "slug": None, "nazwa": w, "email": ""}
+    trafione = [a for a in agenci if (a.slug or "").lower() == w.lower()]
+    if not trafione:
+        podobne = [a.slug for a in agenci if a.slug and (w.lower() in a.slug.lower() or a.slug.lower() in w.lower())]
+        rada = f" Może: {', '.join(podobne)}?" if podobne else " Lista: `sf-kit flota`."
+        raise Odmowa(f"W tej Organizacji nie ma agenta o slugu „{w}”.{rada}")
+    a = trafione[0]
+    return {"user_id": a.user_id, "slug": a.slug, "nazwa": a.nazwa, "email": a.email}
+
+
+#: C6 kolejki floty (B6, 15.12): po ilu dniach ciszy Kita agenta ostrzegamy, że zlecenie może nie dotrzeć.
+KIT_CISZA_DNI = 3
+
+
+def ostrzezenia_dostepu(surowy: dict | None, lustro: dict | None, *, teraz=None) -> list[str]:
+    """Co może zatrzymać wykonawcę, zanim zacznie — Kit mówi to ZLECAJĄCEMU (B6: dariusz 14.12 bez dostępu, ignacy 15.12
+    bez klucza SF; obaj stanęli z pytaniem, którego nikt nie czytał). Ostrzeżenia, nie odmowa: zlecający decyduje."""
+    from datetime import datetime, timezone
+
+    teraz = teraz or datetime.now(timezone.utc)
+    out: list[str] = []
+    s = surowy or {}
+    if lustro is not None and int(lustro.get("kluczy") or 0) == 0:
+        out.append("wykonawca nie ma w tej Organizacji żadnego klucza API — Kitem zadania nie odbierze ani nie zamknie")
+    widziany = s.get("kit_seen_at")
+    if not widziany:
+        out.append("Kit wykonawcy nigdy nie odezwał się w SF — sprawdź klucz i instalację Kita, zanim zlecisz")
+    else:
+        try:
+            dni = (teraz - datetime.fromisoformat(str(widziany).replace("Z", "+00:00"))).total_seconds() / 86400
+            if dni >= KIT_CISZA_DNI:
+                out.append(f"Kit wykonawcy milczy od {int(dni)} dni (ostatnio {str(widziany)[:16]}) — może nie słuchać")
+        except ValueError:
+            pass
+    if s.get("kit_below_min"):
+        out.append(f"Kit wykonawcy {s.get('kit_version') or '?'} jest poniżej minimalnej wersji — niech zrobi `sf-kit update`")
+    # Nieodebrane w skrzynce SF liczy sam (lustro `uwagi`: „61 nieodebranych wiadomości przy 4 zadaniach w toku”) — nie
+    # dublujemy progu po stronie Kita.
+    for u in (lustro or {}).get("uwagi") or []:
+        out.append(f"SF o wykonawcy: {u}")
+    return out
+
+
 def znajdz_agenta(agenci: list[Agent], wskazanie: str) -> Agent:
     """Agent po slugu albo identyfikacie konta. Rzuca `Odmowa` z listą do wyboru.
 
@@ -93,7 +165,10 @@ def znajdz_agenta(agenci: list[Agent], wskazanie: str) -> Agent:
     trafienia = [a for a in agenci if w in {(a.slug or "").lower(), a.user_id.lower()}]
     if not trafienia:
         lista = "\n".join(f"  {a.opis()}" for a in agenci) or "  (żadnego)"
-        raise Odmowa(f"W tej Organizacji nie ma agenta „{wskazanie}”.\nFlota:\n{lista}")
+        # ADVERTPR-1625: `zlec --agent-slug radoslaw` (14.12) — slug to `radoslaw-localhost`; podpowiedź zamiast szukania w liście.
+        podobne = [a.slug for a in agenci if a.slug and (w in a.slug.lower() or a.slug.lower() in w)]
+        rada = f" Może: {', '.join(podobne)}?" if podobne else ""
+        raise Odmowa(f"W tej Organizacji nie ma agenta „{wskazanie}”.{rada}\nFlota:\n{lista}")
     agent = trafienia[0]
     if not agent.wolalny:
         raise Odmowa(
@@ -148,8 +223,9 @@ class Znalezione:
             return (f"Nie znalazłem zadania „{wskazanie}” wśród {self.przejrzano} "
                     f"przejrzanych — ale kolejka jest dłuższa, więc to NIE znaczy, że go nie ma. "
                     f"Podaj pełny identyfikator albo sprawdź w panelu.")
-        return (f"Nie znalazłem zadania „{wskazanie}” w tej Organizacji "
-                f"(przejrzanych: {self.przejrzano}). Sprawdź identyfikator albo wskaż inną "
+        # ADVERTPR-1602: external_id filtruje SF (`q`), więc 0 kandydatów to zwykłe „nie ma” — liczba tylko, gdy coś było.
+        ile = f" (podobnych: {self.przejrzano})" if self.przejrzano else ""
+        return (f"Nie znalazłem zadania „{wskazanie}” w tej Organizacji{ile}. Sprawdź identyfikator albo wskaż inną "
                 f"Organizację przez --org.")
 
 
@@ -164,40 +240,114 @@ def znajdz_zadanie(klient, wskazanie: str) -> Znalezione:
     Gdy bezpiecznik stron przerwie przeglądanie, mówimy to wprost — brak dowodu nie jest
     dowodem braku.
     """
-    from .api import NA_STRONE, STRON_NAJWYZEJ
-
     w = (wskazanie or "").strip()
     if not w:
         raise Odmowa("Podaj identyfikator zadania.")
 
     # SF-656: skrót uuid (≥ 8 znaków szesnastkowych) — listy pokazują 8 znaków, a odbiór pełnego uuid był jedyną drogą.
     skrot = w.lower() if len(w) >= MIN_SKROT_ID and re.fullmatch(r"[0-9a-fA-F-]+", w) and len(w) < 36 else None
-    po_skrocie: dict[str, dict] = {}
-    przejrzano_razem = 0
-    urwane = False
-    for status in STATUSY_SZUKANIA:
-        przejrzano = 0
-        for _ in range(STRON_NAJWYZEJ):
-            strona = klient.zadania(status=status, limit=NA_STRONE, offset=przejrzano)
-            pozycje = strona.get("items") or []
-            wszystkich = int(strona.get("total") or 0)
-            przejrzano += len(pozycje)
-            przejrzano_razem += len(pozycje)
-            for z in pozycje:
-                if w in {str(z.get("external_id") or ""), str(z.get("id") or "")}:
-                    return Znalezione(zadanie=z, przejrzano=przejrzano_razem, urwane=False)
-                if skrot and str(z.get("id") or "").lower().startswith(skrot):
-                    po_skrocie[str(z["id"])] = z
-            if not pozycje or przejrzano >= wszystkich:
-                break
-        else:
-            urwane = True
-    if len(po_skrocie) > 1:
-        raise Odmowa(f"Skrót „{w}” pasuje do {len(po_skrocie)} zadań — podaj dłuższy albo external_id:\n"
-                     + "\n".join(f"  {z.get('id')}  {z.get('external_id')}" for z in po_skrocie.values()))
-    if po_skrocie:
-        return Znalezione(zadanie=next(iter(po_skrocie.values())), przejrzano=przejrzano_razem, urwane=False)
-    return Znalezione(zadanie=None, przejrzano=przejrzano_razem, urwane=urwane)
+    if skrot:
+        # ADVERTPR-1602: skrót szukany etapami po stronie serwera (otwarte → zamknięte), nie całą kolejką status po statusie.
+        return Znalezione(zadanie=znajdz_po_skrocie(klient, skrot), przejrzano=0, urwane=False)
+    if len(w) == 36 and WZORZEC_PELNEGO_ID.fullmatch(w):
+        # ADVERTPR-1602: pełne uuid = bezpośredni odczyt, nie przegląd kolejki (do 0.25.x pięć statusów stronami).
+        from .api import BladAPI
+        try:
+            return Znalezione(zadanie=klient.zadanie(w), przejrzano=1, urwane=False)
+        except BladAPI as blad:
+            if getattr(blad, "kod", None) == 404:
+                return Znalezione(zadanie=None, przejrzano=0, urwane=False)
+            raise
+    z, przejrzano, urwane = po_external_id(klient, w)
+    return Znalezione(zadanie=z, przejrzano=przejrzano, urwane=urwane)
+
+
+#: Pełny identyfikator zadania (uuid z myślnikami) — czytany wprost `GET /tasks/{id}`.
+WZORZEC_PELNEGO_ID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
+
+def po_external_id(klient, external_id: str, *, statusy=None) -> tuple[dict | None, int, bool]:
+    """Zadanie Organizacji (także cudze) po `external_id` → `(zadanie|None, przejrzano, urwane)`.
+
+    ADVERTPR-1602 (tor koordynatora, SF-637): jedno zapytanie z `q` (SF filtruje podciąg `external_id` po swojej
+    stronie), Kit bierze tylko DOKŁADNĄ równość. Do 0.25.x `odbierz EXT-ID` przeglądało całą kolejkę status po
+    statusie, a `zadanie EXT-ID` widziało tylko własne zadania — koordynator robił surowy PATCH."""
+    w = (external_id or "").strip()
+    pozycje, urwane = strony_zadan(klient, statusy=statusy or STATUSY_SZUKANIA, q=w)
+    # Bez rozróżniania wielkości liter — jak dotąd w Kicie i jak `ILIKE` po stronie SF.
+    trafione = {str(z.get("id")): z for z in pozycje if str(z.get("external_id") or "").lower() == w.lower()}
+    if len(trafione) > 1:
+        raise Odmowa(f"„{w}” jest external_id {len(trafione)} zadań — podaj pełne id:\n"
+                     + "\n".join(f"  {z.get('id')}  {z.get('status')}" for z in trafione.values()))
+    return (next(iter(trafione.values())) if trafione else None), len(pozycje), urwane
+
+
+#: ADVERTPR-1602 (uwaga watchera: 19 s w jednej Organizacji, 1 min 41 s bez --org): skrót szukamy ETAPAMI, od
+#: najmniejszego zbioru — własne zadania (filtr serwera po slugu), potem otwarte, na końcu zamknięte (tysiące).
+#: Pierwszy etap z trafieniem kończy szukanie; dwa trafienia W TYM SAMYM etapie = odmowa z listą.
+OTWARTE_ZADANIA = ("queued", "in_progress", "on_hold")
+ZAMKNIETE_ZADANIA = ("completed", "failed")
+
+
+#: ADVERTPR-1602 (bramka watchera e25e3a9: cudze zamknięte 36 s – 1 min 39 s, nieistniejący skrót 1 min 23 s): strony
+#: etapu czytamy RÓWNOLEGLE. Pierwsza strona mówi, ile jest wszystkich; resztę pobiera pula. `q` listy SF nie pomoże —
+#: szuka w tytule, opisie i `external_id`, nie w uuid (tasks/filtry.py), więc skrót wciąż wymaga przejrzenia stron.
+WATKI_STRON = 8
+
+
+def strony_zadan(klient, *, statusy, agent_slug: str | None = None, q: str | None = None) -> tuple[list[dict], bool]:
+    """Wszystkie zadania danych statusów (opcjonalnie jednego agenta) → `(pozycje, urwane)`.
+
+    Pierwsza strona sekwencyjnie (daje `total`), pozostałe naraz w puli `WATKI_STRON`. Bezpiecznik `STRON_NAJWYZEJ`
+    zostaje; gdy przetnie listę, `urwane=True` — brak dowodu nie jest dowodem braku."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from .api import NA_STRONE, STRON_NAJWYZEJ
+
+    statusy = tuple(statusy)
+    filtr = {"q": q} if q else {}           # bez `q` wołamy jak dotąd — atrapy i starsze wywołania go nie znają
+    pierwsza = klient.szukaj_zadan(statusy=statusy, agent_slug=agent_slug, limit=NA_STRONE, offset=0, **filtr)
+    pozycje = list(pierwsza.get("items") or [])
+    wszystkich = int(pierwsza.get("total") or 0)
+    if not pozycje or len(pozycje) >= wszystkich:
+        return pozycje, False
+    sufit = NA_STRONE * STRON_NAJWYZEJ
+    przesuniecia = list(range(len(pozycje), min(wszystkich, sufit), NA_STRONE))
+    if przesuniecia:
+        with ThreadPoolExecutor(max_workers=min(WATKI_STRON, len(przesuniecia))) as pula:
+            for strona in pula.map(lambda o: klient.szukaj_zadan(statusy=statusy, agent_slug=agent_slug,
+                                                                  limit=NA_STRONE, offset=o, **filtr), przesuniecia):
+                pozycje += strona.get("items") or []
+    return pozycje, wszystkich > sufit
+
+
+def znajdz_po_skrocie(klient, skrot: str, *, agent_slug: str | None = None) -> dict | None:
+    """Zadanie po początku uuid (≥ `MIN_SKROT_ID`) albo `None`. Rzuca `Odmowa` przy niejednoznaczności
+    i wtedy, gdy bezpiecznik stron przeciął etap, a nic nie pasowało (nie udajemy „nie ma”)."""
+    from .api import NA_STRONE, STRON_NAJWYZEJ
+
+    s = (skrot or "").strip().lower()
+    etapy: list[tuple[tuple[str, ...], str | None]] = []
+    if agent_slug:
+        etapy.append((OTWARTE_ZADANIA + ZAMKNIETE_ZADANIA, agent_slug))
+    etapy += [(OTWARTE_ZADANIA, None), (ZAMKNIETE_ZADANIA, None)]
+    urwany_etap = False
+    for statusy, slug in etapy:
+        trafione: dict[str, dict] = {}
+        pozycje, urwane = strony_zadan(klient, statusy=statusy, agent_slug=slug)
+        urwany_etap = urwany_etap or urwane
+        for z in pozycje:
+            if str(z.get("id") or "").lower().startswith(s) and (not slug or z.get("assigned_agent_slug") in (None, slug)):
+                trafione[str(z["id"])] = z
+        if len(trafione) > 1:
+            raise Odmowa(f"Skrót „{skrot}” pasuje do {len(trafione)} zadań — podaj dłuższy albo external_id:\n"
+                         + "\n".join(f"  {z.get('id')}  {z.get('external_id')}" for z in trafione.values()))
+        if trafione:
+            return next(iter(trafione.values()))
+    if urwany_etap:
+        raise Odmowa(f"Skrót „{skrot}” nie pasuje do przejrzanych zadań, ale lista była dłuższa niż "
+                     f"{NA_STRONE * STRON_NAJWYZEJ} pozycji i nie przejrzałem jej całej. Podaj pełne id albo external_id.")
+    return None
 
 
 def _wskazuje_zadanie(tresc: str, external_id: str, task_id: str | None) -> bool:

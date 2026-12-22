@@ -53,6 +53,8 @@ LACZONE = (
     (("tasks", "zadania", "nastepne", "tryb", "tory", "statek"),
      "moje zadania (`tasks`) / wszystkie zadania sprawy (`zadania <sprawa>`) / zgłoś się do pracy — flota albo kolejka "
      "(`nastepne`) / tryb kolejka|zlecenia|stop (`tryb`) / statki floty z licznikami (`tory`), obsada (`statek <znak>`)"),
+    (("whoami", "samokontrola"), "sprawdź, czy klucz działa (`whoami`) / samokontrola agenta: klucz, nadania, wersja i 4 karty "
+                                "dobrych praktyk w instrukcjach — cytat albo fragment do wklejenia (`samokontrola`, SF-671)"),
     (("plugin", "codex", "kimi", "gemini"), "pakiet Kita dla Claude Code / Codex / Kimi / Gemini: stan, --zainstaluj, --odswiez"),
     (("leady", "sklep-lustro", "pomiar-stron", "zrodla", "zgody-zaloz", "kalendarz", "rezerwacje", "rezerwacja"),
      "zakładka Leady: lista albo karta leada (`leady`) / lustro sklepu w SF: integracje, licznik 24 h, zdarzenia "
@@ -63,11 +65,13 @@ LACZONE = (
      "potwierdzenie (`rezerwacje`, `rezerwacja <id>`)"),
     (("odpowiedz", "poczta"), "odpowiedz w ISTNIEJĄCEJ sprawie: wpis na zewnątrz / notatka --wewn (`odpowiedz`) / "
                               "e-mail w wątku: wiadomości sprawy, szkic odpowiedzi → akcept albo wysyłka (`poczta`, SF-491)"),
-    (("flota", "komponenty", "organizator"),
-     "agenci tej Organizacji, `flota wersje`, `flota rejestr PLIK` (`flota`) / rejestr komponentów SF "
-     "z rejestrów w kodzie: moduły, kontrakty, konektory, kanały, uprawnienia (`komponenty`, superadmin) / "
-     "organizator ruchu: reguła przyjęcia spraw, sprawy bez opiekuna (`organizator`, SF-674)"),
-    (("relacje", "przypnij", "odepnij"), "sprawa w sprawie: co sprawa zawiera i czego jest częścią; przypnij / odepnij relację"),
+    (("flota", "czlonek", "komponenty", "organizator"),
+     "agenci tej Organizacji, `flota wersje`, `flota rejestr PLIK` (`flota`) / id członka po slugu albo e-mailu "
+     "(`czlonek`) / rejestr komponentów SF z rejestrów w kodzie: moduły, kontrakty, konektory, kanały, uprawnienia "
+     "(`komponenty`, superadmin) / organizator ruchu: reguła przyjęcia spraw, sprawy bez opiekuna (`organizator`, SF-674)"),
+    (("relacje", "przypnij", "odepnij", "przypisz"), "sprawa w sprawie: co sprawa zawiera i czego jest częścią; przypnij / "
+                                                    "odepnij relację / przypisani sprawy: dopnij, `--glowny`, `--zdejmij` "
+                                                    "(`przypisz`, `tickets:assign`)"),
     (("wpis", "alert"), "dopisz postęp albo odpowiedź do sprawy (`wpis`) / alert czujki: blok w Konsoli + push → e-mail → SMS "
                         "u członków Organizacji, ślad na sprawie (`alert`)"),
     (("krok", "tura"), "kroki rozgrywki (nowy, zamknij) i zamknięcie tury jednym poleceniem: stan, kickoffy, pomiar, "
