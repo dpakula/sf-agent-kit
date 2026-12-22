@@ -2,6 +2,24 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.6 (wydanie zbiorcze, data = dzień tagu) — cała linia 0.25 w jednym wydaniu
+
+Po raz pierwszy od 0.24.1 flota i klienci dostają nowego Kita. Wszystko, co niżej opisane jako 0.25.0–0.25.5, 0.25.1b
+i 0.25.3a, wchodzi naraz (szczegóły i bramki: `uruchamianie/WYDANIE-0.25.6.md`). Najważniejsze po ludzku:
+
+- **Asystent wie, kim jest, po każdej nowej sesji** (SF-678): `sf-kit init` sam zostawia w katalogu pracy plik startowy
+  z danymi konta (CLAUDE.md / AGENTS.md / GEMINI.md), a `whoami` sprawdza, czy jest aktualny.
+- **`whoami` mówi zwykłym językiem, co wolno, a czego nie** (SF-669), `init --org` ustawia Organizację domyślną,
+  przy wielu Organizacjach — wybór numerem.
+- **`sf-kit samokontrola`** (SF-671): agent sprawdza klucz, nadania, wersję i 4 karty dobrych praktyk w swoich
+  instrukcjach; `sf-kit pomoc dobre praktyki`.
+- **Praca zespołowa:** `zlec` ostrzega, gdy wykonawca może nie mieć dostępów; `przypisz` i `czlonek`; `wpis --do` do
+  wielu adresatów; `nastepne` i `worker` szanują bramkę startu i zależności; skrót id zadania (8 znaków).
+- **Leady i strony:** zasłonięte dane kontaktowe, status w CRM zamiast fałszywego „nie wysłano”, odbiorcy maila
+  o nowym leadzie (`leady --powiadomienia`), pomiar zachowania na stronach, organizator ruchu spraw.
+- **Pliki:** za duża paczka dzielona automatycznie, 403 pokazuje powód z SF (SF-694).
+- **Pomiar:** ślad zmian statusu zadań dla kosztu per zadanie; presja w `sf-kit status` z SF.
+
 ## 0.25.5 (kandydat 18.12.2026, nad 0.25.4): paczki plików i powód 403 (SF-694)
 
 - **`zalacz`, `wpis --zalacz` i każde wysłanie plików dzielą za dużą paczkę.** SF przyjmuje w jednym żądaniu najwyżej 20 plików i 60 MB razem, a większą paczkę odrzuca w całości. Kit wysyła więc kolejne paczki, każdą jako osobny wpis z dopiskiem „(1/2)”, „(2/2)”. Zgłoszenie: 22 zrzuty seweryna na ADVERTPR-1715.
