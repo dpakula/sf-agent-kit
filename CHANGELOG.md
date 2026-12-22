@@ -2,6 +2,10 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.7 (kandydat nad 0.25.6 `534b27b`, niewydane)
+
+- Test kontroli instalatorów na kopii drzewa: `pakiet --sprawdz` zgłasza cofnięty tag, `--zapisz` go przywraca i nie zmienia praw pliku (żółte M16/M17 bramki 0.25.6).
+
 ## 0.25.6 (wydanie zbiorcze, data = dzień tagu) — cała linia 0.25 w jednym wydaniu
 
 Po raz pierwszy od 0.24.1 flota i klienci dostają nowego Kita. Wszystko, co niżej opisane jako 0.25.0–0.25.5, 0.25.1b

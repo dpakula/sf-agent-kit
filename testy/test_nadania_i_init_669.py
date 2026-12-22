@@ -188,6 +188,26 @@ class TestInstalatoryZWersji(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pakiet.instalatory("9.8.7", k)
 
+    def test_sprawdz_i_zapisz_na_kopii_drzewa(self):
+        """Żółte M16/M17 bramki 0.25.6: kontrola w `roznice()` i podbijanie w `zapisz()` na kopii drzewa."""
+        import os
+        import shutil
+        import stat
+        import tempfile
+        from sf_kit import WERSJA, pakiet
+        with tempfile.TemporaryDirectory() as t:
+            k = Path(t) / "kit"
+            shutil.copytree(pakiet.KORZEN, k, ignore=shutil.ignore_patterns(".git", "testy", "__pycache__"))
+            sh = k / "install.sh"
+            sh.write_text(sh.read_text(encoding="utf-8").replace(f"v{WERSJA}", "v0.0.1"), encoding="utf-8")
+            os.chmod(sh, 0o755)
+            self.assertIn(f"różni się install.sh: domyślny tag instalatora ≠ v{WERSJA} (popraw: --zapisz)",
+                          pakiet.roznice(k))
+            pakiet.zapisz(k)
+            self.assertIn(f'REF="${{SF_KIT_REF:-v{WERSJA}}}"', sh.read_text(encoding="utf-8"))
+            self.assertEqual(stat.S_IMODE(sh.stat().st_mode), 0o755, "zapis nie zmienia praw instalatora")
+            self.assertEqual(pakiet.roznice(k), [])
+
     def test_repo_zgodne(self):
         from sf_kit import WERSJA, pakiet
         for sciezka, tresc in pakiet.instalatory(WERSJA).items():
