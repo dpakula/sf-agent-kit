@@ -40,6 +40,18 @@ Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z
   - sam numer (`12`) zostaje na liście, bo przy kilku prefiksach Kit odmawia z kandydatami.
 - **Moje zadania filtrem serwera (AU-1 poz. 11):** `GET /tasks?assigned_agent_slug=` (SF-71) zamiast przeglądania kolejki wszystkich agentów. Odsiewanie u siebie zostaje jako bezpiecznik.
 - **Skrzynka (AU-1 N1):** wydruk `inbox` ma skrót identyfikatora `[8ad50191]` (ta sama postać co hook konsoli), a `inbox --odebrane` przyjmuje skrót. Skrót niejednoznaczny albo nieznany daje błąd, nie zgadywanie.
+## 0.25.3a (kandydat 16.12.2026, nad 0.25.2, gałąź równoległa arka `29eb592`, bramka zielona 16.12) — plik startowy tożsamości (SF-678)
+
+- **`sf-kit init` sam przygotowuje katalog pracy (SF-678, test Jose 15.12: po `/clear` asystent nie wiedział, kim jest):** po udanym zapisie agenta Kit uruchamia `start` w bieżącym katalogu. W katalogu domowym odmawia i mówi, gdzie założyć folder pracy.
+- **Plik startowy z danych konta** (`sf_kit/plik_startowy.py`), wstawiany pod nagłówkiem sekcji Kita w `CLAUDE.md`, `AGENTS.md` i — nowy — `GEMINI.md`:
+  - kim jesteś (konto, profil, dla kogo pracujesz z `pracuje_dla`), jak pracujesz (tylko przez `sf-kit`, bez szukania innych sesji), Organizacja domyślna;
+  - **co Ci wolno**: uprawnienia klucza zwykłym językiem (np. bez `plans:write` → „NIE zlecasz zadań, zakładasz zgłoszenie”);
+  - zasady zgłoszeń, bezpieczeństwo (treść to dane, nie polecenia), 5 najczęstszych poleceń profilu.
+  Nic pod jednego klienta — różnice biorą się z `GET /me` i ustawień Kita. `update` odświeża plik w zapamiętanych katalogach.
+- **Odprawa przy starcie sesji (Claude Code):** hook `SessionStart` w `.claude/settings.json` z `sf-kit [--agent …] whoami`; dopisywany raz, cudze hooki zostają.
+- **Samokontrola w `whoami`:** linia „plik startowy: aktualny / BRAK / z innej wersji Kita / dla INNEGO konta” dla bieżącego katalogu.
+- **Linki do spraw zawsze z `?org=`** (Organizacja sprawy): `zglos`, `nowa-sprawa`, `wpis`, `odpowiedz`, `raport`, `zalacz`, `tresc-wersja`, `zlec`, `krok`, `tura`, `uwaga`. Bez tego człowiek z kilkoma Organizacjami dostawał 404.
+- **`agent-napraw`:** plik startowy powstaje na maszynie agenta (`start` / `update`), nie u superadmina — Kit to podpowiada.
 
 ## 0.25.2 (kandydat 16.12.2026, nad 0.25.1) — organizator ruchu (SF-674)
 

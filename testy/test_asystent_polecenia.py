@@ -110,9 +110,12 @@ class TestSzablonOpisu(unittest.TestCase):
 class TestAdresSprawy(unittest.TestCase):
 
     def test_adres_sklada_sie_z_biezacej_bazy(self):
+        # SF-678: zawsze z `?org=` Organizacji sprawy (bez niego człowiek z kilkoma Organizacjami dostawał 404).
         self.assertEqual(
-            asystent.adres_sprawy("abc", baza="https://sf.dpakula.pl/"),
-            "https://sf.dpakula.pl/tickets/abc")
+            asystent.adres_sprawy("abc", baza="https://sf.dpakula.pl/", org="szarlotka"),
+            "https://sf.dpakula.pl/tickets/abc?org=szarlotka")
+        self.assertEqual(asystent.adres_sprawy("abc", baza="https://sf.dpakula.pl", org=None),
+                         "https://sf.dpakula.pl/tickets/abc")
 
 
 if __name__ == "__main__":
