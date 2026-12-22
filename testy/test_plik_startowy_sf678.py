@@ -12,16 +12,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from sf_kit import asystent, cli, onboarding, plik_startowy, start, tozsamosc  # noqa: E402
 
-DANE = dict(nazwa="Jose", email="jose@formarketing.pl", profil="asystent", agent="jose",
-            pracuje_dla="kjurczak@formarketing.pl", org_nazwa="ForMarketing", org_slug="formarketing",
+DANE = dict(nazwa="Jose", email="asystent@example.pl", profil="asystent", agent="jose",
+            pracuje_dla="klient@example.pl", org_nazwa="ForMarketing", org_slug="formarketing",
             uprawnienia=["tickets:read", "tickets:write"], rola="user", kit="0.25.3")
 
 
 class TestSekcja(unittest.TestCase):
     def test_kim_jestes_z_danych_konta(self):
         s = plik_startowy.sekcja(**DANE)
-        self.assertIn("Jesteś **Jose**, asystent osoby **kjurczak@formarketing.pl**", s)
-        self.assertIn("jose@formarketing.pl", s)
+        self.assertIn("Jesteś **Jose**, asystent osoby **klient@example.pl**", s)
+        self.assertIn("asystent@example.pl", s)
         self.assertIn("**ForMarketing** (`--org formarketing`)", s)
         self.assertIn("`sf-kit --agent jose whoami`", s)
         self.assertIn("Nie szukasz innych agentów ani sesji", s)
@@ -57,7 +57,7 @@ class TestSekcja(unittest.TestCase):
 class TestSamokontrola(unittest.TestCase):
     def test_stany(self):
         s = plik_startowy.sekcja(**DANE)
-        sp = lambda t, **k: plik_startowy.stan_pliku(t, **{"email": "jose@formarketing.pl", "nazwa": "Jose", "kit": "0.25.3", **k})
+        sp = lambda t, **k: plik_startowy.stan_pliku(t, **{"email": "asystent@example.pl", "nazwa": "Jose", "kit": "0.25.3", **k})
         self.assertEqual(sp(s), "ok")
         self.assertEqual(sp(s, kit="0.25.4"), "stary")
         self.assertEqual(sp(s, email="inny@x.pl"), "inne_konto")
@@ -66,7 +66,7 @@ class TestSamokontrola(unittest.TestCase):
 
     def test_whoami_w_katalogu(self):
         toz = tozsamosc.Tozsamosc(konto_nazwa="Jose", konto_kind="agent", klucz_prefiks=None, klucz_scope=None,
-                                  klucz_zawezony=False, organizacje=[], konto_email="jose@formarketing.pl")
+                                  klucz_zawezony=False, organizacje=[], konto_email="asystent@example.pl")
         with tempfile.TemporaryDirectory() as d:
             k = Path(d)
             self.assertIn("BRAK", cli._samokontrola_pliku_startowego(toz, k))

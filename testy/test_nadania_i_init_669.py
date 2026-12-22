@@ -28,7 +28,7 @@ from test_onboarding_960 import _AtrapaKlienta  # noqa: E402
 from test_slug_z_sf_32 import MaszynaTestowa, _me, _org  # noqa: E402
 
 
-def _init(odpowiedzi, me, *, org=None, agent=None):
+def _init(odpowiedzi, me, *, org=None, agent=None, przygotuj_katalog=None):
     wejscia = iter(odpowiedzi)
 
     class Argumenty:
@@ -42,7 +42,8 @@ def _init(odpowiedzi, me, *, org=None, agent=None):
     out, err = io.StringIO(), io.StringIO()
     try:
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            kod = onboarding.polecenie(Argumenty(), ochrona=lambda: None, jak_wolac=lambda: "./sf-kit")
+            kod = onboarding.polecenie(Argumenty(), ochrona=lambda: None, jak_wolac=lambda: "./sf-kit",
+                                       przygotuj_katalog=przygotuj_katalog)
     finally:
         (builtins.input, onboarding.Klient, klucz.zapytaj) = stare
     return kod, out.getvalue() + err.getvalue()
@@ -148,6 +149,49 @@ class TestInitEdycja(unittest.TestCase):
     def test_numer_w_edycji(self):
         kod, wy, ust = self._edycja(["2"] + [""] * 10)
         self.assertEqual(ust["organizacja"], "uuid-beta", wy)
+
+
+class TestInitPrzygotowujeKatalog(unittest.TestCase):
+    """Bramka 0.25.6 (M15): `init` przez `polecenie` (nie przez zmienną modułu) przygotowuje katalog pracy SF-678."""
+
+    def test_po_zapisie_wola_przygotowanie_i_nie_przecieka(self):
+        wolania = []
+        me = _me(_org("alfa", "claude-jose", PRAWA))
+        with MaszynaTestowa() as m:
+            kod, wy = _init(["", "t"], me, przygotuj_katalog=lambda: wolania.append(1))
+            self.assertEqual(kod, 0, wy)
+            self.assertTrue(m.ustawienia("claude-jose"))
+        self.assertEqual(wolania, [1], wy)
+        self.assertIsNone(onboarding._przygotuj_katalog, "callback tylko na czas jednego wywołania")
+
+    def test_bez_callbacku_podpowiedz_start(self):
+        with MaszynaTestowa():
+            kod, wy = _init(["", "t"], _me(_org("alfa", "claude-jose", PRAWA)))
+        self.assertIn("start", wy)
+
+
+class TestInstalatoryZWersji(unittest.TestCase):
+    """Bramka 0.25.6: domyślny tag instalatorów z WERSJA (`pakiet.instalatory`), `--sprawdz` łapie rozjazd."""
+
+    def test_tag_z_wersji_i_brak_wzorca_to_blad(self):
+        import tempfile
+        from sf_kit import pakiet
+        with tempfile.TemporaryDirectory() as t:
+            k = Path(t)
+            (k / "install.sh").write_text('#!/bin/sh\nREF="${SF_KIT_REF:-v0.1.0}"\necho $REF\n')
+            (k / "install.ps1").write_text("    $ref = if ($env:SF_KIT_REF) { $env:SF_KIT_REF } else { 'v0.1.0' }\n")
+            w = pakiet.instalatory("9.8.7", k)
+            self.assertIn('REF="${SF_KIT_REF:-v9.8.7}"', w[Path("install.sh")])
+            self.assertIn("'v9.8.7' }", w[Path("install.ps1")])
+            self.assertIn("echo $REF", w[Path("install.sh")])
+            (k / "install.ps1").write_text("bez wzorca\n")
+            with self.assertRaises(ValueError):
+                pakiet.instalatory("9.8.7", k)
+
+    def test_repo_zgodne(self):
+        from sf_kit import WERSJA, pakiet
+        for sciezka, tresc in pakiet.instalatory(WERSJA).items():
+            self.assertEqual((pakiet.KORZEN / sciezka).read_text(encoding="utf-8"), tresc, sciezka)
 
 
 if __name__ == "__main__":

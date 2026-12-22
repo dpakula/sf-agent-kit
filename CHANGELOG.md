@@ -19,6 +19,7 @@ i 0.25.3a, wchodzi naraz (szczegóły i bramki: `uruchamianie/WYDANIE-0.25.6.md`
   o nowym leadzie (`leady --powiadomienia`), pomiar zachowania na stronach, organizator ruchu spraw.
 - **Pliki:** za duża paczka dzielona automatycznie, 403 pokazuje powód z SF (SF-694).
 - **Pomiar:** ślad zmian statusu zadań dla kosztu per zadanie; presja w `sf-kit status` z SF.
+- **Wydanie:** instalatory jednym poleceniem biorą domyślny tag z wersji Kita (`pakiet --zapisz` / `--sprawdz`), więc nie zostają na starej wersji.
 
 ## 0.25.5 (kandydat 18.12.2026, nad 0.25.4): paczki plików i powód 403 (SF-694)
 

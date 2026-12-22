@@ -427,6 +427,32 @@ def wstaw_do_readme(readme: str, tabela: str) -> str:
     return readme.rstrip("\n") + "\n\n## Polecenia w Claude Code (plugin `sf-kit`)\n\n" + tabela + "\n"
 
 
+#: Instalatory jednym poleceniem (`curl … install.sh | sh`, `irm … install.ps1 | iex`) pobierają Kita z tagu
+#: zapisanego w nich na sztywno — nie mogą czytać `WERSJA` (biegną, zanim Kit jest na dysku). 0.25.6 (bramka czerwona
+#: 22.12, seweryn-sklep): commit wydania podbił WERSJA, a instalatory zostały na v0.25.3. Od teraz domyślny tag
+#: wylicza `instalatory()` z WERSJA: `--zapisz` go podbija, `--sprawdz` zgłasza rozjazd.
+INSTALATORY = {
+    Path("install.sh"): (re.compile(r'^(REF="\$\{SF_KIT_REF:-)v[0-9][^}"]*(\}")', re.M), r"\g<1>v{w}\g<2>"),
+    Path("install.ps1"): (re.compile(r"(\$ref = if \(\$env:SF_KIT_REF\) \{ \$env:SF_KIT_REF \} else \{ ')v[0-9][^']*(' \})"),
+                          r"\g<1>v{w}\g<2>"),
+}
+
+
+def instalatory(wersja: str, korzen: Path = KORZEN) -> dict[Path, str]:
+    """Treść instalatorów z domyślnym tagiem `v<wersja>`. Brak pliku = pomijamy (kopia Kita bez instalatorów, testy);
+    plik bez linii z tagiem = błąd (lepiej głośno niż stary tag)."""
+    wynik = {}
+    for sciezka, (wzor, na) in INSTALATORY.items():
+        if not (korzen / sciezka).is_file():
+            continue
+        tresc = (korzen / sciezka).read_text(encoding="utf-8")
+        nowa, ile = wzor.subn(na.replace("{w}", wersja), tresc)
+        if ile != 1:
+            raise ValueError(f"{sciezka}: nie znalazłem jednej linii z domyślnym tagiem (znaleziono {ile})")
+        wynik[sciezka] = nowa
+    return wynik
+
+
 def roznice(korzen: Path = KORZEN) -> list[str]:
     """Czym repozytorium różni się od tego, co wygenerowałby manifest. Pusta lista = zgodne."""
     from . import WERSJA
@@ -434,6 +460,9 @@ def roznice(korzen: Path = KORZEN) -> list[str]:
     wynik = []
     oczekiwane = {**generuj(manifest, WERSJA, korzen), **generuj_codex(manifest, WERSJA, korzen),
                   **generuj_kimi(manifest, WERSJA, korzen), **generuj_gemini(manifest, WERSJA, korzen)}
+    for sciezka, tresc in instalatory(WERSJA, korzen).items():
+        if (korzen / sciezka).read_text(encoding="utf-8") != tresc:
+            wynik.append(f"różni się {sciezka}: domyślny tag instalatora ≠ v{WERSJA} (popraw: --zapisz)")
     for sciezka, tresc in oczekiwane.items():
         plik = korzen / sciezka
         if not plik.is_file():
@@ -463,6 +492,8 @@ def zapisz(korzen: Path = KORZEN) -> list[Path]:
                     plik.unlink()
     for sciezka, tresc in oczekiwane.items():
         (korzen / sciezka).parent.mkdir(parents=True, exist_ok=True)
+        (korzen / sciezka).write_text(tresc, encoding="utf-8")
+    for sciezka, tresc in instalatory(WERSJA, korzen).items():
         (korzen / sciezka).write_text(tresc, encoding="utf-8")
     readme = korzen / PLIK_TABELI
     readme.write_text(wstaw_do_readme(readme.read_text(encoding="utf-8"), tabela_readme(manifest)),

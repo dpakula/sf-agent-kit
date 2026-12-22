@@ -32,19 +32,19 @@ def _toz(kind):
     return tozsamosc.Tozsamosc(
         konto_nazwa="Asystent Anny" if kind == "agent" else "Anna Nowak", konto_kind=kind,
         klucz_prefiks="sk_live_x", klucz_scope="member", klucz_zawezony=False, organizacje=[],
-        konto_email="anna@formarketing.pl")
+        konto_email="anna@example.pl")
 
 
 class TestKimPisze(unittest.TestCase):
 
     def test_czlowiek(self):
         self.assertEqual(tozsamosc.kim_pisze(_toz("human")),
-                         "Piszesz jako anna@formarketing.pl · klucz osobisty "
+                         "Piszesz jako anna@example.pl · klucz osobisty "
                          "(Twoje wpisy są podpisane Twoim imieniem)")
 
     def test_agent(self):
         self.assertEqual(tozsamosc.kim_pisze(_toz("agent")),
-                         "Piszesz jako anna@formarketing.pl · agent Asystent Anny")
+                         "Piszesz jako anna@example.pl · agent Asystent Anny")
 
     def test_starsze_sf_bez_kind_to_agent(self):
         self.assertIn("· agent", tozsamosc.kim_pisze(_toz(None)))
@@ -187,8 +187,8 @@ class TestPolecenieStart(unittest.TestCase):
         """0.15.3: na kluczu człowieka SF podpisuje wpisy JEGO imieniem — asystent oznacza teksty."""
         kod, claude_md, out = self._start("human")
         self.assertEqual(kod, 0)
-        self.assertIn("Piszesz jako anna@formarketing.pl · klucz osobisty", out)
-        self.assertIn("Piszesz jako anna@formarketing.pl · klucz osobisty", claude_md)
+        self.assertIn("Piszesz jako anna@example.pl · klucz osobisty", out)
+        self.assertIn("Piszesz jako anna@example.pl · klucz osobisty", claude_md)
         self.assertIn("(przez asystenta)", claude_md)
         self.assertIn("KLUCZA OSOBISTEGO", claude_md)
 

@@ -66,6 +66,9 @@ class TestKluczITozsamosc(unittest.TestCase):
             os.chmod(p, 0o644)
             z = sk.kontrola_klucza(ze_srodowiska=False, macos=False, plik_klucza=p, prawa_chronia=True)
             self.assertEqual((z.wynik, z.poprawka), (sk.POPRAW, f"chmod 600 {p}"))
+            os.chmod(p, 0o640)            # bramka 0.25.6 (M1): sama grupa też nie może czytać klucza
+            self.assertEqual(sk.kontrola_klucza(ze_srodowiska=False, macos=False, plik_klucza=p, prawa_chronia=True).wynik,
+                             sk.POPRAW)
             os.chmod(p, 0o600)
             self.assertEqual(sk.kontrola_klucza(ze_srodowiska=False, macos=False, plik_klucza=p, prawa_chronia=True).wynik,
                              sk.OK)

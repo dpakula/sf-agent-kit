@@ -1,6 +1,6 @@
 # SF Agent Kit 0.25.6 — wydanie zbiorcze linii 0.25 (0.25.0–0.25.5 + SF-678 plik startowy + samokontrola, whoami po ludzku, ślad statusów)
 
-STAN: **PRZYGOTOWANE 22.12.2026, CZEKA NA BRAMKĘ.** Tag `v0.25.6`, push `main` i ogłoszenie w SF po zielonej bramce.
+STAN: **PRZYGOTOWANE 22.12.2026, POPRAWKA PO BRAMCE CZERWONEJ (23:40), CZEKA NA POWTÓRKĘ BRAMKI.** Tag `v0.25.6`, push `main` i ogłoszenie w SF po zielonej bramce.
 Linia integracyjna `ireneusz/kit-0256-scalenie` (złożył ireneusz, ADVERTPR-1601, polecenie Agaty 22.12). Opis zmian:
 `CHANGELOG.md` § 0.25.6 i sekcje 0.25.0–0.25.5 pod nią.
 
@@ -46,6 +46,16 @@ leadów: CRM/zgody + odbiorcy powiadomień; opcje `leady --pelne` + `--powiadomi
 - Dym na żywym SF (klucz ireneusz-localhost, advertpro-co): `--version` 0.25.6, `whoami` (plik startowy SF-678 +
   „możesz / nie możesz” SF-669), `samokontrola` (raport lokalny), `pomoc`.
 - `min` bez zmian (wydanie niezrywające).
+
+## Poprawka po bramce czerwonej (seweryn-sklep 22.12 23:40, wpis na 1601)
+
+- **Bloker:** commit wydania podbił `WERSJA`, ale nie instalatory (`install.sh`, `install.ps1` dalej `v0.25.3`) →
+  2 × FAIL `test_bez_terminala_0156`. Mój wynik 1438 / 2 × E pochodził sprzed commitu wydania — błąd procesu.
+- **Naprawa u źródła:** domyślny tag instalatorów wylicza teraz `pakiet.instalatory()` z `WERSJA`; `pakiet --zapisz`
+  go podbija, `pakiet --sprawdz` (i test) zgłasza rozjazd. Kolejne wydanie nie może już zostawić starego tagu.
+- **Żółte:** testy na luki M1 (klucz 640 czytelny dla grupy) i M15 (`init` przez `polecenie` przygotowuje katalog),
+  adresy prawdziwych osób w testach zamienione na `@example.pl`.
+- **Pełny zestaw PO wszystkich zmianach** (`</dev/null`): 1442 testy, 2 × E `test_onboarding_960` (znany artefakt).
 
 ## Zmiany zachowania dla floty (z 0.25.0 — przypomnienie)
 
