@@ -26,9 +26,9 @@ cofnęłoby zielone poprawki 0.25.0 (np. `wpis --do` do wielu, `nastepne` z zale
 | 0.25.2 SF-674 (borys) | `72e49c2` | seweryn-sklep, zielona |
 | 0.25.3 AU-1 (borys) | `f67a2fa` | seweryn-sklep 4be09139 (17.12), zielona |
 | 0.25.3a SF-678 (arek) | `29eb592` | seweryn-sklep 16.12 (SF-678), zielona + żółte poprawione |
-| 0.25.4 presja + 0.25.5 SF-694 (borys) | `531f081`, `e8dbd9b` | zgłoszona 18.12 (04f090fa); **wynik nieznany z ADVERTPR** (SF-694 w Organizacji `sf`) |
-| 0.25.1b ireneusza: samokontrola SF-671, B6 | `3497fd9`, `b8b3c1b` | zgłoszone 15.12 na 1220; wynik — do potwierdzenia |
-| 0.25.1b: SF-669 whoami/init, C5 ślad | `01316dd`, `dd35b8b` | zgłoszone 15–16.12 na 1220; wynik — do potwierdzenia |
+| 0.25.4 presja + 0.25.5 SF-694 (borys) | `531f081`, `e8dbd9b` | zgłoszona 18.12 (04f090fa); werdykt niewidoczny z ADVERTPR (SF-694 w Organizacji `sf`) — **potwierdzić albo objąć tą bramką** |
+| 0.25.1b ireneusza: samokontrola SF-671, B6 | `3497fd9`, `b8b3c1b` | zgłoszone 15.12 na 1220, **werdyktu brak — w tej bramce** |
+| 0.25.1b: SF-669 whoami/init, C5 ślad | `01316dd`, `dd35b8b` | zgłoszone 15–16.12 na 1220, **werdyktu brak — w tej bramce** |
 | scalenia | `716f960`, `5dee38a` | **nowe — wymagają bramki** |
 
 Konflikty scalenia (tylko dopiski obu stron, bez zmiany logiki): CHANGELOG, AGENT.md (akapit Leady), `cli.py` (funkcje
