@@ -85,6 +85,25 @@
       "mcp": true
     },
     {
+      "id": "chat-conversations",
+      "aliasy": [
+        "rozmowy"
+      ],
+      "cli": "rozmowy",
+      "rola": "wszyscy",
+      "opis": {
+        "pl": "Rozmowy z czatu Radziborza na stronie i stan konta czatu (podpięcie, ostatnie zdarzenie) — nie okno koordynatora",
+        "en": "Website chat (Radzibórz) conversations and chat account status (connection, last event) — not the coordinator window"
+      },
+      "argumenty": "[--stan otwarte|trwa|czeka|zakonczona] [--limit N] [--offset N] [--kanal] [--json]",
+      "skille": [
+        "praca-w-sf"
+      ],
+      "konczy_sie": "nic",
+      "tylko_odczyt": true,
+      "mcp": true
+    },
+    {
       "id": "data-sources",
       "aliasy": [
         "zrodla"

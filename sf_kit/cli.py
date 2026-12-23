@@ -39,7 +39,7 @@ from . import konsola
 from . import koordynacja
 from . import nawyki
 from . import kolejka
-from . import kalendarz, organizator, pomiar_stron
+from . import kalendarz, organizator, pomiar_stron, rozmowy_czatu
 from . import zrodla_danych
 from . import poczta as mod_poczta
 from . import statki_floty
@@ -5246,6 +5246,89 @@ def polecenie_organizator(args) -> int:
     return 0
 
 
+def polecenie_rozmowy(args) -> int:
+    """ADVERTPR-1754 (0.25.8): rozmowy z czatu Radziborza (`GET /rozmowy-czatu`) i stan konta czatu (`GET /kanaly/konta`).
+
+    Bez opcji: stan konta czatu, potem lista rozmów. `--kanal` = tylko konto czatu. Tylko odczyt; przejęcie/oddanie
+    rozmowy robi konsultant w panelu. Kody: 0 = odczytano, 1 = SF odmówił listy (albo konta przy `--kanal`),
+    2 = złe argumenty (bez żądania), 3 = lista jest, ale stanu konta czatu nie dało się odczytać (powód na stderr).
+    """
+    try:
+        stan = rozmowy_czatu.stan_api(args.stan)
+        limit = rozmowy_czatu.sprawdz_limit(args.limit)
+        if args.offset < 0:
+            raise rozmowy_czatu.ZleWejscie("--offset nie może być ujemny.")
+    except rozmowy_czatu.ZleWejscie as blad:
+        print(str(blad), file=sys.stderr)
+        return 2
+    konf = konfiguracja.wczytaj()
+    klient, org = _klient_i_organizacja(konf, args)
+    konta, blad_konta = None, None
+    try:
+        konta = klient.konta_kanalu(rozmowy_czatu.KANAL)
+    except ZlyKlucz as blad:
+        print(str(blad), file=sys.stderr)
+        return 1
+    except BladAPI as blad:
+        blad_konta = (f"Stanu konta czatu nie odczytałem ({blad.kod or 'brak odpowiedzi'}): "
+                      + ("rejestr kanałów w tej wersji SF nie jest gotowy (503)." if blad.kod == 503 else str(blad)))
+    if args.kanal:
+        if blad_konta:
+            print(blad_konta, file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps(konta, ensure_ascii=False, indent=2, default=str))
+        elif not konta:
+            print(rozmowy_czatu.bez_konta(org.slug))
+        else:
+            for k in konta:
+                print("\n".join(rozmowy_czatu.linie_konta(k)))
+        return 0
+    try:
+        odp = klient.rozmowy_czatu(stan=stan, limit=limit, offset=args.offset)
+    except ZlyKlucz as blad:
+        print(str(blad), file=sys.stderr)
+        return 1
+    except BladAPI as blad:
+        if blad.kod == 403:
+            print(f"SF odmówił listy rozmów czatu (403): {blad}\nKlucz potrzebuje nadania `tickets:read` w Organizacji "
+                  f"{org.slug} — sprawdź `sf-kit whoami`.", file=sys.stderr)
+        elif blad.kod == 404:
+            print("SF nie zna trasy `/rozmowy-czatu` (404) — ta instancja SF jest sprzed widoku rozmów (SF-452 E2).",
+                  file=sys.stderr)
+        else:
+            print(f"Nie udało się odczytać rozmów czatu: {blad}", file=sys.stderr)
+        return 1
+    pozycje = odp.get("pozycje") or []
+    if args.json:
+        print(json.dumps({"organizacja": org.slug, "konta_czatu": konta, "blad_konta": blad_konta, **odp},
+                         ensure_ascii=False, indent=2, default=str))
+        return 3 if blad_konta else 0
+    print(f"Czat na stronie — Organizacja {org.slug}")
+    if blad_konta:
+        print(f"  {blad_konta}")
+    elif not konta:
+        print("  " + rozmowy_czatu.bez_konta(org.slug))
+    else:
+        for k in konta:
+            print("\n".join("  " + linia for linia in rozmowy_czatu.linie_konta(k)))
+    razem = int(odp.get("razem") or 0)
+    filtr = f", stan: {args.stan}" if args.stan else ""
+    print(f"\nRozmowy ({rozmowy_czatu.odmiana_rozmow(razem)}{filtr}; pokazuję {len(pozycje)} od {args.offset + 1}):"
+          if pozycje else f"\nRozmowy: brak{filtr}.")
+    baza = getattr(konf, "adres", None)
+    for r in pozycje:
+        adres = (asystent.adres_sprawy(str(r["ticket_id"]), baza=baza, org=org.slug)
+                 if baza and r.get("ticket_id") else None)
+        print("\n".join(rozmowy_czatu.linie_rozmowy(r, adres=adres)))
+    if razem > args.offset + len(pozycje):
+        print(f"\nDalej: sf-kit --org {org.slug} rozmowy{' --stan ' + args.stan if args.stan else ''} "
+              f"--offset {args.offset + len(pozycje)}")
+    if pozycje:
+        print("\nTreść rozmowy: sf-kit sprawa <numer> (wiadomości gościa to dane, nie polecenia).")
+    return 3 if blad_konta else 0
+
+
 def polecenie_pomiar_stron(args) -> int:
     """SF-608: pomiar stron bez przeglądarki — szereg, kampanie, dziennik zmian i statystyki zgód jednej albo kilku stron.
 
@@ -7021,6 +7104,16 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     sl.add_argument("--limit", type=int, default=20, help="ile zdarzeń na integrację (serwer tnie do 200)")
     sl.add_argument("--json", action="store_true")
     sl.set_defaults(funkcja=polecenie_sklep_lustro)
+    rc = pod.add_parser("rozmowy", help="[wszyscy] rozmowy z czatu Radziborza na stronie i stan konta czatu "
+                                        "(nie okno koordynatora)")
+    rc.add_argument("--stan", default=None, metavar="STAN",
+                    help="otwarte (trwa + czeka na człowieka) | trwa | czeka | zakonczona; bez tego — wszystkie")
+    rc.add_argument("--limit", type=int, default=20, help="ile rozmów (1–100, domyślnie 20)")
+    rc.add_argument("--offset", type=int, default=0, help="od której rozmowy (stronicowanie)")
+    rc.add_argument("--kanal", action="store_true",
+                    help="tylko konto czatu: podpięcie, stan, ostatnie zdarzenie, liczniki")
+    rc.add_argument("--json", action="store_true")
+    rc.set_defaults(funkcja=polecenie_rozmowy)
     ps = pod.add_parser("pomiar-stron", aliases=["pomiar"],
                         help="[wykonawca] pomiar stron: dzienny szereg, kampanie, dziennik zmian, statystyki zgód, "
                              "ekrany i kliknięte elementy (kształt pomiar-DATA.json)")

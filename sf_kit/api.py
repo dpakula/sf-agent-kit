@@ -623,6 +623,25 @@ class Klient:
                                    f"{urllib.parse.urlencode(parametry)}")
         return odp if isinstance(odp, list) else []
 
+    def rozmowy_czatu(self, *, stan: str | None = None, limit: int = 50, offset: int = 0) -> dict:
+        """`GET /rozmowy-czatu` (SF-452 E2, ADVERTPR-1754) — rozmowy z czatu Radziborza, najświeższe najpierw.
+
+        `stan`: otwarte | trwa | czeka_na_czlowieka | zakonczona (brak = wszystkie); klucz API: `tickets:read`.
+        Odpowiedź `{"pozycje": [...], "razem": N}`. To NIE jest `/rozmowy` (okno koordynatora, SF-44)."""
+        parametry: dict = {"limit": limit, "offset": offset}
+        if stan:
+            parametry["stan"] = stan
+        odp = self._wywolaj("GET", f"rozmowy-czatu?{urllib.parse.urlencode(parametry)}")
+        return odp if isinstance(odp, dict) else {"pozycje": [], "razem": 0}
+
+    def konta_kanalu(self, kanal: str) -> list[dict]:
+        """`GET /kanaly/konta?kanal=` (SF-393) — konta kanału widoczne dla pytającego (konto Organizacji: rola odczyt).
+
+        Przed migracją rejestru kanałów SF oddaje 503."""
+        odp = self._wywolaj("GET", f"kanaly/konta?{urllib.parse.urlencode({'kanal': kanal})}")
+        pozycje = odp.get("pozycje") if isinstance(odp, dict) else None
+        return pozycje if isinstance(pozycje, list) else []
+
     def strony(self) -> list[dict]:
         """`GET /sites` (SF-608) — strony Organizacji widoczne dla klucza (konto z zakresem widzi tylko swoje)."""
         odp = self._wywolaj("GET", "sites")

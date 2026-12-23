@@ -56,8 +56,10 @@ LACZONE = (
     (("whoami", "samokontrola"), "sprawdź, czy klucz działa (`whoami`) / samokontrola agenta: klucz, nadania, wersja i 4 karty "
                                 "dobrych praktyk w instrukcjach — cytat albo fragment do wklejenia (`samokontrola`, SF-671)"),
     (("plugin", "codex", "kimi", "gemini"), "pakiet Kita dla Claude Code / Codex / Kimi / Gemini: stan, --zainstaluj, --odswiez"),
-    (("leady", "sklep-lustro", "pomiar-stron", "zrodla", "zgody-zaloz", "kalendarz", "rezerwacje", "rezerwacja"),
-     "zakładka Leady: lista albo karta leada (`leady`) / lustro sklepu w SF: integracje, licznik 24 h, zdarzenia "
+    (("leady", "rozmowy", "sklep-lustro", "pomiar-stron", "zrodla", "zgody-zaloz", "kalendarz", "rezerwacje",
+      "rezerwacja"),
+     "zakładka Leady: lista albo karta leada (`leady`) / rozmowy z czatu na stronie i stan konta czatu — nie okno "
+     "koordynatora (`rozmowy`) / lustro sklepu w SF: integracje, licznik 24 h, zdarzenia "
      "i odrzuty (`sklep-lustro`, owner/admin) / pomiar stron: szereg, kampanie, dziennik, zgody, ekrany i elementy (`pomiar-stron`) / "
      "źródła reklam: kampanie z leadami SF, dane, podział, przebiegi (`zrodla`) / konfiguracja zgód nowego serwisu, "
      "pusta albo kopia (`zgody-zaloz`, administrator stron) / kalendarz SF: siatka, nadchodzące, terminy, wydarzenie, "
