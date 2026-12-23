@@ -104,6 +104,25 @@
       "mcp": true
     },
     {
+      "id": "work-log",
+      "aliasy": [
+        "dziennik"
+      ],
+      "cli": "dziennik",
+      "rola": "wszyscy",
+      "opis": {
+        "pl": "Dziennik pracy agenta dziś: praca, czekanie, przestój i zadania (czytnik floty wskazany jawnie)",
+        "en": "Agent work log for today: work, waiting, idle time and tasks (fleet reader set explicitly)"
+      },
+      "argumenty": "[agent] [--dzis] [--json]",
+      "skille": [
+        "praca-w-sf"
+      ],
+      "konczy_sie": "nic",
+      "tylko_odczyt": true,
+      "mcp": false
+    },
+    {
       "id": "data-sources",
       "aliasy": [
         "zrodla"

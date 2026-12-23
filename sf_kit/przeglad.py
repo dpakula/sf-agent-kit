@@ -50,9 +50,10 @@ GRUPY_PROFILU = {
 
 #: Pokrewne polecenia w JEDNEJ linii przeglądu (limit 80 linii). Test sprawdza, że każda nazwa istnieje w parserze.
 LACZONE = (
-    (("tasks", "zadania", "nastepne", "tryb", "tory", "statek"),
+    (("tasks", "zadania", "nastepne", "tryb", "tory", "statek", "dziennik"),
      "moje zadania (`tasks`) / wszystkie zadania sprawy (`zadania <sprawa>`) / zgłoś się do pracy — flota albo kolejka "
-     "(`nastepne`) / tryb kolejka|zlecenia|stop (`tryb`) / statki floty z licznikami (`tory`), obsada (`statek <znak>`)"),
+     "(`nastepne`) / tryb kolejka|zlecenia|stop (`tryb`) / statki floty z licznikami (`tory`), obsada (`statek <znak>`) / "
+     "dziennik pracy dziś (`dziennik [agent]`)"),
     (("whoami", "samokontrola"), "sprawdź, czy klucz działa (`whoami`) / samokontrola agenta: klucz, nadania, wersja i 4 karty "
                                 "dobrych praktyk w instrukcjach — cytat albo fragment do wklejenia (`samokontrola`, SF-671)"),
     (("plugin", "codex", "kimi", "gemini"), "pakiet Kita dla Claude Code / Codex / Kimi / Gemini: stan, --zainstaluj, --odswiez"),

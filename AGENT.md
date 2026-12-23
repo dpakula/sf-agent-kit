@@ -1619,7 +1619,7 @@ sf-kit sklep-lustro [--integracja szarlotka] [--zdarzenia|--odrzuty] [--json]
                                              # z powodem; tylko owner/admin Organizacji (inaczej 404) (0.23.1)
 sf-kit --org formarketing rozmowy [--stan otwarte] [--kanal]
                                              # rozmowy z czatu na stronie + stan konta czatu (podpięcie, ostatnie
-                                             # zdarzenie); NIE okno koordynatora (sekcja 10d, 0.25.8)
+                                             # zdarzenie); NIE okno koordynatora (sekcja 10e, 0.25.8)
 sf-kit --org fixforum pomiar-stron baic-kielce.pl baic-lublin.pl --od 2026-11-01 --zapisz raport/
                                              # pomiar stron: szereg, kampanie, dziennik zmian, zgody → raport/pomiar-<do>.json;
                                              # bez strony = lista stron Organizacji; kod 3 = część niedostępna (SF-608)
@@ -2216,11 +2216,11 @@ z czatu oraz rozmowy przekazane do człowieka. Same liczby, bez treści. Liczą 
 (SF-452: rozmowa = sprawa rodzaju `czat`) i mają domenę serwisu. „Brak danych” = czat serwisu nie jest podpięty
 albo serwis nie ma domeny.
 
-Pojedyncze rozmowy i stan podpięcia czatu pokazuje `sf-kit rozmowy` (sekcja 10d).
+Pojedyncze rozmowy i stan podpięcia czatu pokazuje `sf-kit rozmowy` (sekcja 10e).
 
 ---
 
-### 10d. Rozmowy z czatu na stronie i konto czatu (ADVERTPR-1754, 0.25.8)
+### 10e. Rozmowy z czatu na stronie i konto czatu (ADVERTPR-1754, 0.25.8)
 
 `sf-kit pomoc rozmowy`. Rozmowy gości z czatem Radziborza na stronie klienta. Każda rozmowa to sprawa rodzaju `czat`,
 ale **lista Spraw ich nie pokazuje** (SF-452: rozmowy nie zalewają Spraw). Do tego służy to polecenie:
@@ -2255,6 +2255,54 @@ w trybie odczytu. Kody wyjścia:
 - 1: SF odmówił listy (przy 403 Kit podaje brakujące nadanie) albo konta przy `--kanal`;
 - 2: złe argumenty, bez zapytania do SF;
 - 3: lista jest, ale stanu konta czatu nie dało się odczytać (powód w wyniku).
+
+---
+
+### 10f. Dziennik pracy agenta (ADVERTPR-1768, 0.25.10)
+
+`sf-kit pomoc dziennik`. Dziennik pracy zapisuje, kiedy agent pracował, czekał i na jakim zadaniu. Linie pisze hak floty
+(hooki Claude Code). Kit dopisuje do niego dwie rzeczy, których hooki nie widzą: **wzięcie** i **zamknięcie** zadania SF.
+
+**Włączanie: tylko jawne.** Kit niczego nie szuka po ścieżkach, bo instalują go też klienci:
+
+```bash
+sf-kit ustawienia dziennik.hak /ścieżka/do/dziennik_pracy.py        # albo env SF_KIT_DZIENNIK_HAK
+sf-kit ustawienia dziennik.czytnik /ścieżka/do/dziennik-pracy.py    # albo env SF_KIT_DZIENNIK_CZYTNIK
+sf-kit ustawienia dziennik.hak ""                                   # wyłącz
+```
+
+Bez ustawienia Kit nic nie dopisuje i niczego nie uruchamia. Ustawić można tylko istniejący plik, a Kit zapisuje jego
+ścieżkę bezwzględną.
+
+**Kiedy Kit dopisuje linię.** Dzieje się to po każdej **udanej** zmianie statusu zadania, której wykonawcą jest agent
+tego katalogu (`.claude/agent-id`, najbliższy w górę). Zmiany pochodzą z `zadanie --status`, `nastepne` i workera:
+
+| status w SF | zdarzenie dziennika |
+|---|---|
+| `in_progress` | `zadanie_start` |
+| `completed` | `zadanie_koniec --status COMPLETE` |
+| `failed` | `zadanie_koniec --status BLOCKED` |
+| `on_hold` | `czeka --rodzaj decyzja --szczegol on_hold` |
+
+Do każdej linii Kit dokłada `--zadanie <uuid> --sprawa <numer> --zrodlo kit`. Treść `--notka` nigdy nie trafia do
+dziennika, bo może zawierać dane klienta. Koordynator, który zamyka cudze zadanie (`odbierz`), nie pisze go do swojego
+dziennika.
+
+**Bezpieczeństwo wywołania:** bez powłoki, limit 3 s, zamknięte wejście. Błąd haka to tylko linia `UWAGA (dziennik
+pracy)`, a polecenie kończy się tak samo jak bez haka.
+
+**Odczyt:**
+
+```bash
+sf-kit dziennik                 # agent tego katalogu, dziś (czytnik: pokaz <agent> --dzis)
+sf-kit dziennik arek --json     # rozliczenie: minuty praca/czekanie/przestój/wolny, zadania, rozjazdy
+```
+
+Bez czytnika Kit mówi, że dziennik będzie dostępny po wgraniu zasobu SF. Po wgraniu `GET /flota/dziennik` (borys) Kit
+czyta z SF, a polecenie zostaje takie samo. Kody wyjścia:
+- 0: odczytano (kod czytnika);
+- 1: brak czytnika albo czytnik nie odpowiedział;
+- 2: nie wiadomo, czyj dziennik.
 
 ---
 
@@ -2583,6 +2631,7 @@ _Szkic 15.12.2026 (ireneusz); treść kart: radosław, przegląd co kwartał. W�
 | `/sf-kit:leads` | `/sf-kit:leady` | `sf-kit leady` | Zakładka Leady: lista albo karta leada ze stanem przekazania do CRM |
 | `/sf-kit:site-metrics` | `/sf-kit:pomiar-stron` | `sf-kit pomiar-stron` | Pomiar stron: dzienny szereg, kampanie, dziennik zmian i statystyki zgód (kształt pomiar-DATA.json) |
 | `/sf-kit:chat-conversations` | `/sf-kit:rozmowy` | `sf-kit rozmowy` | Rozmowy z czatu Radziborza na stronie i stan konta czatu (podpięcie, ostatnie zdarzenie) — nie okno koordynatora |
+| `/sf-kit:work-log` | `/sf-kit:dziennik` | `sf-kit dziennik` | Dziennik pracy agenta dziś: praca, czekanie, przestój i zadania (czytnik floty wskazany jawnie) |
 | `/sf-kit:data-sources` | `/sf-kit:zrodla` | `sf-kit zrodla` | Źródła danych (reklamy): kampanie z leadami SF, dane dzienne, podział kampania→zestaw→reklama, przebiegi |
 | `/sf-kit:relations` | `/sf-kit:relacje` | `sf-kit relacje` | Relacje sprawy: co zawiera i czego jest częścią (sprawa w sprawie) |
 | `/sf-kit:pin` | `/sf-kit:przypnij` | `sf-kit przypnij` | Przypnij sprawę jako część innej (<sprawa> zawiera <część>) |

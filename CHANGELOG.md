@@ -20,7 +20,7 @@ Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z
   `--stan otwarte|trwa|czeka|zakonczona`, `--limit`, `--offset`, `--json`. Wymaga nadania `tickets:read`.
 - **Stan konta czatu** w tym samym poleceniu (`--kanal` = tylko on): czy czat strony jest podpięty do SalesForge,
   etap podpięcia, kiedy przyszło ostatnie zdarzenie z czatu, liczniki — odpowiedź na „czy rozmowy w ogóle dochodzą”.
-- `sf-kit pomoc rozmowy` (AGENT.md § 10d): `/rozmowy-czatu` to czat ze strony, `/rozmowy` to okno koordynatora (SF-44).
+- `sf-kit pomoc rozmowy` (AGENT.md § 10e; numer poprawiony w 0.25.10): `/rozmowy-czatu` to czat ze strony, `/rozmowy` to okno koordynatora (SF-44).
 - Tylko odczyt: przejęcie i oddanie rozmowy zostaje w panelu konsultanta.
 
 ## 0.25.7 (wydanie, data = dzień tagu) — tylko testy kontroli instalatorów, kod Kita bez zmian

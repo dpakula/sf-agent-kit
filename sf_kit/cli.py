@@ -3329,6 +3329,7 @@ def polecenie_ustawienia(args) -> int:
 
     konf = konfiguracja.wczytaj()
     klucz, wartosc = getattr(args, "klucz", None), getattr(args, "wartosc", None)
+    klucz = ust.ALIASY.get(klucz, klucz)                 # ADVERTPR-1768: `dziennik.hak` = `dziennik_hak`
     if klucz and klucz in ust.LOKALNE:
         if wartosc is None:
             print(f"{klucz} = {getattr(konf, klucz, None) or '(nie ustawione)'}")
@@ -5351,6 +5352,33 @@ def polecenie_rozmowy(args) -> int:
     return 3 if blad_konta else 0
 
 
+def polecenie_dziennik(args) -> int:
+    """ADVERTPR-1768 (0.25.10): dziennik pracy agenta — dziś przez czytnik floty wskazany jawnie (`dziennik.czytnik` /
+    `SF_KIT_DZIENNIK_CZYTNIK`), po wgraniu zasobu SF (`GET /flota/dziennik`, borys) — z SF, polecenie bez zmian.
+
+    Kod: kod czytnika (0 = odczytano); 1 = brak czytnika albo czytnik nie odpowiedział; 2 = nie wiem, czyj dziennik."""
+    from . import dziennik_pracy as dp
+    agent = args.agent_dziennika or ((dp.dom() or (None, None))[1])
+    if not agent:
+        print("Podaj agenta: sf-kit dziennik <slug> --dzis (tu nie ma .claude/agent-id).", file=sys.stderr)
+        return 2
+    sciezka = dp.czytnik()
+    if not sciezka:
+        print("Dziennik pracy będzie dostępny w Kicie po wgraniu zasobu SF (ADVERTPR-1768). Flota może już teraz "
+              "wskazać czytnik: sf-kit ustawienia dziennik.czytnik <ścieżka>.", file=sys.stderr)
+        return 1
+    if not Path(sciezka).is_file():
+        print(f"Czytnik dziennika {sciezka} nie istnieje (ustawienie dziennik.czytnik).", file=sys.stderr)
+        return 1
+    try:
+        wynik = subprocess.run(dp.polecenie_czytnika(sciezka, agent, jako_json=args.json), stdin=subprocess.DEVNULL,
+                               timeout=60, check=False)
+    except subprocess.TimeoutExpired:
+        print("Czytnik dziennika nie odpowiedział w 60 s.", file=sys.stderr)
+        return 1
+    return wynik.returncode
+
+
 def polecenie_pomiar_stron(args) -> int:
     """SF-608: pomiar stron bez przeglądarki — szereg, kampanie, dziennik zmian i statystyki zgód jednej albo kilku stron.
 
@@ -7136,6 +7164,13 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                     help="tylko konto czatu: podpięcie, stan, ostatnie zdarzenie, liczniki")
     rc.add_argument("--json", action="store_true")
     rc.set_defaults(funkcja=polecenie_rozmowy)
+    dz = pod.add_parser("dziennik", help="[wszyscy] dziennik pracy agenta dziś: praca, czekanie, przestój, zadania "
+                                         "(czytnik floty: ustawienie dziennik.czytnik; ADVERTPR-1768)")
+    dz.add_argument("agent_dziennika", nargs="?", default=None, metavar="AGENT",
+                    help="slug agenta; bez tego — agent tego katalogu (.claude/agent-id)")
+    dz.add_argument("--dzis", action="store_true", help="dzisiejszy dzień (dziś jedyny zakres; domyślnie)")
+    dz.add_argument("--json", action="store_true", help="rozliczenie jako JSON (minuty, zadania, rozjazdy)")
+    dz.set_defaults(funkcja=polecenie_dziennik)
     ps = pod.add_parser("pomiar-stron", aliases=["pomiar"],
                         help="[wykonawca] pomiar stron: dzienny szereg, kampanie, dziennik zmian, statystyki zgód, "
                              "ekrany i kliknięte elementy (kształt pomiar-DATA.json)")

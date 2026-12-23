@@ -94,6 +94,12 @@ class Konfiguracja:
 
     #: SF-486: plik dziennika audytu zapisów (format `sf_audit.log` floty; `audyt.py`). Pusty = nie piszemy.
     dziennik_audytu: str = ""
+    #: ADVERTPR-1768 (0.25.10): hak dziennika pracy floty (`<hak> zapisz …` przy wzięciu/zamknięciu zadania). Pusty = env
+    #: `SF_KIT_DZIENNIK_HAK`, inaczej nic. Kit NIE szuka haka po ścieżkach — tylko jawne wskazanie (klienci).
+    dziennik_hak: str = ""
+    #: ADVERTPR-1768: czytnik dziennika dla `sf-kit dziennik` (`pokaz` / `rozlicz --json`). Pusty = env
+    #: `SF_KIT_DZIENNIK_CZYTNIK`, inaczej komunikat „po wgraniu zasobu SF”.
+    dziennik_czytnik: str = ""
 
     #: SF-486: domyślny adresat bloków konsoli (`sf-kit konsola blok`) — e-mail członka Organizacji konsoli.
     konsola_adresat: str = ""

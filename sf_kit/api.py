@@ -478,6 +478,12 @@ class Klient:
         # C5 (ADVERTPR-1220): lokalny ślad dla kolektora kosztów — po UDANEJ zmianie, nigdy nie psuje wyniku.
         from . import slad_zadan
         slad_zadan.zapisz(task_id, status, wynik if isinstance(wynik, dict) else None)
+        # ADVERTPR-1768 (0.25.10): linia dziennika pracy przez JAWNY hak floty — tylko wykonawca, nigdy nie psuje wyniku.
+        try:
+            from . import dziennik_pracy
+            dziennik_pracy.zapisz_status(task_id, status, wynik if isinstance(wynik, dict) else None)
+        except Exception:                               # noqa: BLE001 — pomiar nigdy nie psuje zmiany statusu
+            pass
         return wynik
 
     # ── sprawy: profil ASYSTENT (v0.3) ──────────────────────────────────────────

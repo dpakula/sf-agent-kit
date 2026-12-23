@@ -28,6 +28,8 @@ from __future__ import annotations
 
 from dataclasses import fields
 
+from pathlib import Path
+
 from .api import BladAPI, BrakUprawnienia
 
 POZIOMY = ("cisza", "wazne", "wszystko")
@@ -40,6 +42,10 @@ LOKALNE = {
     "auto_update": "off | patch — samoczynne poprawki u workera",
     "pracuje_dla": "e-mail człowieka, dla którego pracuje asystent (SF-170; sprawdzany w SF)",
     "dziennik_audytu": "plik dziennika zapisów (format sf_audit.log floty; SF-486); pusty = wyłączony",
+    "dziennik_hak": "hak dziennika pracy floty (plik .py), woła go `zadanie`/`nastepne`/worker przy wzięciu i "
+                    "zamknięciu zadania; pusty = wyłączony (ADVERTPR-1768; też `dziennik.hak`)",
+    "dziennik_czytnik": "czytnik dziennika pracy floty (plik .py) dla `sf-kit dziennik`; pusty = brak "
+                        "(ADVERTPR-1768; też `dziennik.czytnik`)",
     "konsola_adresat": "e-mail adresata bloków `sf-kit konsola blok` (SF-486)",
     "rozgrywka": "plik rozgrywka.json z bieżącym krokiem; pusty = ~/tracking/rozgrywka.json (SF-574)",
     "tura_plik_stanu": "plik stanu po `tura zamknij` (punkt wznowienia dla drugiego okna); pusty = brak (SF-574)",
@@ -48,6 +54,8 @@ LOKALNE = {
     "tura_commit": "pliki | wszystko — co zatwierdza `tura zamknij` (SF-574)",
     "maszyna": "krótka nazwa maszyny w podpisie `sf-kit alert` (imię@maszyna, np. M5); pusty = nazwa hosta (SF-607)",
 }
+#: Zapis z kropką (jak `powiadomienia.poziom`) dla kluczy lokalnych, które są polami konfiguracji z podkreśleniem.
+ALIASY = {"dziennik.hak": "dziennik_hak", "dziennik.czytnik": "dziennik_czytnik"}
 AUTO_UPDATE = ("off", "patch")
 TURA_COMMIT = ("pliki", "wszystko")
 
@@ -109,6 +117,12 @@ def zmien_lokalne(konf, klucz: str, wartosc: str) -> str:
         raise ValueError(f"auto_update: {' albo '.join(AUTO_UPDATE)}")
     if klucz == "tura_commit" and wartosc not in TURA_COMMIT:
         raise ValueError(f"tura_commit: {' albo '.join(TURA_COMMIT)}")
+    if klucz in ("dziennik_hak", "dziennik_czytnik") and wartosc:
+        # ADVERTPR-1768: Kit uruchomi ten plik — tylko istniejący plik, zapisany jako ścieżka bezwzględna.
+        sciezka = Path(wartosc).expanduser()
+        if not sciezka.is_file():
+            raise ValueError(f"{klucz}: nie ma pliku {wartosc}")
+        wartosc = str(sciezka.resolve())
     stara = getattr(konf, klucz, None)
     setattr(konf, klucz, wartosc or None)
     return f"{klucz}: {stara or '(nie ustawione)'} → {wartosc or '(nie ustawione)'}"
