@@ -2,6 +2,16 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.8 (wydanie, data = dzień tagu) — rozmowy z czatu na stronie (ADVERTPR-1754)
+
+- **`sf-kit rozmowy`**: rozmowy gości z czatem Radziborza na stronie (lista Spraw ich nie pokazuje) — stan (trwa / czeka
+  na człowieka / zakończona), ostatnia wiadomość, nieprzeczytane, oznaczenia (lead, zgłoszenie), link do sprawy;
+  `--stan otwarte|trwa|czeka|zakonczona`, `--limit`, `--offset`, `--json`. Wymaga nadania `tickets:read`.
+- **Stan konta czatu** w tym samym poleceniu (`--kanal` = tylko on): czy czat strony jest podpięty do SalesForge,
+  etap podpięcia, kiedy przyszło ostatnie zdarzenie z czatu, liczniki — odpowiedź na „czy rozmowy w ogóle dochodzą”.
+- `sf-kit pomoc rozmowy` (AGENT.md § 10d): `/rozmowy-czatu` to czat ze strony, `/rozmowy` to okno koordynatora (SF-44).
+- Tylko odczyt: przejęcie i oddanie rozmowy zostaje w panelu konsultanta.
+
 ## 0.25.7 (wydanie, data = dzień tagu) — tylko testy kontroli instalatorów, kod Kita bez zmian
 
 Dla użytkownika nic się nie zmienia w działaniu Kita. Wydanie domyka żółte uwagi z bramki 0.25.6, a instalatory
