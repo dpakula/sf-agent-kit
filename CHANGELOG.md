@@ -2,6 +2,15 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.10 (wydanie, data = dzień tagu) — dziennik pracy agenta (ADVERTPR-1768)
+
+- **Linia dziennika pracy przy wzięciu i zamknięciu zadania** — przez hak floty wskazany JAWNIE
+  (`sf-kit ustawienia dziennik.hak <plik>` albo `SF_KIT_DZIENNIK_HAK`); bez ustawienia Kit nic nie robi. Po udanej
+  zmianie statusu (`zadanie --status`, `nastepne`, worker): `zadanie_start`, `zadanie_koniec` (COMPLETE / BLOCKED),
+  `czeka` przy on_hold — tylko gdy wykonawcą jest agent tego katalogu. Bez treści notki; błąd haka nie zmienia wyniku.
+- **`sf-kit dziennik [agent] [--json]`** — dzisiejszy dziennik przez czytnik floty (`dziennik.czytnik`); bez niego
+  komunikat, że dziennik będzie po wgraniu zasobu SF. `sf-kit pomoc dziennik` (AGENT.md § 10f).
+
 ## 0.25.9 (wydanie, data = dzień tagu) — zadanie dla statku toru (ADVERTPR-1767)
 
 - **`sf-kit zlec --statek MG-1`** bez `--agent-slug`: zadanie dla STATKU toru (model REDA: port adresuje do statku,
