@@ -1575,7 +1575,7 @@ def _priorytet_i_tryb_zadania(priorytet: str, tryb: str | None) -> tuple[str, st
 
 
 def polecenie_zlec(args) -> int:
-    """Zadanie dla agenta — ZAWSZE na sprawie. `--json` (0.22) oddaje `task_id` założonego zadania."""
+    """Zadanie dla agenta albo statku (`--statek`, 0.25.9) — ZAWSZE na sprawie. `--json` (0.22) oddaje `task_id` założonego zadania."""
     jako_json = getattr(args, "json", False)
     konf = konfiguracja.wczytaj()
     klient, org = _koordynator(konf, args)
@@ -1589,9 +1589,29 @@ def polecenie_zlec(args) -> int:
         decyzja = sz.przy_zleceniu(getattr(args, "szacunek_h", None), getattr(args, "bez_szacunku", None))
     except sz.BrakDecyzji as blad:
         return nawyki.blad(args, str(blad), 2)
+    # ADVERTPR-1767 (0.25.9): adresat = STATEK (model REDA: port adresuje do statku, oficer dzieli na fotele). SF nie
+    # przyjmuje jeszcze zadania bez wykonawcy (`TaskCreate.assigned_agent_id` obowiązkowe), więc wykonawcą w SF zostaje
+    # adresat tymczasowy: `--agent-slug` albo oficer z fotela statku (`GET /flota/statki/{znak}`), a treść niesie znacznik
+    # „adresat docelowy: statek ZNAK” — ten sam co czujka kontrahentów i dyspozytor tica.
+    statek = (getattr(args, "statek", None) or "").strip() or None
+    slug = getattr(args, "agent_slug", None)
+    if not slug and not statek:
+        return nawyki.blad(args, "Podaj komu: --agent-slug SLUG (agent) albo --statek ZNAK (statek toru).", 2)
+    if statek and getattr(args, "tor", None) and args.tor != statek:
+        return nawyki.blad(args, f"--tor {args.tor} i --statek {statek} wskazują różne tory — zostaw jedno.", 2)
+    if statek and not slug:
+        st, blad_floty = _flota(args, lambda k: k.flota_statek(statek))
+        if blad_floty:
+            return nawyki.blad(args, statki_floty.bez_statku_w_sf(statek, blad_floty), 2)
+        slug = statki_floty.oficer_statku(st)
+        if not slug:
+            return nawyki.blad(args, f"Statek {statek} nie ma oficera na fotelu — nie ma komu podać zadania statku. "
+                                     f"Obsada: sf-kit statek {statek}; albo podaj adresata: --agent-slug SLUG.", 2)
+    if statek:
+        tresc = statki_floty.znacznik_statku(tresc, statek, slug)
     try:
         agenci = koordynator.flota(klient)
-        agent = koordynator.znajdz_agenta(agenci, args.agent_slug)
+        agent = koordynator.znajdz_agenta(agenci, slug)
         sprawa = asystent.znajdz_sprawe(klient, args.sprawa)
         koordynator.sprawdz_sprawe_dla_wykonawcy(
             klient, ticket_id=str(sprawa["id"]), agent=agent)
@@ -1617,7 +1637,7 @@ def polecenie_zlec(args) -> int:
         zadanie = klient.zaloz_zadanie(
             tytul=args.tytul, agent_id=agent.user_id, ticket_id=str(sprawa["id"]),
             tresc=tresc, priorytet=priorytet, termin=args.termin,
-            projekt=args.projekt, kategoria=args.kategoria, tor=getattr(args, "tor", None),
+            projekt=args.projekt, kategoria=args.kategoria, tor=getattr(args, "tor", None) or statek,
             tryb_wykonania=tryb, szacunek_h=decyzja.godziny,
         )
     except BladAPI as blad:
@@ -1636,7 +1656,8 @@ def polecenie_zlec(args) -> int:
         uwagi_.append(tekst)
         print(f"  UWAGA: {tekst}", file=sys.stderr)
 
-    _linia(f"Zlecone: {zadanie.get('external_id')} → {agent.slug}")
+    _linia(f"Zlecone: {zadanie.get('external_id')} → "
+           + (f"statek {statek} (adresat tymczasowy w SF: {agent.slug})" if statek else agent.slug))
     if decyzja.godziny is not None:
         _linia(f"  szacunek: {decyzja.godziny:g} h")
     else:
@@ -1680,6 +1701,7 @@ def polecenie_zlec(args) -> int:
         print(nawyki.wynik_json({
             "task_id": zadanie.get("id"), "external_id": zadanie.get("external_id"),
             "tytul": zadanie.get("title") or args.tytul, "status": zadanie.get("status"), "agent": agent.slug,
+            "statek": statek, "adresat_tymczasowy": bool(statek),
             "sprawa": {"id": str(sprawa["id"]), "numer": asystent.numer_sprawy(sprawa)}, "org": org.slug,
             "doreczone": doreczone, "ostrzezenia": zadanie.get("ostrzezenia") or [], "uwagi": uwagi_,
             "dostepy_wykonawcy": dostep,
@@ -1701,7 +1723,7 @@ def _flota(args, wywolanie):
         return wywolanie(klient), None
     except BladAPI as blad:
         if blad.kod == 404:
-            return None, "Flota działa tylko w Organizacjach floty (np. advertpro-co) — dodaj --org <slug>."
+            return None, statki_floty.brak_floty_404(getattr(args, "org", None) or getattr(klient, "organizacja", None))
         if blad.kod == 503:
             return None, "Flota czeka na migrację w SF (ADVERTPR-1506 E1) — spróbuj po wgraniu."
         return None, f"Nie udało się: {blad}"
@@ -7327,8 +7349,11 @@ def zbuduj_parser() -> argparse.ArgumentParser:
 
     zl = pod.add_parser("zlec", help="[koordynator] zleć zadanie agentowi (zawsze na sprawie)")
     zl.add_argument("--tytul", required=True, help="jednym zdaniem: co ma powstać")
-    zl.add_argument("--agent-slug", required=True, dest="agent_slug",
-                    help="komu zlecasz (slug z `flota`)")
+    zl.add_argument("--agent-slug", default=None, dest="agent_slug",
+                    help="komu zlecasz (slug z `flota`); WYMAGANE, chyba że --statek")
+    zl.add_argument("--statek", default=None, metavar="ZNAK",
+                    help="zadanie dla STATKU toru (np. MG-1), bez wskazania agenta: adresat tymczasowy w SF = oficer "
+                         "z fotela statku albo --agent-slug; treść dostaje „adresat docelowy: statek ZNAK” (ADVERTPR-1767)")
     zl.add_argument("--sprawa", required=True,
                     help="numer (AUT-12) albo identyfikator sprawy — WYMAGANE")
     zl.add_argument("--opis", default=None, metavar="PLIK",

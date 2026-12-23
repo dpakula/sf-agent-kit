@@ -85,3 +85,42 @@ def wypisz_decyzje(lista: list[dict]) -> list[str]:
         out.append(f"#{d['id']:<5} {d.get('wynik'):<10} {d.get('rodzaj'):<14} {d.get('agent_slug') or '—':<16} "
                    f"→ {d.get('znak') or '—':<7} (tryb {d.get('tryb')}, polityka {d.get('polityka')}; alternatywy: {alt})")
     return out
+
+
+# ── zadanie dla STATKU (ADVERTPR-1767, 0.25.9) ────────────────────────────────────────────────────────────────────
+#: Znacznik w treści zadania statku — dosłownie ten, którego używa czujka kontrahentów (ADVERTPR-1601) i dyspozytor tica.
+ZNACZNIK_STATKU = "adresat docelowy: statek {znak}"
+#: Fotele, z których bierzemy adresata tymczasowego (`miejsce` = „rola:numer”, `stan` zajęty przez agenta).
+_STANY_ZAJETE = ("zapiety", "zarezerwowany")
+
+
+def oficer_statku(st: dict | None) -> str | None:
+    """Slug agenta na fotelu oficera (najpierw zapięty, potem zarezerwowany, najniższy numer); None = brak oficera."""
+    fotele = [f for f in (st or {}).get("fotele") or []
+              if str(f.get("miejsce", "")).startswith("oficer:") and f.get("agent") and f.get("stan") in _STANY_ZAJETE]
+    fotele.sort(key=lambda f: (_STANY_ZAJETE.index(f["stan"]), str(f.get("miejsce"))))
+    return fotele[0]["agent"] if fotele else None
+
+
+def znacznik_statku(tresc: str | None, znak: str, adresat: str) -> str:
+    """Treść zadania z dopiskiem adresata docelowego (raz — drugi `zlec` z tą samą treścią nie dubluje dopisku)."""
+    znacznik = ZNACZNIK_STATKU.format(znak=znak)
+    tresc = (tresc or "").rstrip()
+    if znacznik in tresc:
+        return tresc
+    dopisek = (f"{znacznik} (adresat tymczasowy w SF: {adresat} — SF nie przyjmuje jeszcze zadań bez wykonawcy, "
+               f"ADVERTPR-1767; podjęcie obsługuje statek: dyspozytor rozdaje wolnym fotelom)")
+    return f"{tresc}\n\n---\n{dopisek}" if tresc else dopisek
+
+
+def brak_floty_404(org: str | None) -> str:
+    """404 z `/flota/*`: SF nie zna tras floty w tej Organizacji. Nie zgadujemy, która z dwóch przyczyn."""
+    gdzie = f"w Organizacji {org}" if org else "w tej Organizacji"
+    return (f"SF nie ma tras floty (statki, fotele, tory — ADVERTPR-1506) {gdzie}: albo to nie jest Organizacja floty, "
+            f"albo ta wersja SF nie ma jeszcze wgranej floty E1/E2.")
+
+
+def bez_statku_w_sf(znak: str, powod: str) -> str:
+    return (f"Nie znalazłem oficera statku {znak} w SF. {powod}\nZadania bez wykonawcy SF jeszcze nie przyjmuje "
+            f"(luka ADVERTPR-1767 dla borys-sf). Dziś podaj adresata tymczasowego: "
+            f"sf-kit zlec --statek {znak} --agent-slug <oficer statku> …")

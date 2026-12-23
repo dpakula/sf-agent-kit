@@ -164,6 +164,19 @@ class TestWidok(ZAtrapa):
         self.assertEqual(kod, 1)
         self.assertIn("503", err)
 
+    def test_kod_3_przy_nieodczytanym_koncie_oba_tryby(self):
+        """Uwaga bramki 0.25.8 (watcher 2402ec93): kod 3 ma być przypięty testem — agent decyduje po kodzie."""
+        for blad in (BladAPI("niegotowe", kod=503), BladAPI("Forbidden", kod=403), BladAPI("brak sieci", kod=None)):
+            with self.subTest(kod=blad.kod):
+                self.klient.pada_konta = blad
+                kod, wyj, _ = self.wolaj()
+                self.assertEqual(kod, 3)
+                self.assertIn("Stanu konta czatu nie odczytałem", wyj)
+                self.assertIn("FM-301", wyj)                      # lista i tak jest
+                kod, wyj, _ = self.wolaj(json=True)
+                self.assertEqual(kod, 3)
+                self.assertIsNotNone(json.loads(wyj)["blad_konta"])
+
     def test_403_listy_mowi_o_nadaniu(self):
         self.klient.pada_rozmowy = BrakUprawnienia("brak tickets:read", kod=403)
         kod, _, err = self.wolaj()

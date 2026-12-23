@@ -129,7 +129,20 @@ Ty nie wybierasz z kolejki — **zgłaszasz się do pracy**, a `sf-kit nastepne`
 - [koordynator] `sf-kit zlec … --tor ER-1 [--po <id zadania>]` — tor zadania (bez `--tor` tor sprawy); `--po` = zadanie
   czeka, aż tamto się skończy (relacja „blokuje”). Ostrzeżenia bramki toru (`bez_toru`, `agent_poza_statkiem`…) Kit
   wypisuje jako UWAGA — zadanie i tak powstaje (tryb `ostrzegaj`).
-- Flota działa tylko w Organizacjach floty (`--org advertpro-co`); przed migracją w SF polecenia mówią „czeka na migrację”.
+- [koordynator, czujki] **Zadanie dla STATKU, nie agenta** (0.25.9, ADVERTPR-1767): `sf-kit zlec --statek MG-1 --sprawa
+  MG-7 --tytul "Odpowiedz: …" --priorytet high --szacunek-h 0.5` — bez `--agent-slug`. Port adresuje do statku,
+  a podjęcie obsługuje statek (dziś dyspozytor tica daje je wolnemu fotelowi, po E1 SF z dzierżawą). SF nie przyjmuje
+  jeszcze zadania bez wykonawcy, więc Kit:
+  - wpisuje jako wykonawcę **adresata tymczasowego**: oficera z fotela statku (`GET /flota/statki/MG-1`; zapięty przed
+    zarezerwowanym) albo agenta z `--agent-slug`, jeśli go podasz;
+  - ustawia tor zadania = znak statku;
+  - dopisuje do treści **„adresat docelowy: statek MG-1”**, tak samo jak czujka kontrahentów.
+
+  Gdy SF nie zna statków (trasy floty niewgrane) albo statek nie ma oficera, Kit odmawia (kod 2, nic nie zakłada)
+  i podaje obejście: `--statek MG-1 --agent-slug <oficer statku>`.
+- Flota działa tylko w Organizacjach floty (`--org advertpro-co`). 404 z tras floty znaczy: to nie jest Organizacja
+  floty **albo** ta wersja SF nie ma jeszcze wgranej floty (23.12: PROD nie ma tras `/flota/statki`); 503 = czeka na
+  migrację.
 
 ### Ściąga: zadanie → komenda → przykład → co zobaczysz (0.20, SF-486)
 
