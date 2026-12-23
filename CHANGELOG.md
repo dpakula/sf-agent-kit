@@ -2,6 +2,17 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.9 (wydanie, data = dzień tagu) — zadanie dla statku toru (ADVERTPR-1767)
+
+- **`sf-kit zlec --statek MG-1`** bez `--agent-slug`: zadanie dla STATKU toru (model REDA: port adresuje do statku,
+  oficer dzieli pracę na fotele). SF nie przyjmuje jeszcze zadania bez wykonawcy, więc wykonawcą w SF jest adresat
+  tymczasowy — oficer z fotela statku albo `--agent-slug`; tor = znak statku; treść dostaje dopisek
+  „adresat docelowy: statek MG-1” (ten sam co czujka kontrahentów i dyspozytor tica). Gdy SF nie zna statków albo
+  statek nie ma oficera — kod 2, nic nie powstaje, Kit podaje obejście.
+- **`tory`, `statek`, `flota …`:** 404 nie twierdzi już „dodaj --org”, gdy `--org` jest dobre — mówi, w której
+  Organizacji SF nie ma tras floty i że przyczyną może być niewgrana flota (zgłoszenie k-generala, 1767).
+- `rozmowy`: kod 3 (lista jest, konta czatu nie odczytano) przypięty testem w obu trybach (uwaga bramki 0.25.8).
+
 ## 0.25.8 (wydanie, data = dzień tagu) — rozmowy z czatu na stronie (ADVERTPR-1754)
 
 - **`sf-kit rozmowy`**: rozmowy gości z czatem Radziborza na stronie (lista Spraw ich nie pokazuje) — stan (trwa / czeka

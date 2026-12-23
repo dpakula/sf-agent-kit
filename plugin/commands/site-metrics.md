@@ -4,7 +4,7 @@ argument-hint: "[domena|id ...] [--wszystkie] [--od RRRR-MM-DD] [--do RRRR-MM-DD
 allowed-tools: "Bash(sf-kit:*), PowerShell(sf-kit *)"
 disable-model-invocation: true
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.8; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.9; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit pomiar-stron $ARGUMENTS`
 

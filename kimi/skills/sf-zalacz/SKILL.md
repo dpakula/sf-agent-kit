@@ -3,7 +3,7 @@ name: "sf-zalacz"
 description: "Załącz pliki do sprawy — to samo co /skill:sf-attach"
 disable-model-invocation: true
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.8; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.9; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit zalacz $ARGUMENTS`
 
