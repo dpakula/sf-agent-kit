@@ -380,14 +380,14 @@ class TestOchronaRepozytorium(unittest.TestCase):
             shutil.copytree(korzen, kopia,
                             ignore=shutil.ignore_patterns("__pycache__", ".git"))
             subprocess.run(["git", "init", "-q"], cwd=kopia, check=True,
-                           env={"PATH": "/usr/bin:/bin", "HOME": tymczasowy})
+                           env={"PATH": "/usr/bin:/bin", "SF_KIT_BEZ_PEKU": "1", "HOME": tymczasowy})
             hak = kopia / ".git" / "hooks" / "pre-commit"
             self.assertFalse(hak.exists(), "świeże repozytorium nie ma jeszcze haka")
 
             wynik = subprocess.run(
                 ["bash", str(kopia / "hooks" / "install.sh")], cwd=kopia,
                 capture_output=True, text=True,
-                env={"PATH": "/usr/bin:/bin", "HOME": tymczasowy})
+                env={"PATH": "/usr/bin:/bin", "SF_KIT_BEZ_PEKU": "1", "HOME": tymczasowy})
 
             self.assertEqual(wynik.returncode, 0, wynik.stderr)
             self.assertTrue(hak.exists(), "hak nie został zainstalowany")

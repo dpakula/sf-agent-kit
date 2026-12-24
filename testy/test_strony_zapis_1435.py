@@ -248,6 +248,30 @@ class TestWydanie(ZAtrapa):
         self.assertIn("504 z bramy — budowa trwa dalej", out)
         self.assertIn("nowe-2", self.kl.wpisy[0][1])
 
+    def test_polling_nie_bierze_starego_wydania(self):
+        """Bramka 0.25.13 (mutant S6, seweryn-sklep): na PROD budowa idzie w transakcji żądania, więc przez chwilę lista
+        wydań pokazuje tylko STARE `gotowa`. Kit nie może go uznać za wynik — czeka, aż pojawi się nowe."""
+        wywolania = {"n": 0}
+        stary_odczyt = self.kl.odczyt_serwisu
+
+        def odczyt(site_id, pod=""):
+            if pod == "publications":
+                wywolania["n"] += 1
+                if wywolania["n"] >= 3:          # 1 = przed zleceniem, 2 = pierwsze odpytanie (jeszcze bez nowego)
+                    return [{"id": "nowe-9", "status": "gotowa", "zlecona_at": "2026-12-24T14:30:00Z"}] + list(WYDANIA)
+                return list(WYDANIA)
+            return stary_odczyt(site_id, pod)
+
+        def wydaj(site_id, *, kiedy=None):
+            self.kl.wolania.append(("POST", "wydaj", kiedy))
+            raise BladAPI("Gateway Timeout", kod=504)
+        self.kl.odczyt_serwisu, self.kl.wydaj_serwis = odczyt, wydaj
+        kod, out, _ = self.wolaj("wydaj", sprawa="GARAZ-77")
+        self.assertEqual(kod, 0, out)
+        self.assertIn("publikacja nowe-9", out)
+        self.assertNotIn("publikacja stare-1", out)
+        self.assertGreaterEqual(wywolania["n"], 3)
+
     def test_brak_odpowiedzi_polling(self):
         self.kl.pada_wydanie = BrakOdpowiedzi("timeout")
         kod, out, _ = self.wolaj("wydaj", sprawa="GARAZ-77")

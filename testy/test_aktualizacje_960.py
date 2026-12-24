@@ -541,7 +541,7 @@ class TestCLIUpdate(unittest.TestCase):
         skrypt = Path(__file__).resolve().parents[1] / "sf-kit"
         wynik = subprocess.run([sys.executable, str(skrypt), "update", "--check"],
                                capture_output=True, text=True,
-                               env={"PATH": "/usr/bin:/bin", "HOME": "/tmp/nie-ma-takiego"})
+                               env={"PATH": "/usr/bin:/bin", "SF_KIT_BEZ_PEKU": "1", "HOME": "/tmp/nie-ma-takiego"})
         self.assertNotEqual(wynik.returncode, 0)
         self.assertIn("init", wynik.stderr + wynik.stdout,
                       "odmowa bez klucza prowadzi do init, nie do tracebacka")

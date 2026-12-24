@@ -27,7 +27,8 @@ from sf_kit import WERSJA, klucz, rotacja  # noqa: E402
 
 
 def _czyste_srodowisko(dom: str, **dodatki) -> dict:
-    env = {"PATH": "/usr/bin:/bin", "HOME": dom, "XDG_CONFIG_HOME": f"{dom}/.config",
+    # SF_KIT_BEZ_PEKU: podproces z czystym env nie dziedziczy strażnika test_000 — bez tego sięgał do pęku macOS.
+    env = {"PATH": "/usr/bin:/bin", "SF_KIT_BEZ_PEKU": "1", "HOME": dom, "XDG_CONFIG_HOME": f"{dom}/.config",
            "XDG_DATA_HOME": f"{dom}/.local/share", "LANG": "C.UTF-8"}
     env.update(dodatki)
     return env
