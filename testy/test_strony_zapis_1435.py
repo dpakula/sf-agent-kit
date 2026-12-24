@@ -81,8 +81,9 @@ class Atrapa:
         self.wolania.append(("POST", "przywroc", wersja_id, etag))
         return {"id": "w5", "wersja": 5}
 
-    def wydaj_serwis(self, site_id, *, kiedy=None):
+    def wydaj_serwis(self, site_id, *, kiedy=None, klucz_idempotencji=None):
         self.wolania.append(("POST", "wydaj", kiedy))
+        self.klucze_idempotencji = getattr(self, "klucze_idempotencji", []) + [klucz_idempotencji]
         if self.pada_wydanie:
             self.wydania.insert(0, {"id": "nowe-2", "status": "gotowa", "zlecona_at": "2026-12-24T14:00:00Z"})
             raise self.pada_wydanie
@@ -262,7 +263,7 @@ class TestWydanie(ZAtrapa):
                 return list(WYDANIA)
             return stary_odczyt(site_id, pod)
 
-        def wydaj(site_id, *, kiedy=None):
+        def wydaj(site_id, *, kiedy=None, klucz_idempotencji=None):
             self.kl.wolania.append(("POST", "wydaj", kiedy))
             raise BladAPI("Gateway Timeout", kod=504)
         self.kl.odczyt_serwisu, self.kl.wydaj_serwis = odczyt, wydaj
@@ -304,7 +305,59 @@ class TestWydanie(ZAtrapa):
         self.assertIn("zmiana JEST", err)
 
 
+class TestSF716(ZAtrapa):
+    """0.25.14 (SF-716, uwaga bramki 0.25.13): 409 `publikacja_w_toku` osobno + `Idempotency-Key` przy wydaj."""
+
+    def test_publikacja_w_toku_bez_zlecenia_i_bez_wpisu(self):
+        from sf_kit.api import PublikacjaWToku
+        self.kl.pada_wydanie = None
+        stary = self.kl.wydaj_serwis
+
+        def w_toku(site_id, **kw):
+            stary(site_id, **kw)
+            raise PublikacjaWToku("trwa", kod=409, publication_id="trwa-7")
+        self.kl.wydaj_serwis = w_toku
+        kod, _, err = self.wolaj("wydaj", sprawa="GARAZ-77")
+        self.assertEqual(kod, 1)
+        self.assertIn("właśnie się publikuje (wydanie trwa-7)", err)
+        self.assertIn("strony garaz-spa publikacje", err)
+        self.assertEqual(self.kl.wpisy, [])
+
+    def test_klucz_idempotencji_raz_na_wywolanie(self):
+        kod, out, _ = self.wolaj("wydaj", sprawa="GARAZ-77")
+        self.assertEqual(kod, 0, out)
+        klucz = self.kl.klucze_idempotencji[-1]
+        self.assertTrue(klucz and klucz.startswith("sf-kit-"))
+        self.assertIn(f"Klucz idempotencji: {klucz}", out)
+        self.wolaj("wydaj", sprawa="GARAZ-77")
+        self.assertNotEqual(self.kl.klucze_idempotencji[-1], klucz, "nowe wywołanie = nowy klucz")
+        self.wolaj("wydaj", sprawa="GARAZ-77", o="2026-12-27T06:00:00+01:00")
+        self.assertIsNone(self.kl.klucze_idempotencji[-1], "plan nie wysyła klucza (trasa go nie obsługuje)")
+
+
 class TestKlientZapisu(unittest.TestCase):
+    def test_409_publikacja_w_toku_a_zwykly_konflikt(self):
+        import json as _j
+        from sf_kit.api import Klient as K, Konflikt, PublikacjaWToku
+        w = K._na_wyjatek(409, "POST", f"/api/v1/sites/{SID}/publish",
+                          _j.dumps({"detail": {"kod": "publikacja_w_toku", "publication_id": "p-9", "komunikat": "x"}}))
+        self.assertIsInstance(w, PublikacjaWToku)
+        self.assertEqual(w.publication_id, "p-9")
+        self.assertIn("publikuje", str(w))
+        inny = K._na_wyjatek(409, "PUT", f"/api/v1/sites/{SID}/pages/p/tresc", _j.dumps({"detail": "wersja"}))
+        self.assertIsInstance(inny, Konflikt)
+        self.assertNotIsInstance(inny, PublikacjaWToku)
+
+    def test_idempotency_key_tylko_przy_publish(self):
+        from sf_kit.api import Klient as K
+        k = K.__new__(K)
+        wolane = []
+        k._wywolaj = lambda metoda, sciezka, **kw: wolane.append((sciezka, kw.get("dodatkowe"))) or {}
+        k.wydaj_serwis(SID, klucz_idempotencji="sf-kit-abc")
+        k.wydaj_serwis(SID)
+        self.assertEqual(wolane[0], (f"sites/{SID}/publish", {"Idempotency-Key": "sf-kit-abc"}))
+        self.assertIsNone(wolane[1][1])
+
     def test_if_match_i_trasy(self):
         from sf_kit.api import Klient
         k = Klient.__new__(Klient)

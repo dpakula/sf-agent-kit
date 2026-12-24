@@ -168,6 +168,16 @@ class Konflikt(BladAPI):
     """409 — ktoś zmienił obiekt przed nami. Pobierz od nowa i spróbuj raz jeszcze."""
 
 
+class PublikacjaWToku(Konflikt):
+    """409 `publikacja_w_toku` (SF-716): serwis właśnie się publikuje — to nie „ktoś zmienił obiekt”.
+    `publication_id` = trwająca publikacja (może być None). Czekać na jej koniec, nie ponawiać od razu."""
+
+    def __init__(self, wiadomosc: str, *, kod: int | None = None, szczegoly: str = "",
+                 publication_id: str | None = None):
+        super().__init__(wiadomosc, kod=kod, szczegoly=szczegoly)
+        self.publication_id = publication_id
+
+
 import re as _re
 
 #: Trzy kształty odmowy uprawnienia w SF (0.14.1): `API key lacks permission: X`,
@@ -311,6 +321,17 @@ class Klient:
                 f"nie ma takiego obiektu albo nie masz do niego dostępu ({gdzie}, 404). "
                 f"Te dwie rzeczy wyglądają tak samo celowo.", kod=kod, szczegoly=tresc)
         if kod == 409:
+            # 0.25.14 (SF-716): `detail.kod = publikacja_w_toku` to trwające wydanie serwisu, nie konflikt wersji obiektu.
+            try:
+                szczeg = json.loads(tresc or "{}").get("detail")
+            except (ValueError, AttributeError):
+                szczeg = None
+            if isinstance(szczeg, dict) and szczeg.get("kod") == "publikacja_w_toku":
+                pid = szczeg.get("publication_id")
+                return PublikacjaWToku(
+                    f"ten serwis właśnie się publikuje ({gdzie}, 409 publikacja_w_toku"
+                    + (f", trwa wydanie {pid}" if pid else "") + "). Poczekaj na jego koniec i ponów.",
+                    kod=kod, szczegoly=tresc, publication_id=str(pid) if pid else None)
             return Konflikt(
                 f"ktoś zmienił ten obiekt przed tobą ({gdzie}, 409). Pobierz go od nowa.",
                 kod=kod, szczegoly=tresc)
@@ -675,14 +696,16 @@ class Klient:
                             cialo=cialo)
         return odp if isinstance(odp, dict) else {}
 
-    def wydaj_serwis(self, site_id: str, *, kiedy: str | None = None) -> dict:
+    def wydaj_serwis(self, site_id: str, *, kiedy: str | None = None, klucz_idempotencji: str | None = None) -> dict:
         """`POST …/publish` (teraz) albo `POST …/publikacje/zaplanuj` (`kiedy`, ISO) — wydanie z wersji ZATWIERDZONYCH.
         Budowa trwa minuty: brak odpowiedzi / 504 NIE znaczy błędu — stan czyta się z `publications`."""
         if kiedy:
             odp = self._wywolaj("POST", self._sites(site_id, "publikacje/zaplanuj"),
                                 cialo={"kiedy": kiedy, "zakres": "cala", "tryb": "wewnetrzny"})
         else:
-            odp = self._wywolaj("POST", self._sites(site_id, "publish"), cialo={"tryb": "wewnetrzny"})
+            # SF-716: `Idempotency-Key` — ponowienie z tym samym kluczem (24 h) oddaje TĘ SAMĄ publikację, nie nową.
+            odp = self._wywolaj("POST", self._sites(site_id, "publish"), cialo={"tryb": "wewnetrzny"},
+                                dodatkowe={"Idempotency-Key": klucz_idempotencji} if klucz_idempotencji else None)
         return odp if isinstance(odp, dict) else {}
 
     def przywroc_wydanie(self, site_id: str, publikacja_id: str) -> dict:

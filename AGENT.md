@@ -2516,6 +2516,10 @@ koordynatora z 24.12). Kit:
 
 Gdy w wydaniu nie ma nic nowego, Kit niczego nie zleca.
 
+- **Trwa już inne wydanie** (SF-716: jedna publikacja serwisu naraz): SF odpowiada 409 `publikacja_w_toku` z id
+  trwającego wydania. Kit pisze to wprost, niczego nie zleca i nie dopisuje do sprawy (kod 1). Poczekaj na koniec
+  (`publikacje`) i ponów. `wydaj` wysyła `Idempotency-Key` (wypisuje go w wyniku): powtórzone żądanie z tym kluczem
+  SF potraktuje jak to samo wydanie, a nie nowe.
 - **`wycofaj` gasi CAŁY publiczny adres serwisu** (treść zostaje w bazie). Dlatego wymaga `--potwierdzam`. Do cofnięcia
   zmian służy `przywroc-wydanie <id>`, nie `wycofaj`.
 - Zatwierdzenie i wydanie wykonuje redaktor (`pages:write`). Cofnięcie wydania i wycofanie wymagają `pages:admin`.

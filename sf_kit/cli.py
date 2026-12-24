@@ -47,7 +47,7 @@ from . import statki_floty
 from . import rotacja as mod_rotacja
 from . import tozsamosc
 from . import uwagi
-from .api import BladAPI, BrakOdpowiedzi, BrakUprawnienia, Klient, ZlyKlucz
+from .api import BladAPI, BrakOdpowiedzi, BrakUprawnienia, Klient, PublikacjaWToku, ZlyKlucz
 
 
 def _klient_bez_organizacji(konf: konfiguracja.Konfiguracja) -> Klient:
@@ -5637,13 +5637,22 @@ def _strony_zapis(klient, org, s: dict, akcja: str, args) -> int:
     except OSError:
         plik_przed = None
     wynik = None
+    # 0.25.14 (SF-716): jeden klucz na wywołanie — gdyby żądanie poszło drugi raz, SF odda tę samą publikację.
+    import uuid
+    klucz_id = f"sf-kit-{uuid.uuid4()}" if akcja == "wydaj" and not args.o else None
     try:
         if akcja == "wydaj":
-            wynik = klient.wydaj_serwis(sid, kiedy=args.o)
+            wynik = klient.wydaj_serwis(sid, kiedy=args.o, klucz_idempotencji=klucz_id)
         elif akcja == "przywroc-wydanie":
             wynik = klient.przywroc_wydanie(sid, args.cel)
         else:
             wynik = klient.wycofaj_serwis(sid)
+    except PublikacjaWToku as blad:
+        # Nic się nie zmieniło: SF odmówił, bo trwa inne wydanie. Bez wpisu na sprawie — śladu nie ma czego zostawiać.
+        print(f"Serwis {slug} właśnie się publikuje" + (f" (wydanie {blad.publication_id})" if blad.publication_id else "")
+              + " — nic nie zleciłem. Poczekaj na koniec tamtego wydania: "
+              f"sf-kit --org {org.slug} strony {slug} publikacje, i ponów {akcja}.", file=sys.stderr)
+        return 1
     except BrakOdpowiedzi:
         print("SF nie odpowiedział w czasie — budowa trwa (to nie błąd). Czekam na wynik w liście wydań…")
     except BladAPI as blad:
@@ -5662,6 +5671,8 @@ def _strony_zapis(klient, org, s: dict, akcja: str, args) -> int:
                     break
             time.sleep(15)
     status = (wynik or {}).get("status") or "nieznany"
+    if klucz_id:
+        print(f"Klucz idempotencji: {klucz_id}")
     print(f"Wynik: {status} · publikacja {(wynik or {}).get('id') or '—'}"
           + (f" · błąd: {wynik.get('blad')}" if (wynik or {}).get("blad") else ""))
     tresc = sm.tresc_sladu(akcja=akcja, serwis=s, org=org.slug, wynik=wynik, podglad=podglad, przed=przed,

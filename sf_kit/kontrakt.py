@@ -259,6 +259,11 @@ KATALOG: tuple[Operacja, ...] = (
             "cofnięcie: `POST …/publications/{pid}/przywroc` (nowy wpis ze składem wskazanego wydania); zgaszenie: "
             "`POST …/publications/wycofaj` — obie wymagają `pages:admin`",
             "zgody i narzędzia pomiaru (`/zgody/*`) działają bez wydania — zmiana idzie na żywo od razu",
+            "SF-716: jedna publikacja serwisu naraz — gdy trwa inna (ręczna, z planu, przebudowa, przywrócenie), "
+            "`publish` i `…/przywroc` oddają 409 z `detail.kod = publikacja_w_toku` i `publication_id` trwającej; "
+            "to NIE jest konflikt wersji obiektu — czekać na jej koniec i ponowić",
+            "nagłówek `Idempotency-Key` przy `publish`: ponowienie z tym samym kluczem w 24 h oddaje TĘ SAMĄ publikację "
+            "(ten sam klucz z innym zakresem stron → 422); Kit wysyła nowy klucz na każde wywołanie `wydaj`",
         ),
         weryfikacja="odczyt `GET …/publications` do statusu końcowego + wpis na `--sprawa`: co weszło, id wydania, "
                     "poprzednie wydanie i polecenie cofnięcia, plik „przed”",
