@@ -2311,90 +2311,126 @@ czyta z SF, a polecenie zostaje takie samo. Kody wyjścia:
 
 ### 10g. Stok aut z CRM dealera — `pojazdy` (SF-751, 0.25.11)
 
-`sf-kit pomoc pojazdy`. Pokazuje auta salonu z CRM dealera (dziś Autobahn): od ręki, w drodze i rezerwacje. Dane
-pochodzą z tabel SF, a kolektor odświeża je co ok. 1 h. Kit nie pyta CRM-u. W wyniku nie ma VIN-u ani danych klientów.
+`sf-kit pomoc pojazdy`. Stok, czyli auta dostępne w salonach dealera: **od ręki** i **w drodze**. Dane pochodzą
+z systemu salonu (CRM, dziś Autobahn): SF pobiera je regularnie do swoich tabel, a Kit czyta tabele SF, nie CRM.
+W wyniku nie ma VIN-u ani danych klientów. Serwis to nazwa stoku, dziś jedna: `baic-fixforum`.
+
+**Rezerwacji dziś w stoku nie ma:** CRM ich nie przekazuje, więc status `rezerwacja` czeka na dane. Przy pytaniu
+o rezerwacje mów „brak danych o rezerwacjach”, a nie „0 rezerwacji”.
 
 ```bash
 sf-kit --org autera pojazdy baic-fixforum --agregaty          # podsumowanie: modele × status, rocznik, paliwo, salony
 sf-kit --org autera pojazdy baic-fixforum --model "BAIC 5" --salon lublin
-sf-kit --org autera pojazdy baic-fixforum --status wszystkie --cena-do 110000 --limit 500
-sf-kit --org autera pojazdy baic-fixforum --json              # pełna odpowiedź trasy, np. dla asystenta
+sf-kit --org autera pojazdy baic-fixforum --rocznik 2025 --paliwo Benzynowy
+sf-kit --org autera pojazdy baic-fixforum --cena-do 110000 --limit 100 --strona 2   # druga setka aut
+sf-kit --org autera pojazdy baic-fixforum --json              # pełna odpowiedź, np. dla asystenta
 ```
+
+`--paliwo` przyjmuje wartości z danych, np. `Benzynowy`, `Hybrydowy HEV`, `Hybrydowy MHEV` (podsumowanie
+`--agregaty` pokazuje, jakie są). `--strona N` to kolejne `--limit` aut.
 
 **Organizacja (`--org`) ma znaczenie.** Stok czyta:
 - członek Organizacji, do której należy źródło stoku (stok BAIC: fixforum);
-- członek Organizacji, której właściciel stok udostępnił (stok BAIC: autera).
+- członek Organizacji, której właściciel albo administrator Organizacji źródła udostępnił stok (stok BAIC: autera).
 
 W każdym innym przypadku SF zwraca **404**, tak samo jak dla nieznanego serwisu. Przy 404 najpierw sprawdź `--org`.
-Udostępnienie ustawia owner/admin Organizacji źródła (`PUT /api/v1/zrodla/{id}/udostepnienie`).
 
 **Jak czytać wynik:**
-- „stan na” to ostatni udany odczyt CRM. „DANE NIEAKTUALNE” znaczy, że od 30 min nie było udanego odczytu, więc
-  powiedz to klientowi;
-- „rocznik” to dziś rok modelowy z CRM;
-- zdjęcia to zdjęcia modelu, nie egzemplarza;
-- „Źródło nie podaje” wymienia, czego CRM jeszcze nie daje (VIN, moc, data przyjazdu). Nie zgaduj tych wartości.
+- **„stan na”** to ostatni udany odczyt z CRM, **w czasie UTC**. Klientowi podawaj czas polski (zimą +1 h, latem
+  +2 h). „DANE NIEAKTUALNE” znaczy, że od dłuższego czasu nie było udanego odczytu, więc powiedz to klientowi.
+- **Rocznik** podajemy tak, jak jest w CRM. Nie zawsze zgadza się z oznaczeniem „PY” w nazwie wersji, więc nie
+  przeliczaj go i nie poprawiaj.
+- **Nazwa wersji** przychodzi z CRM (np. „3 Luxury_PY26”). Klientowi mów po ludzku, np. „BAIC 3 Luxury”. Kod
+  w nawiasie na końcu linii (np. `[0fd7a9ac]`) to identyfikator auta w SF, nie dla klienta.
+- Zdjęcia to zdjęcia modelu, nie egzemplarza.
+- **„Źródło nie podaje”** wymienia, czego wynik nie zawiera i dlaczego (np. VIN ukryty celowo, moc i termin
+  przyjazdu niedostępne). Tych wartości nie zgaduj.
+- W `--json`:
+  - `stan_na` (UTC);
+  - `nieaktualne` (`true` = napis „DANE NIEAKTUALNE”);
+  - `brak_w_zrodle` (= „Źródło nie podaje”).
 
 Kody wyjścia:
 - 0: odczyt udany;
 - 1: SF odmówił (404: brak stoku albo brak dostępu w tej Organizacji);
 - 2: złe argumenty, bez zapytania do SF.
 
-Kontrakt trasy: `docs/API-POJAZDY-STOK-SF751.md` w repo SF.
+Dla zespołu SF: kontrakt trasy to `docs/API-POJAZDY-STOK-SF751.md` w repozytorium SF, a udostępnienie stoku to
+`PUT /api/v1/zrodla/{id}/udostepnienie`.
 
 ---
 
 ### 10h. Logowanie do SF: hasło, 2FA, klucze dostępu i powiązane domeny (SF-752, 0.25.11)
 
 `sf-kit pomoc logowanie`. Kit loguje się **kluczem API** (`sf-kit init`, sekcja 4) i nie używa hasła ani 2FA. Ta
-sekcja jest dla agentów, które budują panel z logowaniem kontem SF (BFF), i dla ludzi, którzy pytają, jak to działa.
+sekcja jest dla agentów, które budują panel z logowaniem kontem SF, i dla ludzi, którzy pytają, jak to działa. Panel
+to najczęściej BFF: serwer pośredni panelu, który loguje się do SF w imieniu użytkownika.
 
-- **Hasło + 2FA:** `POST /api/v1/auth/login` → przy włączonym 2FA odpowiedź z wyzwaniem → `POST /api/v1/auth/2fa/verify`
-  (kod z aplikacji albo e-maila). Działa w każdej przeglądarce. To fallback dla każdego panelu.
-- **Klucze dostępu (passkeys, WebAuthn):** trasy `/api/v1/auth/webauthn/register/*` i `/login/*`. Klucz jest
-  przypięty do domeny SF (RP ID = host SF, np. `sales-forge.pl`). Logowanie kluczem zastępuje 2FA.
-- **Panel pod subdomeną SF** (np. `https://stok-autera.sales-forge.pl`): klucz działa od razu.
-- **Panel pod domeną klienta** (np. `https://stok.autera.pl`): działa przez **Related Origin Requests**.
-  - SF publikuje listę adresów w `https://<host SF>/.well-known/webauthn` i akceptuje je przy weryfikacji.
-  - Listę ustawia administrator instancji (`SF_WEBAUTHN_POWIAZANE_ORIGINY`), a nie admin Organizacji. Przeglądarki
-    honorują najwyżej 5 różnych domen głównych na całe SF.
-  - Wymagane przeglądarki: Chrome/Edge ≥ 128, Safari ≥ 18, Firefox ≥ 152. W starszych panel pokazuje „hasło + 2FA”.
-- Sprawdzenie listy: `curl -s https://sales-forge.pl/.well-known/webauthn`. 404 znaczy, że instancja nie ma
-  powiązanych adresów. Stan PROD z 24.12: `{"origins":["https://stok-autera.sales-forge.pl","https://stok.autera.pl"]}`.
+Słowa „klucz” używamy tu zawsze z dopowiedzeniem:
+- **klucz API** to sekret, którym loguje się Kit albo agent;
+- **klucz dostępu (passkey)** to logowanie bez hasła na urządzeniu człowieka (odcisk palca, twarz, PIN telefonu),
+  w standardzie WebAuthn.
 
-**Uzupełnienie z 24.12 (0.25.11). Co jeszcze trzeba wiedzieć, budując panel z logowaniem kontem SF:**
+**Hasło + 2FA (droga, która działa zawsze).** Przepływ:
+1. `POST /api/v1/auth/login`; przy włączonym 2FA odpowiedź niesie wyzwanie;
+2. `POST /api/v1/auth/2fa/verify` z kodem.
 
-- **Metody 2FA.** Konto ma jedną metodę:
-  - **aplikacja TOTP**: kod 6 cyfr z Google Authenticator, 1Password itp.; tę metodę konto dostaje domyślnie;
+Działa w każdej przeglądarce. To droga zapasowa dla każdego panelu.
+- **Konto ma włączoną jedną z dwóch metod 2FA naraz:**
+  - **aplikacja TOTP**: kod 6 cyfr z aplikacji (Google Authenticator, 1Password itp.), zmienia się co 30 s; tę metodę
+    konto dostaje domyślnie;
   - **kod e-mail**: SF wysyła kod na adres konta.
-
-  Włączanie: `POST /api/v1/auth/2fa/setup`, potem `/2fa/verify-setup`. Stan: `GET /2fa/status`. Wyłączenie:
-  `/2fa/disable`. Kody weryfikacji mają limit 5 prób na 5 min, a po jego przekroczeniu SF odpowiada 429. Panel
-  odczekuje i nie ponawia w pętli.
-- **Kody zapasowe.** Są jednorazowe (SF trzyma tylko skrót Argon2) i działają zamiast kodu z aplikacji albo e-maila,
+- Włączanie: `POST /api/v1/auth/2fa/setup`, potem `/2fa/verify-setup`. Stan: `GET /2fa/status`. Wyłączenie:
+  `/2fa/disable`.
+- Kody weryfikacji mają limit 5 prób na 5 minut. Po jego przekroczeniu SF odpowiada 429, a panel pokazuje
+  „spróbuj za 5 minut” i nie ponawia sam.
+- **Kody zapasowe** są jednorazowe (SF przechowuje tylko ich skrót) i działają zamiast kodu z aplikacji albo e-maila,
   gdy telefon zginął albo poczta nie dochodzi. Człowiek widzi je raz, przy włączaniu 2FA. Agent i panel nigdy ich nie
   zapisują ani nie pokazują ponownie: to sekret na równi z hasłem.
-- **Step-up, czyli ponowne potwierdzenie.** Przed operacją wrażliwą (np. zmiana metody 2FA, klucze dostępu, zmiany
-  zabezpieczeń konta) SF może zażądać świeżego drugiego składnika, nawet przy ważnej sesji. Przepływ:
-  `POST /api/v1/auth/2fa/step-up-challenge`, potem `/2fa/step-up-verify` (kod), a na koniec powtórzenie operacji.
-  Panel obsługuje to jako osobny krok z oknem kodu, a nie jako błąd logowania.
-- **Klucze dostępu (passkeys) zamiast hasła + 2FA.**
-  - Rejestracja: `/api/v1/auth/webauthn/register/*`. Logowanie: `/login/*`. Lista kluczy konta: `/credentials`.
-  - Klucz jest dowodem dwuskładnikowym (urządzenie + biometria/PIN), więc po zalogowaniu kluczem SF nie pyta o 2FA.
-  - Klucz działa tylko na domenie SF i na adresach z listy `/.well-known/webauthn` (powyżej). Na innej domenie
-    przeglądarka go nie zaproponuje, wtedy zostaje „hasło + 2FA”.
-- **Blokada sesji: 423 Locked** (SF-367).
-  - Co to jest: blokada **po stronie serwera**, na każdej trasie panelu, także `/auth/refresh`. Zakłada się po
-    bezczynności, ręcznie („zablokuj ekran”, `POST /api/v1/auth/lock`) i przy zmianie hasła (wtedy
-    na wszystkich urządzeniach konta poza bieżącym).
-  - **423 to nie 401.** Panel nie wylogowuje ani nie czyści sesji, tylko pokazuje ekran odblokowania.
-  - Odblokowanie: `POST /api/v1/auth/unlock` (hasło), `/auth/unlock-pin` (PIN), `/auth/unlock-kod/wyslij` + `/auth/unlock-kod`
-    (kod SMS/e-mail) albo pełne logowanie. Każde udane zalogowanie odblokowuje urządzenie, z którego się zalogowano.
-  - Próby hasła liczy wspólny licznik z logowaniem.
-  - **Klucz API (Kit, agenci) blokady nie dotyczy.** 423 dostaje tylko token panelu.
-- **Jak to się ma do Kita.** Kit loguje się wyłącznie kluczem API. Hasła, kodów 2FA, kodów zapasowych ani kluczy
-  dostępu **nie przyjmuje, nie przechowuje i nie przekazuje**. Jeśli ktoś je wkleja asystentowi, to wyciek: asystent
-  mówi o tym od razu i prosi o zmianę (karta C dobrych praktyk).
+- **Ponowne potwierdzenie (step-up).** Przed operacją wrażliwą (np. zmiana metody 2FA, kluczy dostępu, zabezpieczeń
+  konta) SF może zażądać świeżego kodu, nawet przy ważnej sesji. Przepływ:
+  1. `POST /api/v1/auth/2fa/step-up-challenge`;
+  2. `/2fa/step-up-verify` z kodem;
+  3. powtórzenie operacji.
+
+  Panel pokazuje to jako osobny krok z oknem kodu, a nie jako błąd logowania.
+
+**Klucze dostępu (passkeys) zamiast hasła + 2FA.**
+- Rejestracja: `/api/v1/auth/webauthn/register/*`. Logowanie: `/login/*`. Lista kluczy dostępu konta: `/credentials`.
+- Klucz dostępu jest dowodem dwuskładnikowym (urządzenie + biometria albo PIN), więc po zalogowaniu nim SF nie pyta
+  o 2FA.
+- Klucz dostępu jest przypięty do domeny SF, czyli do RP ID (domeny, do której przypina się klucz dostępu; tu host SF, np.
+  `sales-forge.pl`).
+  - **Panel pod subdomeną SF** (np. `https://stok-autera.sales-forge.pl`) działa od razu.
+  - **Panel pod domeną klienta** (np. `https://stok.autera.pl`) działa tylko wtedy, gdy ta domena jest na liście
+    powiązanych adresów (mechanizm przeglądarek „Related Origin Requests”). SF publikuje tę listę pod
+    `https://<host SF>/.well-known/webauthn` i akceptuje te adresy przy weryfikacji.
+  - Listę ustawia się w konfiguracji serwera SF (zmienna `SF_WEBAUTHN_POWIAZANE_ORIGINY`), a nie w Organizacji. Klient
+    prosi o to zespół SF.
+  - Przeglądarki honorują najwyżej 5 różnych domen na całe SF (np. `autera.pl` liczy się raz, ze wszystkimi
+    subdomenami).
+  - Wymagane przeglądarki: Chrome/Edge ≥ 128, Safari ≥ 18, Firefox ≥ 152. W starszych panel pokazuje „hasło + 2FA”.
+  - Na domenie spoza listy przeglądarka nie zaproponuje klucza dostępu i zostaje „hasło + 2FA”.
+- Sprawdzenie listy: `curl -s https://sales-forge.pl/.well-known/webauthn`. 404 znaczy, że serwer nie ma powiązanych
+  adresów.
+
+**Blokada sesji: 423 Locked.**
+- Co to jest: blokada **po stronie serwera**, na każdej trasie panelu, także `/auth/refresh`. Zakłada się:
+  - po bezczynności;
+  - ręcznie („zablokuj ekran”, `POST /api/v1/auth/lock`);
+  - przy zmianie hasła, wtedy na wszystkich urządzeniach konta poza bieżącym.
+- **423 to nie 401.** Panel nie wylogowuje ani nie czyści sesji, tylko pokazuje ekran odblokowania.
+- Odblokowanie:
+  - `POST /api/v1/auth/unlock` (hasło);
+  - `/auth/unlock-pin` (PIN);
+  - `/auth/unlock-kod/wyslij` + `/auth/unlock-kod` (kod);
+  - pełne logowanie: każde udane zalogowanie odblokowuje urządzenie, z którego się zalogowano.
+- Próby hasła liczy wspólny licznik z logowaniem.
+- **Klucz API (Kit, agenci) blokady nie dotyczy.** 423 dostaje tylko token panelu.
+
+**Jak to się ma do Kita.** Kit loguje się wyłącznie kluczem API. Hasła, kodów 2FA, kodów zapasowych ani kluczy
+dostępu **nie przyjmuje, nie przechowuje i nie przekazuje**. Jeśli ktoś je wkleja asystentowi, to wyciek: asystent
+mówi o tym od razu i prosi o zmianę (karta „Sekrety nigdy przez kontekst”, `sf-kit pomoc dobre praktyki`).
 
 ---
 

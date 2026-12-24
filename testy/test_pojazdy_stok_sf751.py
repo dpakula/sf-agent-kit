@@ -165,3 +165,22 @@ class TestPomocLogowanie0251(unittest.TestCase):
         naglowki = re.findall(r"^### (10[a-z])\. ", (Path(__file__).resolve().parent.parent / "AGENT.md")
                               .read_text(encoding="utf-8"), re.M)
         self.assertEqual(len(naglowki), len(set(naglowki)), naglowki)
+
+    def test_uwagi_A_radoslawa_w_pomocy(self):
+        """Przegląd radosława 5b18d862 (24.12): pomoc nie obiecuje rezerwacji, mówi o UTC i o roczniku z CRM;
+        w § 10h „klucz” zawsze z dopowiedzeniem (API / dostępu)."""
+        from pathlib import Path
+        import re
+        from sf_kit import przeglad
+        agent_md = przeglad.czytaj_agent_md(Path(__file__).resolve().parent.parent / "AGENT.md")
+        pojazdy = " ".join(" ".join(t for _, t in przeglad.temat(agent_md, "stok aut")).split())
+        for fraza in ("Rezerwacji dziś w stoku nie ma", "brak danych o rezerwacjach", "w czasie UTC",
+                      "nie przeliczaj go", "nie dla klienta"):
+            self.assertIn(fraza, pojazdy, fraza)
+        self.assertNotIn("od ręki, w drodze i rezerwacje", pojazdy)
+        logowanie = " ".join(" ".join(t for _, t in przeglad.temat(agent_md, "logowanie")).split())
+        # każde „klucz/klucza/klucze/kluczy/kluczem” musi mieć zaraz po sobie „API” albo „dostępu” (H1)
+        gole = [logowanie[m.start():m.start() + 30] for m in re.finditer(r"\b[Kk]lucz\w*", logowanie)
+                if not re.match(r"[Kk]lucz\w* (API|dostępu)", logowanie[m.start():])
+                and logowanie[m.start() - 1:m.start()] != "„"]        # cytat w zdaniu objaśniającym słowo
+        self.assertEqual(gole, [], "samo „klucz” bez dopowiedzenia")
