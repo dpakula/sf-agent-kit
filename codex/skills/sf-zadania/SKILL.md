@@ -2,7 +2,7 @@
 name: "sf-zadania"
 description: "Moje zadania — to samo co $sf-tasks"
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.13; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.14; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit tasks …` (argumenty z prośby człowieka; składnia: `[--pelne]`)
 

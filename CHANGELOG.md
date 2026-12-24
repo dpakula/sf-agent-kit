@@ -2,6 +2,15 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.14 (wydanie, data = dzień tagu) — wydanie strony: publikacja w toku i klucz idempotencji; pomoc po przeglądzie
+
+- **`sf-kit strony … wydaj`:** gdy serwis właśnie się publikuje (SF-716), Kit mówi to wprost: podaje, które wydanie
+  trwa, nic nie zleca i nie dopisuje do sprawy. Wcześniej pokazywał mylące „ktoś zmienił ten obiekt”. Każde `wydaj`
+  wysyła klucz idempotencji, więc powtórzone żądanie nie zbuduje drugiego wydania.
+- **Pomoc `pojazdy` i `logowanie`** poprawiona po przeglądzie językowym: rezerwacji w stoku dziś nie ma, „stan na” jest
+  w UTC, rocznik jak w systemie salonu, „klucz API” i „klucz dostępu” zamiast samego „klucz”, objaśnione skróty.
+- Testy na macOS nie dotykają pęku kluczy także w podprocesach.
+
 ## 0.25.13 (wydanie, data = dzień tagu) — moduł Stron, etap B: treść i wydanie ze śladem w sprawie (ADVERTPR-1435)
 
 - **`sf-kit strony <serwis> tresc <podstrona> --z plik.json`** — nowa wersja ROBOCZA: różnica bloków, walidacja SF przed

@@ -4,7 +4,7 @@ argument-hint: "<sprawa> <druga>"
 allowed-tools: "Bash(sf-kit:*), PowerShell(sf-kit *)"
 disable-model-invocation: true
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.13; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.14; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit odepnij $ARGUMENTS`
 
