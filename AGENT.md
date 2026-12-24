@@ -2531,6 +2531,33 @@ Gdy w wydaniu nie ma nic nowego, Kit niczego nie zleca.
   zmian służy `przywroc-wydanie <id>`, nie `wycofaj`.
 - Zatwierdzenie i wydanie wykonuje redaktor (`pages:write`). Cofnięcie wydania i wycofanie wymagają `pages:admin`.
 
+**Etap C: ustawienia serwisu** (`pages:admin`, zawsze `--sprawa`). Pola i pułapki opisuje
+`sf-kit kontrakt strony-ustawienia`.
+
+```bash
+sf-kit --org garaz-spa strony garaz-spa analityka --z analityka.json --sprawa GARAZ-77 [--sucho]   # np. {"pomiar_wlasny": true}
+sf-kit --org garaz-spa strony garaz-spa zgody-ui --z ui.json --sprawa GARAZ-77                  # {"tryb": "modal", …}
+sf-kit --org garaz-spa strony garaz-spa zgody-teksty --z teksty.json --sprawa GARAZ-77          # {"teksty": {"pl": {…}}}
+sf-kit --org garaz-spa strony garaz-spa zgody-kategorie --z kategorie.json --sprawa GARAZ-77
+sf-kit --org garaz-spa strony garaz-spa zgody-narzedzia --z narzedzia.json --sprawa GARAZ-77    # {"gtm": "GTM-…"}
+sf-kit --org garaz-spa strony garaz-spa zgody-consent-mode podstawowy --sprawa GARAZ-77
+sf-kit --org garaz-spa strony garaz-spa nawigacja --z menu.json --sprawa GARAZ-77               # menu (nowa wersja manifestu)
+sf-kit --org garaz-spa strony garaz-spa manifest-import --notatka "menu z repo" --sprawa GARAZ-77
+sf-kit --org garaz-spa strony garaz-spa manifest-aktywuj <manifest_id> --sprawa GARAZ-77         # np. cofnięcie
+```
+
+- `analityka` i `nawigacja` **bez `--z`** to dalej odczyt.
+- **Zgody i analityka działają od razu na żywej stronie, bez wydania.** Nawigacja i manifest pojawiają się na stronie
+  po wydaniu (`wydaj`).
+- **Przed zapisem** Kit:
+  - czyta stan „przed” i zapisuje go w pliku `strony-<serwis>-przed-<akcja>-<czas>.json`;
+  - tam, gdzie odczyt ma te same pola co zapis, zapisuje też gotowy plik cofnięcia `strony-<serwis>-cofnij-…json`,
+    który podaje się w `--z`.
+- **Po zapisie** czyta stan jeszcze raz i dopisuje do sprawy: zmienione pola (bez treści tekstów), kiedy zmiana
+  działa i jak ją cofnąć.
+- **Consent mode „zaawansowany”** i **analityka `tryb_zgody: zawsze`** potwierdza tylko osoba w panelu SF. Kit
+  kluczem API tego nie zrobi i mówi to przed żądaniem.
+
 Kody wyjścia zapisu:
 - 0: zrobione (wydanie `gotowa`, zaplanowane albo wycofane);
 - 1: SF odmówił, walidacja nie przeszła albo budowa skończyła się błędem;
@@ -2863,7 +2890,7 @@ _Szkic 15.12.2026 (ireneusz); treść kart: radosław, przegląd co kwartał. W�
 | `/sf-kit:case` | `/sf-kit:sprawa` | `sf-kit sprawa` | Karta sprawy: opis, wpisy, załączniki, „Do Ciebie” |
 | `/sf-kit:leads` | `/sf-kit:leady` | `sf-kit leady` | Zakładka Leady: lista albo karta leada ze stanem przekazania do CRM |
 | `/sf-kit:site-metrics` | `/sf-kit:pomiar-stron` | `sf-kit pomiar-stron` | Pomiar stron: dzienny szereg, kampanie, dziennik zmian i statystyki zgód (kształt pomiar-DATA.json) |
-| `/sf-kit:sites` | `/sf-kit:strony` | `sf-kit strony` | Moduł Stron: odczyt (serwisy, podstrony, treść, wersje, wydania, co wejdzie, stan) oraz zapis treści, zatwierdzenie i wydanie ze śladem w sprawie |
+| `/sf-kit:sites` | `/sf-kit:strony` | `sf-kit strony` | Moduł Stron: odczyt, zapis treści, zatwierdzenie i wydanie ze śladem w sprawie, ustawienia (zgody, analityka, nawigacja, manifest) |
 | `/sf-kit:chat-conversations` | `/sf-kit:rozmowy` | `sf-kit rozmowy` | Rozmowy z czatu Radziborza na stronie i stan konta czatu (podpięcie, ostatnie zdarzenie) — nie okno koordynatora |
 | `/sf-kit:work-log` | `/sf-kit:dziennik` | `sf-kit dziennik` | Dziennik pracy agenta dziś: praca, czekanie, przestój i zadania (czytnik floty wskazany jawnie) |
 | `/sf-kit:vehicle-stock` | `/sf-kit:pojazdy` | `sf-kit pojazdy` | Stok aut z CRM dealera serwisu (od ręki, w drodze, rezerwacje): filtry i agregaty, bez VIN i danych klientów |

@@ -92,8 +92,8 @@
       "cli": "strony",
       "rola": "wszyscy",
       "opis": {
-        "pl": "Moduł Stron: odczyt (serwisy, podstrony, treść, wersje, wydania, co wejdzie, stan) oraz zapis treści, zatwierdzenie i wydanie ze śladem w sprawie",
-        "en": "Sites module: read (sites, pages, content, versions, publications, next-release preview, status) and content write, approve and publish with a case trail"
+        "pl": "Moduł Stron: odczyt, zapis treści, zatwierdzenie i wydanie ze śladem w sprawie, ustawienia (zgody, analityka, nawigacja, manifest)",
+        "en": "Sites module: read, content write, approve and publish with a case trail, settings (consents, analytics, navigation, manifest)"
       },
       "argumenty": "[serwis] [akcja] [podstrona|id] [--z PLIK] [--notatka T] [--wersja N] [--sprawa NR] [--o ISO] [--sucho] [--potwierdzam] [--statystyki] [--do PLIK] [--json]",
       "skille": [

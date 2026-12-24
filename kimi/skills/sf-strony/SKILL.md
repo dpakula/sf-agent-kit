@@ -1,6 +1,6 @@
 ---
 name: "sf-strony"
-description: "Moduł Stron: odczyt (serwisy, podstrony, treść, wersje, wydania, co wejdzie, stan) oraz zapis treści, zatwierdzenie i wydanie ze śladem w sprawie — to samo co /skill:sf-sites"
+description: "Moduł Stron: odczyt, zapis treści, zatwierdzenie i wydanie ze śladem w sprawie, ustawienia (zgody, analityka, nawigacja, manifest) — to samo co /skill:sf-sites"
 disable-model-invocation: true
 ---
 <!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.15; nie edytuj ręcznie -->

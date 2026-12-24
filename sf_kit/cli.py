@@ -5458,11 +5458,13 @@ def polecenie_strony(args) -> int:
     """
     from . import strony_modul as sm
     akcja = (args.akcja or "").strip().lower() or None
-    if akcja and akcja not in sm.AKCJE and akcja not in sm.ZAPISY:
+    if akcja and akcja not in sm.AKCJE and akcja not in sm.ZAPISY and akcja not in sm.USTAWIENIA:
         print(f"Nieznana akcja „{args.akcja}”. Odczyt: {', '.join(sm.AKCJE)}; zapis: tresc --z, "
-              f"{', '.join(sm.ZAPISY)}.", file=sys.stderr)
+              f"{', '.join(sm.ZAPISY)}; ustawienia: {', '.join(sm.USTAWIENIA)}.", file=sys.stderr)
         return 2
-    zapis = akcja in sm.ZAPISY or (akcja == "tresc" and getattr(args, "z", None))
+    # etap C: `analityka` i `nawigacja` z `--z` to zapis, bez `--z` — odczyt (jak `tresc`)
+    zapis = (akcja in sm.ZAPISY or (akcja == "tresc" and getattr(args, "z", None))
+             or (akcja in sm.USTAWIENIA and (akcja not in sm.AKCJE or getattr(args, "z", None))))
     if zapis:
         blad = _strony_zle_wejscie_zapisu(akcja, args)
         if blad:
@@ -5532,6 +5534,15 @@ def polecenie_strony(args) -> int:
 def _strony_zle_wejscie_zapisu(akcja: str, args) -> str | None:
     """Sprawdzenia etapu B PRZED jakimkolwiek żądaniem do SF (kod 2)."""
     from . import strony_modul as sm
+    if akcja in sm.USTAWIENIA:
+        if not getattr(args, "sprawa", None):
+            return (f"{akcja} zmienia ustawienia serwisu klienta — podaj --sprawa <numer>: Kit dopisze tam, co zmieniono, "
+                    f"plik „przed” i jak cofnąć (Q1 b).")
+        if akcja in sm.Z_PLIKU and not getattr(args, "z", None):
+            return f"{akcja}: podaj --z plik.json (zawartość jak w `sf-kit kontrakt strony-ustawienia`)."
+        if akcja in sm.Z_PLIKU and not Path(args.z).expanduser().is_file():
+            return f"Nie ma pliku {args.z}."
+        return None
     if akcja == "tresc" and not Path(args.z).expanduser().is_file():
         return f"Nie ma pliku {args.z}."
     if akcja in ("tresc", "zatwierdz", "przywroc") and not args.cel:
@@ -5560,12 +5571,15 @@ def _strony_zapis(klient, org, s: dict, akcja: str, args) -> int:
     sid, slug = str(s["id"]), s.get("slug")
     sucho = getattr(args, "sucho", False)
     sprawa = None
-    if sm.ZAPISY.get(akcja):
+    if sm.ZAPISY.get(akcja) or akcja in sm.USTAWIENIA:
         try:
             sprawa = asystent.znajdz_sprawe(klient, args.sprawa)
         except (ValueError, BladAPI) as blad:
             print(f"Nie znalazłem sprawy {args.sprawa} — nic nie zmieniłem: {blad}", file=sys.stderr)
             return 1
+
+    if akcja in sm.USTAWIENIA:
+        return _strony_ustawienia(klient, org, s, akcja, args, sprawa)
 
     if akcja in ("tresc", "zatwierdz", "przywroc"):
         podstrony = klient.odczyt_serwisu(sid, sm.AKCJE["podstrony"][0]) or []
@@ -5712,6 +5726,70 @@ def _strony_zapis(klient, org, s: dict, akcja: str, args) -> int:
     if status in ("gotowa", "zaplanowana", "wycofana"):
         return 0
     return 1 if status == "blad" else 3
+
+
+def _strony_ustawienia(klient, org, s: dict, akcja: str, args, sprawa: dict) -> int:
+    """Etap C (ADVERTPR-1435, GO 24.12 na f83efe39): zgody, analityka, nawigacja, manifest — pages:admin, `--sprawa`.
+    Kolejność: odczyt „przed” → ciało (kontrole lokalne) → `--sucho`? → plik „przed” (+ plik cofnięcia) → zapis →
+    odczyt po zapisie → wpis na sprawie. Kody: 0 zrobione, 1 SF odmówił, 2 złe wejście, 3 zmiana jest, wpisu brak."""
+    from datetime import datetime, timezone
+    from . import strony_modul as sm
+    sid, slug = str(s["id"]), s.get("slug")
+    metoda, trasa, trasa_przed, kiedy = sm.USTAWIENIA[akcja]
+    przed = klient.odczyt_serwisu(sid, trasa_przed) or {}
+    dane = None
+    if akcja in sm.Z_PLIKU:
+        try:
+            dane = json.loads(Path(args.z).expanduser().read_text(encoding="utf-8"))
+        except ValueError as blad:
+            print(f"Plik {args.z} to nie JSON: {blad}", file=sys.stderr)
+            return 2
+    try:
+        cialo, zapytanie = sm.cialo_ustawien(akcja, dane=dane, cel=args.cel, przed=przed, notatka=args.notatka)
+    except sm.ZleWejscie as blad:
+        print(f"{blad} Nic nie wysłałem.", file=sys.stderr)
+        return 2
+    pola = sorted((cialo or {}).keys()) or sorted((zapytanie or {}).keys())
+    print(f"{slug}: {akcja} ({metoda} …/{trasa}) · pola: {', '.join(pola) or '—'}\n  Kiedy działa: {kiedy}.")
+    if getattr(args, "sucho", False):
+        print("Na sucho — nic nie zapisałem, nic nie dopisałem do sprawy.")
+        print(json.dumps({"cialo": cialo, "zapytanie": zapytanie}, ensure_ascii=False, indent=2, default=str))
+        return 0
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    plik_przed = Path.cwd() / f"strony-{slug}-przed-{akcja}-{stamp}.json"
+    plik_cofniecia = None
+    try:
+        plik_przed.write_text(json.dumps(przed, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8")
+        cofnij = sm.plik_przywrocenia(akcja, przed)
+        if cofnij:
+            plik_cofniecia = Path.cwd() / f"strony-{slug}-cofnij-{akcja}-{stamp}.json"
+            plik_cofniecia.write_text(json.dumps(cofnij, ensure_ascii=False, indent=2, default=str) + "\n",
+                                      encoding="utf-8")
+    except OSError as blad:
+        print(f"Nie zapisałem pliku „przed” ({blad}) — nic nie zmieniam.", file=sys.stderr)
+        return 1
+    try:
+        klient.zapis_ustawien_serwisu(sid, metoda, trasa, cialo=cialo, zapytanie=zapytanie)
+    except BladAPI as blad:
+        powod = {403: "SF odmówił (403) — potrzebne `pages:admin` w tej Organizacji (albo sesja osoby).",
+                 409: "SF: inna wersja manifestu jest już aktywna (409) — pobierz `strony <serwis> nawigacja` od nowa."
+                 }.get(blad.kod, f"SF odmówił ({blad.kod}): {blad}")
+        print(f"{powod} Nic nie zmieniłem.", file=sys.stderr)
+        return 1
+    po = klient.odczyt_serwisu(sid, trasa_przed) or {}
+    print(f"✓ Zapisane. Po zmianie: {json.dumps(po, ensure_ascii=False, default=str)[:300]}")
+    cofniecie = sm.jak_cofnac(akcja, org=org.slug, slug=slug, przed=przed,
+                              plik_cofniecia=str(plik_cofniecia) if plik_cofniecia else None)
+    print(f"Jak cofnąć: {cofniecie}")
+    tresc = sm.tresc_sladu_ustawien(akcja=akcja, serwis=s, org=org.slug, cialo=cialo, zapytanie=zapytanie,
+                                    plik_przed=str(plik_przed), cofniecie=cofniecie, kiedy_dziala=kiedy)
+    try:
+        klient.wpis(str(sprawa["id"]), tresc)
+        print(f"✓ Ślad na sprawie {asystent.numer_sprawy(sprawa)}.")
+    except BladAPI as blad:
+        print(f"UWAGA: zmiana JEST, ale wpisu na sprawie nie dopisałem ({blad}). Treść śladu:\n{tresc}", file=sys.stderr)
+        return 3
+    return 0
 
 
 def polecenie_pomiar_stron(args) -> int:
@@ -7528,13 +7606,16 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     st.add_argument("serwis", nargs="?", default=None, help="slug, domena, adres, nazwa albo id; bez — lista serwisów")
     st.add_argument("akcja", nargs="?", default=None,
                     help="odczyt: podstrony | tresc | wersje | publikacje | stan | wydanie | manifest | zgody | analityka | "
-                         "nawigacja; zapis: tresc --z | zatwierdz | przywroc | wydaj | przywroc-wydanie | wycofaj")
+                         "nawigacja; zapis: tresc --z | zatwierdz | przywroc | wydaj | przywroc-wydanie | wycofaj; "
+                         "ustawienia (pages:admin, --sprawa): zgody-ui|zgody-teksty|zgody-kategorie|zgody-narzedzia "
+                         "--z, zgody-consent-mode <tryb>, analityka --z, nawigacja --z, manifest-import, "
+                         "manifest-aktywuj <id>")
     st.add_argument("cel", nargs="?", default=None, help="podstrona (ścieżka /blog/, slug albo id); przy przywroc-wydanie "
                                                          "— id wydania")
     st.add_argument("--statystyki", action="store_true", help="z akcją zgody: statystyki zgód")
     st.add_argument("--z", default=None, metavar="PLIK", help="[redaktor] tresc: zapisz bloki z pliku jako NOWĄ wersję "
                                                              "roboczą (strona w sieci bez zmian)")
-    st.add_argument("--notatka", default=None, help="tresc --z: notatka wersji (≤ 300 znaków)")
+    st.add_argument("--notatka", default=None, help="tresc --z / manifest-import: notatka (≤ 300 znaków)")
     st.add_argument("--wersja", type=int, default=None, help="przywroc: numer wersji podstrony")
     st.add_argument("--sprawa", default=None, help="wydaj / przywroc-wydanie / wycofaj: WYMAGANE — Kit dopisze tam ślad")
     st.add_argument("--o", default=None, metavar="ISO", help="wydaj: zaplanuj na czas (np. 2026-12-27T06:00:00+01:00)")

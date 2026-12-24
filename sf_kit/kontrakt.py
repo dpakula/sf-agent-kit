@@ -268,6 +268,36 @@ KATALOG: tuple[Operacja, ...] = (
         weryfikacja="odczyt `GET …/publications` do statusu końcowego + wpis na `--sprawa`: co weszło, id wydania, "
                     "poprzednie wydanie i polecenie cofnięcia, plik „przed”",
     ),
+    Operacja(
+        nazwa="strony-ustawienia",
+        tytul="ustawienia serwisu: analityka (`sf-kit strony <serwis> analityka --z plik --sprawa`); zgody, nawigacja, "
+              "manifest — w pułapkach",
+        metoda="PUT",
+        trasa="/api/v1/sites/{site_id}/analityka",
+        kto_moze="administrator stron (`pages:admin`); część pól tylko OSOBA w panelu (nie klucz API)",
+        opcjonalne=("meta_pixel_id", "ads", "tryb_zgody", "capi_wlaczony", "meta_tryb_testowy", "meta_test_event_code",
+                    "pomiar_wlasny", "potwierdzam"),
+        odrzucane={
+            "capi_token": "token CAPI nigdy nie jest polem — w odczycie `capi_token` to stan (`jest_w_magazynie`)",
+        },
+        pulapki=(
+            "pole pominięte = bez zmian; `\"\"`/`null` przy ID = usuń; co najmniej jedno pole",
+            "`tryb_zgody: zawsze` i `potwierdzam` potwierdza tylko OSOBA w panelu — klucz API dostaje 403 "
+            "`potwierdza_osoba`; Kit odmawia przed żądaniem",
+            "zgody: `PUT …/zgody/ui` (tryb pasek|modal, odmowa, akcent, kolory…), `…/zgody/teksty` "
+            "(`{teksty: {pl: {klucz: tekst}}, ponow_pytanie}`, scalane per klucz), `…/zgody/kategorie` (CAŁA lista, ≤ 3; "
+            "`ponow_pytanie` = nowa wersja tekstu), `…/zgody/narzedzia` (gtm, google_ads[], meta_piksele[], "
+            "openai_piksel, rejestr, polityka; pole pominięte = bez zmian, `\"\"`/`[]` = usuń) — działają NA ŻYWO od razu, "
+            "bez wydania",
+            "`PUT …/zgody/consent-mode {tryb}`: `zaawansowany` (tag Google przed zgodą) tylko OSOBA",
+            "`PUT …/nawigacja {nawigacja, manifest_id}`: `manifest_id` = wersja bazowa z `GET …/nawigacja`; inna aktywna "
+            "= 409; zapis = NOWA wersja manifestu, na stronie po wydaniu",
+            "`POST …/manifest/import {notatka}` wciąga manifest z repo szablonu (treści nie przyjmuje); "
+            "`POST …/manifest/aktywuj?manifest_id=` przełącza wersję — oba widać na stronie po wydaniu",
+        ),
+        weryfikacja="odczyt po zapisie (ta sama trasa GET) + wpis na `--sprawa`: pola, kiedy działa, jak cofnąć; "
+                    "plik „przed” i — gdzie się da — gotowy plik cofnięcia `--z`",
+    ),
 )
 
 #: Rzeczy, o które koordynatorka pyta, a których tą drogą nie ma — z POWODEM. Bo „nie da się"

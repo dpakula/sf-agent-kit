@@ -303,3 +303,118 @@ def linie_analityki(a: dict) -> list[str]:
             f"  CAPI {_tak(a.get('capi_wlaczony'))} (token: {a.get('capi_token')}) · tryb testowy Meta "
             f"{_tak(a.get('meta_tryb_testowy'))} · zmieniono {_kiedy(a.get('zmieniono_at'))} przez "
             f"{a.get('zmieniono_przez') or '—'} · możesz zmieniać: {_tak(a.get('moze_zmieniac'))}"]
+
+
+# ── etap C: ustawienia serwisu (ADVERTPR-1435; GO Agaty 24.12 na f83efe39; Q1 b) ───────────────────────────────────
+#: akcja → (metoda, trasa pod /sites/{id}, trasa odczytu „przed”, kiedy działa). Każda wymaga `--sprawa` i pages:admin.
+USTAWIENIA = {
+    "zgody-ui": ("PUT", "zgody/ui", "zgody", "od razu na żywej stronie (widget zgód, bez wydania)"),
+    "zgody-teksty": ("PUT", "zgody/teksty", "zgody", "od razu na żywej stronie (widget zgód, bez wydania)"),
+    "zgody-kategorie": ("PUT", "zgody/kategorie", "zgody", "od razu na żywej stronie (widget zgód, bez wydania)"),
+    "zgody-narzedzia": ("PUT", "zgody/narzedzia", "zgody", "od razu na żywej stronie (GTM, piksele — bez wydania)"),
+    "zgody-consent-mode": ("PUT", "zgody/consent-mode", "zgody", "od razu na żywej stronie (bez wydania)"),
+    "analityka": ("PUT", "analityka", "analityka", "od razu (konfiguracja pomiaru serwisu)"),
+    "nawigacja": ("PUT", "nawigacja", "nawigacja", "nowa wersja manifestu, aktywna od razu; na stronie po wydaniu"),
+    "manifest-import": ("POST", "manifest/import", "manifest", "nowa wersja manifestu z repo; na stronie po wydaniu"),
+    "manifest-aktywuj": ("POST", "manifest/aktywuj", "manifest", "przełącza wersję manifestu; na stronie po wydaniu"),
+}
+#: Akcje, które biorą plik `--z` (pozostałe: argument albo nic).
+Z_PLIKU = ("zgody-ui", "zgody-teksty", "zgody-kategorie", "zgody-narzedzia", "analityka", "nawigacja")
+#: Pola, które SF przyjmuje tylko z SESJI OSOBY (klucz API → 403 `potwierdza_osoba`) — Kit mówi to przed żądaniem.
+_TYLKO_OSOBA = {("zgody-consent-mode", "zaawansowany"): "consent mode „zaawansowany” (tag Google przed zgodą)",
+                ("analityka", "zawsze"): "tryb_zgody „zawsze” (zdarzenia serwera bez zgody)"}
+_POLA_ANALITYKI = ("meta_pixel_id", "ads", "tryb_zgody", "capi_wlaczony", "meta_tryb_testowy", "meta_test_event_code",
+                   "pomiar_wlasny")
+_POLA_NARZEDZI = ("gtm", "google_ads", "meta_piksele", "openai_piksel", "rejestr", "polityka")
+_POLA_UI = ("tryb", "odmowa", "akcent", "baner", "znacznik_pozycja", "telefon_przyciski", "dokumenty", "kolor_akcentu",
+            "kolor_na_akcencie", "kolor_napisu")
+
+
+def cialo_ustawien(akcja: str, *, dane: dict | None, cel: str | None, przed: dict | None,
+                   notatka: str | None = None) -> tuple[dict | None, dict | None]:
+    """(ciało, parametry zapytania) dla akcji etapu C. `ZleWejscie` = kod 2 bez żądania."""
+    if akcja in Z_PLIKU and not isinstance(dane, dict):
+        raise ZleWejscie(f"{akcja}: plik --z musi zawierać obiekt JSON.")
+    if akcja == "zgody-consent-mode":
+        tryb = (cel or "").strip().lower()
+        if tryb not in ("podstawowy", "zaawansowany"):
+            raise ZleWejscie("zgody-consent-mode: podaj tryb `podstawowy` albo `zaawansowany`.")
+        if (akcja, tryb) in _TYLKO_OSOBA:
+            raise ZleWejscie(f"{_TYLKO_OSOBA[(akcja, tryb)]} potwierdza tylko OSOBA w panelu SF (sesja człowieka) — "
+                             f"klucz API tego nie zrobi (SF odpowie 403 potwierdza_osoba). Poproś administratora serwisu.")
+        return {"tryb": tryb}, None
+    if akcja == "analityka":
+        if dane.get("tryb_zgody") == "zawsze" or dane.get("potwierdzam"):
+            raise ZleWejscie(f"{_TYLKO_OSOBA[('analityka', 'zawsze')]} potwierdza tylko OSOBA w panelu SF — klucz API "
+                             f"tego nie zrobi. Usuń `tryb_zgody: zawsze` / `potwierdzam` z pliku.")
+        obce = sorted(set(dane) - set(_POLA_ANALITYKI))
+        if obce or not dane:
+            raise ZleWejscie(f"analityka: pola spoza kontraktu {obce or '(pusto)'}; dozwolone: {', '.join(_POLA_ANALITYKI)}.")
+        return dict(dane), None
+    if akcja == "nawigacja":
+        nav = dane.get("nawigacja", dane)
+        manifest_id = (przed or {}).get("manifest_id")
+        if not manifest_id:
+            raise ZleWejscie("nawigacja: SF nie podał bieżącej wersji manifestu (manifest_id) — nie zapisuję na ślepo.")
+        return {"nawigacja": nav, "manifest_id": str(manifest_id)}, None
+    if akcja == "manifest-import":
+        return ({"notatka": notatka[:300]} if notatka else {}), None
+    if akcja == "manifest-aktywuj":
+        if not cel:
+            raise ZleWejscie("manifest-aktywuj: podaj id wersji manifestu (z `strony <serwis> manifest --json`).")
+        return None, {"manifest_id": cel}
+    if not dane:
+        raise ZleWejscie(f"{akcja}: plik --z jest pusty.")
+    return dict(dane), None
+
+
+def plik_przywrocenia(akcja: str, przed: dict | None) -> dict | None:
+    """Gotowy plik `--z`, który przywraca stan sprzed zmiany (tam, gdzie odczyt ma te same pola co zapis)."""
+    p = przed or {}
+    if akcja == "analityka":
+        return {k: p.get(k) for k in _POLA_ANALITYKI if k in p} or None
+    if akcja == "nawigacja":
+        return {"nawigacja": p.get("nawigacja")} if p.get("nawigacja") is not None else None
+    konf = p.get("konfiguracja") if isinstance(p.get("konfiguracja"), dict) else {}
+    if akcja == "zgody-ui" and isinstance(p.get("ui"), dict):
+        return {k: v for k, v in p["ui"].items() if k in _POLA_UI} or None
+    if akcja == "zgody-teksty" and konf.get("teksty"):
+        return {"teksty": konf["teksty"]}
+    if akcja == "zgody-narzedzia" and isinstance(konf.get("narzedzia"), dict):
+        wynik = {k: v for k, v in konf["narzedzia"].items() if k in _POLA_NARZEDZI}
+        for k in ("rejestr", "polityka"):
+            if k in konf:
+                wynik[k] = konf[k]
+        return wynik or None
+    return None
+
+
+def jak_cofnac(akcja: str, *, org: str, slug: str, przed: dict | None, plik_cofniecia: str | None) -> str:
+    p = przed or {}
+    k = f"sf-kit --org {org} strony {slug}"
+    if akcja in ("nawigacja", "manifest-import", "manifest-aktywuj") and p.get("manifest_id"):
+        return f"`{k} manifest-aktywuj {p['manifest_id']} --sprawa <ta sprawa>` (poprzednia wersja manifestu)"
+    if akcja == "zgody-consent-mode":
+        cm = p.get("consent_mode") or {}
+        poprzedni = cm.get("tryb") or cm.get("wersja")
+        return (f"`{k} zgody-consent-mode {poprzedni} --sprawa <ta sprawa>`" if poprzedni
+                else "tryb sprzed zmiany jest w pliku „przed”")
+    if plik_cofniecia:
+        return f"`{k} {akcja} --z {plik_cofniecia} --sprawa <ta sprawa>` (plik z wartościami sprzed zmiany)"
+    return "wartości sprzed zmiany są w pliku „przed” — to samo polecenie z nimi w pliku --z"
+
+
+def tresc_sladu_ustawien(*, akcja: str, serwis: dict, org: str, cialo: dict | None, zapytanie: dict | None,
+                         plik_przed: str | None, cofniecie: str, kiedy_dziala: str) -> str:
+    """Wpis na sprawie (Q1 b) po zmianie ustawień: co zmieniono (klucze, bez treści tekstów), kiedy działa, jak cofnąć."""
+    zmiana = sorted((cialo or {}).keys()) or sorted((zapytanie or {}).keys())
+    return "\n".join([
+        f"## Strony: zmiana ustawień `{akcja}` · {serwis.get('slug')} · "
+        f"{pomiar_stron.czysta_domena(serwis.get('domena')) or '—'}",
+        "", "**Sedno**",
+        f"- Kit (`sf-kit strony {serwis.get('slug')} {akcja}`), Organizacja `{org}`. Zmienione pola: "
+        f"{', '.join(f'`{z}`' for z in zmiana) or '—'}.",
+        f"- Kiedy działa: {kiedy_dziala}.",
+        "", "**Jak cofnąć**", f"- {cofniecie}",
+        f"- Stan „przed” zapisany lokalnie u wykonawcy: `{plik_przed}`" if plik_przed else "- Plik „przed”: nie zapisany.",
+    ])

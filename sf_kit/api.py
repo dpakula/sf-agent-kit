@@ -714,6 +714,16 @@ class Klient:
                                                          f"/przywroc"))
         return odp if isinstance(odp, dict) else {}
 
+    def zapis_ustawien_serwisu(self, site_id: str, metoda: str, pod: str, *, cialo: dict | None = None,
+                               zapytanie: dict | None = None) -> dict:
+        """Etap C (ADVERTPR-1435): `PUT/POST /sites/{id}/<zgody/*|analityka|nawigacja|manifest/*>` — pages:admin.
+        Trasy i pola sprawdza `strony_modul.cialo_ustawien`; tu tylko wysyłka."""
+        if metoda not in ("PUT", "POST"):
+            raise ValueError(metoda)
+        sciezka = self._sites(site_id, pod) + (f"?{urllib.parse.urlencode(zapytanie)}" if zapytanie else "")
+        odp = self._wywolaj(metoda, sciezka, cialo=cialo if cialo is not None else ({} if metoda == "POST" else None))
+        return odp if isinstance(odp, dict) else {}
+
     def wycofaj_serwis(self, site_id: str) -> dict:
         """`POST …/publications/wycofaj` (pages:admin) — GASI CAŁY publiczny adres serwisu. Treść zostaje w bazie;
         ponowne włączenie = wydanie (`publish`)."""
