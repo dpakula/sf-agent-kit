@@ -204,6 +204,7 @@ class TestPomocLogowanie0251(unittest.TestCase):
         tekst = " ".join("\n".join(tr for _, tr in przeglad.temat(agent_md, "2fa")).replace("\n>", "\n").split())
         for fraza in ("(borys, `931b927b`, bramka zielona, czeka na wgranie)",           # T1: hotfix NIE wgrany
                       "Bramka czerwona: kod zapasowy 2FA działa więcej niż raz",          # T2
+                      "(arek, gałąź `sf752-panel-2fa`, `5146b3e7`)",                      # SHA ekranu (zad. 58bed586)
                       "Kto już ma 2FA, nie wyłącza go.",                                  # T4
                       "Limit: 5 prób na 5 minut, potem 429",                              # T6
                       "(borys, gałąź `sf752-require-2fa`, za flagą)"):                    # T7

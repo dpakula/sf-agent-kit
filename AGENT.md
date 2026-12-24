@@ -2381,7 +2381,7 @@ sekcja jest dla dwóch sytuacji:
 > **Stan 24.12.2026 (do aktualizacji): 2FA nie włączać do wgrania hotfiksu i poprawki ekranu.**
 > Poprawki SF-752 są w drodze i jeszcze nie działają na PROD:
 > - **hotfix** (borys, `931b927b`, bramka zielona, czeka na wgranie): drugi krok 2FA na wszystkich drogach logowania;
-> - **ekran** (arek, gałąź `sf752-panel-2fa`): włączanie i wyłączanie 2FA w panelu, kod zapasowy przy logowaniu,
+> - **ekran** (arek, gałąź `sf752-panel-2fa`, `5146b3e7`): włączanie i wyłączanie 2FA w panelu, kod zapasowy przy logowaniu,
 >   odzyskanie konta. Bramka czerwona: kod zapasowy 2FA działa więcej niż raz, poprawka u borysa;
 > - **wymóg 2FA Organizacji** (borys, gałąź `sf752-require-2fa`, za flagą).
 >
@@ -2542,7 +2542,7 @@ więc numeru, którym potem zaloguje się SMS-em.
 | `/auth/login` i `/auth/verify-code` nie zwracają wyzwania 2FA | hotfix borysa `931b927b`: bramka zielona, czeka na wgranie |
 | panel: włączenie 2FA woła nieistniejące `POST /auth/2fa/setup` (404), wyłączenie `DELETE /auth/2fa/disable` (405) | gałąź arka `sf752-panel-2fa` |
 | panel: „Generuj kody” bez `X-Step-Up-Token` (401) | gałąź arka (step-up kodem TOTP) |
-| logowanie: brak kodu zapasowego 2FA i ekranu odzyskania; `recovery/verify` daje 500 | gałąź arka; bramka czerwona (kod zapasowy 2FA wielokrotny), poprawka u borysa |
+| logowanie: brak kodu zapasowego 2FA i ekranu odzyskania; `recovery/verify` daje 500 | gałąź arka `5146b3e7`; bramka czerwona (kod zapasowy 2FA wielokrotny), poprawka u borysa |
 | `require_2fa` Organizacji nie egzekwowane | gałąź borysa `sf752-require-2fa`, za flagą `SF_WYMUS_2FA_ORGANIZACJI` |
 
 Po wgraniu poprawek ten temat zostanie zaktualizowany (ostrzeżenie na górze znika).
