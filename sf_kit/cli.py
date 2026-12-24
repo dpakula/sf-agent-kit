@@ -36,6 +36,7 @@ from . import flow
 from . import os_czasu
 from . import koordynator
 from . import kontrakt
+from . import katalog_sklepu
 from . import konsola
 from . import koordynacja
 from . import nawyki
@@ -5196,6 +5197,81 @@ def _wiersz_integracji(i: dict) -> str:
             f"{licz.get('okno_godzin', 24)} h: przyjęte {licz.get('przyjete', 0)}, odrzucone {licz.get('odrzucone', 0)}")
 
 
+def _integracja_katalogu(args, klient) -> tuple[str | None, int]:
+    """Id integracji dla filtra katalogu: UUID wprost (każdy członek), slug/nazwa przez `GET /shop/integrations`
+    (tylko owner/admin). `(id, 0)` albo `(None, kod)` po komunikacie na stderr."""
+    if not args.integracja:
+        return None, 0
+    if asystent.WZORZEC_UUID.match(args.integracja.strip()):
+        return args.integracja.strip(), 0
+    try:
+        integracje = klient.integracje_sklepu()
+    except BladAPI as blad:
+        print(f"Nie rozwiązałem integracji „{args.integracja}” ({blad.kod or blad}): nazwę albo slug zamienia na id "
+              f"tylko owner/admin Organizacji. Podaj id integracji (UUID).", file=sys.stderr)
+        return None, 2
+    szukana = args.integracja.strip().lower()
+    for i in integracje:
+        if szukana in (str(i.get("id", "")).lower(), str(i.get("shop_slug", "")).lower(),
+                       str(i.get("name", "")).lower()):
+            return str(i.get("id")), 0
+    print(f"Brak integracji „{args.integracja}” w tej Organizacji. Lista: sf-kit sklep-lustro", file=sys.stderr)
+    return None, 1
+
+
+def _sklep_katalog(args, klient) -> int:
+    """ADVERTPR-1772: katalog lustra sklepu — produkty, warianty, liczby, karty. Tylko odczyt, trasy `shop` z PROD.
+
+    Kody: 0 = odczyt udany, 1 = SF odmówił / nie znalazł, 2 = złe argumenty (bez zapytania o katalog)."""
+    tryby = [n for n, w in (("--katalog", args.katalog), ("--liczby", args.liczby), ("--produkt", args.produkt),
+                            ("--wariant", args.wariant)) if w]
+    if len(tryby) > 1:
+        print(f"Jedno naraz: {' / '.join(tryby)}.", file=sys.stderr)
+        return 2
+    if args.zdarzenia or args.odrzuty:
+        print("--zdarzenia / --odrzuty dotyczą integracji, nie katalogu — uruchom osobno.", file=sys.stderr)
+        return 2
+    try:
+        if args.produkt or args.wariant:
+            karta = klient.produkt_sklepu(args.produkt) if args.produkt else klient.wariant_sklepu(args.wariant)
+            karta = katalog_sklepu.bez_danych_klienta(karta)
+            if args.json:
+                print(json.dumps(karta, ensure_ascii=False, indent=2, default=str))
+            else:
+                print("\n".join(katalog_sklepu.karta_produktu(karta) if args.produkt
+                                else katalog_sklepu.karta_wariantu(karta)))
+            return 0
+        integracja_id, kod = _integracja_katalogu(args, klient)
+        if kod:
+            return kod
+        if args.liczby:
+            wspolne = dict(integracja_id=integracja_id, limit=1)
+            wynik = katalog_sklepu.liczby(
+                produkty=klient.katalog_sklepu(**wspolne),
+                aktywne_produkty=klient.katalog_sklepu(tylko_aktywne=True, **wspolne),
+                warianty=klient.katalog_sklepu(warianty=True, **wspolne),
+                aktywne_warianty=klient.katalog_sklepu(warianty=True, tylko_aktywne=True, **wspolne))
+            print(json.dumps(wynik, ensure_ascii=False, indent=2, default=str) if args.json
+                  else "\n".join(katalog_sklepu.linie_liczb(wynik, integracja=args.integracja)))
+            return 0
+        strona = klient.katalog_sklepu(warianty=args.warianty, szukaj=args.szukaj, integracja_id=integracja_id,
+                                       tylko_aktywne=args.aktywne, limit=args.limit, offset=args.offset)
+    except BladAPI as blad:
+        if blad.kod == 404:
+            co = (f"produktu {args.produkt}" if args.produkt else f"wariantu {args.wariant}" if args.wariant
+                  else "katalogu")
+            print(f"SF nie pokazał {co} (404): nie ma go w tej Organizacji albo Organizacja nie ma modułu `shop`. "
+                  f"Sprawdź --org i id (z `sf-kit sklep-lustro --katalog`).", file=sys.stderr)
+        else:
+            print(f"Nie udało się odczytać katalogu sklepu: {blad}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(strona, ensure_ascii=False, indent=2, default=str))
+        return 0
+    print("\n".join(katalog_sklepu.linie_strony(strona, warianty=args.warianty, offset=args.offset)))
+    return 0
+
+
 def polecenie_sklep_lustro(args) -> int:
     """ADVERTPR-1424: lustro sklepu po stronie SF — integracje ingestu, licznik 24 h, ostatnie zdarzenia i odrzuty.
 
@@ -5206,6 +5282,9 @@ def polecenie_sklep_lustro(args) -> int:
     """
     konf = konfiguracja.wczytaj()
     klient = _klient(konf, args)
+    if (getattr(args, "katalog", False) or getattr(args, "liczby", False) or getattr(args, "produkt", None)
+            or getattr(args, "wariant", None)):
+        return _sklep_katalog(args, klient)
     pokaz_zdarzenia = args.zdarzenia or args.odrzuty
     try:
         integracje = klient.integracje_sklepu()
@@ -7562,11 +7641,23 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     za.add_argument("--do", help="plik docelowy albo katalog (istniejący lub zakończony /)")
     za.set_defaults(funkcja=polecenie_zalacznik)
     sl = pod.add_parser("sklep-lustro", help="[wykonawca] lustro sklepu w SF: integracje ingestu, licznik 24 h, "
-                                             "ostatnie zdarzenia i odrzuty (owner/admin)")
+                                             "ostatnie zdarzenia i odrzuty (owner/admin); katalog: --katalog, "
+                                             "--liczby, --produkt, --wariant (członek, tylko odczyt)")
     sl.add_argument("--integracja", default=None, metavar="SLUG|NAZWA|ID", help="tylko ta integracja")
     sl.add_argument("--zdarzenia", action="store_true", help="pokaż ostatnie zdarzenia (najnowsze pierwsze)")
     sl.add_argument("--odrzuty", action="store_true", help="tylko odrzucone zdarzenia, z powodem")
-    sl.add_argument("--limit", type=int, default=20, help="ile zdarzeń na integrację (serwer tnie do 200)")
+    sl.add_argument("--limit", type=int, default=20,
+                    help="ile zdarzeń na integrację albo pozycji katalogu (serwer tnie do 200)")
+    sl.add_argument("--katalog", action="store_true",
+                    help="katalog lustra: produkty (z --warianty: warianty — SKU, EAN, osie opcji, cena, stan)")
+    sl.add_argument("--warianty", action="store_true", help="przy --katalog: płaska lista wariantów zamiast produktów")
+    sl.add_argument("--liczby", action="store_true",
+                    help="liczby katalogu: produkty, warianty, aktywne, warianty bez produktu, czas synchronizacji")
+    sl.add_argument("--produkt", default=None, metavar="ID", help="karta produktu: warianty i ostatnie zamówienia")
+    sl.add_argument("--wariant", default=None, metavar="ID", help="karta wariantu: produkt i ostatnie zamówienia")
+    sl.add_argument("--szukaj", default=None, metavar="TEKST", help="przy --katalog: nazwa, marka, SKU, EAN, id w sklepie")
+    sl.add_argument("--aktywne", action="store_true", help="przy --katalog: tylko aktywne")
+    sl.add_argument("--offset", type=int, default=0, help="przy --katalog: od której pozycji (stronicowanie)")
     sl.add_argument("--json", action="store_true")
     sl.set_defaults(funkcja=polecenie_sklep_lustro)
     rc = pod.add_parser("rozmowy", help="[wszyscy] rozmowy z czatu Radziborza na stronie i stan konta czatu "

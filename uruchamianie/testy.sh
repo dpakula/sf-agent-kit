@@ -2,6 +2,7 @@
 # testy.sh — JEDNO polecenie pełnego zestawu testów SF Agent Kit: dla autorów i bramek, do jednorazowego zatwierdzenia.
 #
 # v1.0.0 (24.12.2026) - APro Agents / ireneusz-localhost · ADVERTPR-1435 (GO Agaty na 5ecda438 pkt 1)
+# v1.0.1 (24.12.2026) - podkładka zapisuje tylko `$1 $2` (przegląd seweryna-sklep, bramka 0.25.17)
 #
 # Po co: bramki Kita stawały, bo tryb automatyczny sesji wstrzymywał „pełny bieg z podkładką i tymczasowym HOME”
 # składany ręcznie za każdym razem inaczej (24.12: 0.25.15 i 0.25.16 u seweryna-sklep). Jedno stałe polecenie da się
@@ -50,7 +51,9 @@ PROBY="$TMP/proby-security.log"
 cat > "$TMP/bin/security" <<'PODKLADKA'
 #!/bin/sh
 # podkładka testy.sh: testy Kita NIE dotykają pęku macOS — każda próba jest zapisana i odrzucona
-echo "$*" >> "$SF_KIT_TESTY_PROBY"
+# Zapis tylko podpolecenia i pierwszej flagi — nigdy całego `$*` (gdyby ktoś podał `-w <wartość>`, log w $TMPDIR
+# zatrzymałby sekret; uwaga seweryna-sklep z bramki 0.25.17).
+echo "$1 $2" >> "$SF_KIT_TESTY_PROBY"
 exit 44
 PODKLADKA
 chmod 755 "$TMP/bin/security"

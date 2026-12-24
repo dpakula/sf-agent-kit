@@ -650,6 +650,33 @@ class Klient:
                                    f"{urllib.parse.urlencode(parametry)}")
         return odp if isinstance(odp, list) else []
 
+    def katalog_sklepu(self, *, warianty: bool = False, szukaj: str | None = None, integracja_id: str | None = None,
+                       tylko_aktywne: bool = False, limit: int = 50, offset: int = 0) -> dict:
+        """`GET /shop/products/grouped` (produkty) albo `GET /shop/products` (warianty) — ADVERTPR-1772, tylko odczyt.
+
+        Członek Organizacji z modułem `shop` (bez owner/admin). Odpowiedź `{razem, pozycje, zsynchronizowano}`;
+        produkty dokładają `warstwa_grupujaca` i `wariantow_bez_kontenera`. Serwer: `limit` 1–200."""
+        parametry: dict = {"limit": max(1, min(int(limit), 200)), "offset": max(0, int(offset))}
+        if szukaj:
+            parametry["szukaj"] = szukaj
+        if integracja_id:
+            parametry["integration_id"] = integracja_id
+        if tylko_aktywne:
+            parametry["tylko_aktywne"] = "true"
+        trasa = "shop/products" if warianty else "shop/products/grouped"
+        odp = self._wywolaj("GET", f"{trasa}?{urllib.parse.urlencode(parametry)}")
+        return odp if isinstance(odp, dict) else {}
+
+    def produkt_sklepu(self, produkt_id: str) -> dict:
+        """`GET /shop/products/{id}` (ADVERTPR-1772) — produkt, jego warianty i ostatnie zamówienia."""
+        odp = self._wywolaj("GET", f"shop/products/{urllib.parse.quote(produkt_id, safe='')}")
+        return odp if isinstance(odp, dict) else {}
+
+    def wariant_sklepu(self, wariant_id: str) -> dict:
+        """`GET /shop/products/variants/{id}` (ADVERTPR-1772) — wariant, jego produkt (jeśli przyszedł) i zamówienia."""
+        odp = self._wywolaj("GET", f"shop/products/variants/{urllib.parse.quote(wariant_id, safe='')}")
+        return odp if isinstance(odp, dict) else {}
+
     def rozmowy_czatu(self, *, stan: str | None = None, limit: int = 50, offset: int = 0) -> dict:
         """`GET /rozmowy-czatu` (SF-452 E2, ADVERTPR-1754) — rozmowy z czatu Radziborza, najświeższe najpierw.
 

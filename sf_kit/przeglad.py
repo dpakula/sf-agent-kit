@@ -62,7 +62,7 @@ LACZONE = (
      "zakładka Leady: lista albo karta leada (`leady`) / rozmowy z czatu na stronie i stan konta czatu — nie okno "
      "koordynatora (`rozmowy`) / stok aut z CRM dealera (`pojazdy`) / moduł Stron: odczyt, zapis treści, zatwierdzenie, "
      "wydanie ze śladem w sprawie (`strony`) / lustro sklepu w SF: integracje, licznik 24 h, zdarzenia "
-     "i odrzuty (`sklep-lustro`, owner/admin) / pomiar stron: szereg, kampanie, dziennik, zgody, ekrany i elementy (`pomiar-stron`) / "
+     "i odrzuty (owner/admin), katalog: produkty, warianty, liczby (`sklep-lustro`) / pomiar stron: szereg, kampanie, dziennik, zgody, ekrany i elementy (`pomiar-stron`) / "
      "źródła reklam: kampanie z leadami SF, dane, podział, przebiegi (`zrodla`) / konfiguracja zgód nowego serwisu, "
      "pusta albo kopia (`zgody-zaloz`, administrator stron) / kalendarz SF: siatka, nadchodzące, terminy, wydarzenie, "
      "subskrypcje Apple/Google, moje kalendarze ICS (`kalendarz`) / rezerwacje zasobów: lista, odwołanie, "

@@ -1617,6 +1617,9 @@ sf-kit zalacznik <id> E026.md --do wynik/zal/ # nazwa jako drugi argument, --do 
 sf-kit sklep-lustro [--integracja szarlotka] [--zdarzenia|--odrzuty] [--json]
                                              # lustro sklepu w SF: licznik 24 h, ostatnie zdarzenia, odrzuty
                                              # z powodem; tylko owner/admin Organizacji (inaczej 404) (0.23.1)
+sf-kit --org advertpro-co sklep-lustro --liczby | --katalog [--warianty] [--szukaj TORT] | --produkt <id>
+                                             # katalog lustra sklepu: produkty, warianty, liczby, karty; członek
+                                             # Organizacji z modułem shop, tylko odczyt (sekcja 10j, 0.25.18)
 sf-kit --org formarketing rozmowy [--stan otwarte] [--kanal]
                                              # rozmowy z czatu na stronie + stan konta czatu (podpięcie, ostatnie
                                              # zdarzenie); NIE okno koordynatora (sekcja 10e, 0.25.8)
@@ -2581,6 +2584,28 @@ Kody wyjścia zapisu:
 - 3: zmiana JEST, ale czegoś nie potwierdzono (wersja po zapisie, koniec budowy, wpis na sprawie). Powód pada w wyniku.
 
 ---
+
+### 10j. Katalog lustra sklepu — `sklep-lustro --katalog` (ADVERTPR-1772, 0.25.18)
+
+Odczyt katalogu sklepu zewnętrznego, który SF trzyma jako lustro (moduł `shop`). Tylko odczyt, dla każdej
+Organizacji ze sklepem. Wystarczy członkostwo w Organizacji z włączonym modułem `shop`; integracje i zdarzenia
+(`sklep-lustro` bez tych opcji) nadal widzi tylko owner/admin.
+
+| polecenie | co pokazuje | trasa SF |
+|---|---|---|
+| `sklep-lustro --liczby [--integracja <id>]` | produkty i warianty (razem i aktywne), warianty bez produktu, czas ostatniej synchronizacji | 4 × `GET /shop/products[/grouped]?limit=1` |
+| `sklep-lustro --katalog [--szukaj T] [--aktywne] [--limit N] [--offset N]` | produkty: liczba wariantów, ceny od–do, stan znany i warianty bez stanu | `GET /shop/products/grouped` |
+| `sklep-lustro --katalog --warianty …` | warianty: SKU, EAN, osie opcji (np. „rozmiar: M”), cena, stan, aktywność | `GET /shop/products` |
+| `sklep-lustro --produkt <id>` / `--wariant <id>` | karta: warianty albo produkt, ostatnie zamówienia (bez danych klienta) | `GET /shop/products/{id}`, `…/variants/{id}` |
+
+- `--json` wypisuje odpowiedź SF; z kart Kit usuwa `customer_id` i `customer_label`.
+- **Stan `null` to „stan nieznany”, nie zero.** Produkt pokazuje osobno, ile wariantów nie ma stanu.
+- **Pusta lista produktów przy niepustych wariantach** znaczy, że sklep nie przysyła kontenerów (`warstwa_grupujaca: false`),
+  a nie, że katalog jest pusty. Kit pisze to wprost.
+- `--integracja`: id (UUID) działa dla każdego członka; slug albo nazwa wymaga owner/admin (Kit zamienia je przez listę integracji).
+- **Czego SF nie udostępnia:** opcji i konfiguracji konfiguratora jako osobnych bytów ani dat i liczb poszczególnych importów.
+  Luka jest zapisana na ADVERTPR-1772; do czasu nowej trasy w SF Kit tego nie pokazuje.
+- Kody: 0 odczyt, 1 SF odmówił albo nie znalazł (404 = brak w tej Organizacji albo brak modułu `shop`), 2 złe argumenty.
 
 ### 11. Ograniczenia wersji 0.11
 
