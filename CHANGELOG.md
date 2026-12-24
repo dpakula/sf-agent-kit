@@ -2,6 +2,14 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.15 (wydanie, data = dzień tagu) — `sf-kit start` nie nadpisuje cudzej tożsamości
+
+- **`sf-kit start` (także `--katalog`) sprawdza, czyj jest katalog**, zanim zapisze `CLAUDE.md` / `AGENTS.md` /
+  `GEMINI.md`: e-mail w istniejącej sekcji Kita i `.claude/agent-id`. Inne konto niż klucz = odmowa, nic się nie
+  zmienia. Świadomy wyjątek: `--wymuszam`. Pusty katalog działa jak dotąd.
+- **`sf-kit start --odswiez`** (robi to `update`) sprawdza każdy katalog osobno: cudzy pomija z komunikatem i idzie
+  dalej.
+
 ## 0.25.14 (wydanie, data = dzień tagu) — wydanie strony: publikacja w toku i klucz idempotencji; pomoc po przeglądzie
 
 - **`sf-kit strony … wydaj`:** gdy serwis właśnie się publikuje (SF-716), Kit mówi to wprost: podaje, które wydanie
