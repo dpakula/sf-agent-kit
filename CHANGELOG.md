@@ -2,6 +2,16 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.13 (wydanie, data = dzień tagu) — moduł Stron, etap B: treść i wydanie ze śladem w sprawie (ADVERTPR-1435)
+
+- **`sf-kit strony <serwis> tresc <podstrona> --z plik.json`** — nowa wersja ROBOCZA: różnica bloków, walidacja SF przed
+  zapisem, zapis z wersją bazową (409 = nic nie nadpisane), sprawdzenie po zapisie. Strona w sieci bez zmian.
+- **`zatwierdz <podstrona>`**, **`przywroc <podstrona> --wersja N`** (stara treść jako nowa wersja robocza).
+- **`wydaj --sprawa NR [--o czas]`** — wydanie na żywą domenę: najpierw „co wejdzie”, plik „przed”, potem budowa
+  (504 / brak odpowiedzi to nie błąd — Kit czeka na wynik) i **wpis na sprawie**: co weszło, id wydania, jak cofnąć.
+- **`przywroc-wydanie <id> --sprawa`** (cofnięcie serwisu, `pages:admin`), **`wycofaj --sprawa --potwierdzam`** (gasi
+  cały adres). Każdy zapis ma `--sucho`. Pola i pułapki: `sf-kit kontrakt strony`, `sf-kit kontrakt strony-wydanie`.
+
 ## 0.25.12 (wydanie, data = dzień tagu) — moduł Stron w Kicie, etap A: odczyt (ADVERTPR-1435)
 
 - **`sf-kit strony`** — serwisy Organizacji (domena, liczba stron, ostatnie wydanie, w sieci, Twoje prawa c/r/a),

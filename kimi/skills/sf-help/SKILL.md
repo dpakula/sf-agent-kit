@@ -3,7 +3,7 @@ name: "sf-help"
 description: "Przegląd Kita (role, polecenia, 5 zasad) albo szczegóły polecenia / tematu"
 disable-model-invocation: true
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.12; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.13; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit pomoc $ARGUMENTS`
 

@@ -3,7 +3,7 @@ name: "sf-timeline"
 description: "Oś czasu sprawy"
 disable-model-invocation: true
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.12; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.13; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit os $ARGUMENTS`
 
