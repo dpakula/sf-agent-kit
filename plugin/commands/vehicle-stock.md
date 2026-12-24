@@ -4,7 +4,7 @@ argument-hint: "<serwis> [--status od_reki|w_drodze|rezerwacja|wszystkie] [--mod
 allowed-tools: "Bash(sf-kit:*), PowerShell(sf-kit *)"
 disable-model-invocation: true
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.17; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.18; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit pojazdy $ARGUMENTS`
 

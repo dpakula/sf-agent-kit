@@ -2,6 +2,16 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.18 (wydanie, data = dzień tagu) — katalog sklepu w `sklep-lustro` (ADVERTPR-1772)
+
+- **`sf-kit sklep-lustro --liczby`** pokazuje, ile produktów i wariantów ma katalog sklepu w SF (razem i aktywnych), ile
+  wariantów nie ma produktu i kiedy sklep ostatnio coś przysłał.
+- **`--katalog`** wypisuje produkty (z `--warianty`: warianty z SKU, EAN, rozmiarem i innymi opcjami, ceną i stanem);
+  `--szukaj`, `--aktywne`, `--limit`, `--offset`. **`--produkt <id>`** i **`--wariant <id>`** to karty z ostatnimi
+  zamówieniami, bez danych klientów.
+- Tylko odczyt, dla każdej Organizacji ze sklepem; wystarczy członkostwo (integracje nadal tylko owner/admin).
+- Opcji konfiguratora i dat importów SF jeszcze nie udostępnia — Kit mówi to wprost.
+
 ## 0.25.17 (wydanie, data = dzień tagu) — pomoc formatów `--z` dla ustawień Stron; jedno polecenie testów
 
 - **`sf-kit pomoc strony`** (AGENT.md § 10i) pokazuje przykład pliku `--z` dla każdej akcji ustawień: zgody (wygląd,
