@@ -92,16 +92,16 @@
       "cli": "strony",
       "rola": "wszyscy",
       "opis": {
-        "pl": "Moduł Stron, odczyt: serwisy, podstrony, treść, wersje, wydania, co wejdzie do wydania, stan w sieci, manifest, zgody, analityka",
-        "en": "Sites module, read-only: sites, pages, content, versions, publications, next-release preview, live status, manifest, consents, analytics"
+        "pl": "Moduł Stron: odczyt (serwisy, podstrony, treść, wersje, wydania, co wejdzie, stan) oraz zapis treści, zatwierdzenie i wydanie ze śladem w sprawie",
+        "en": "Sites module: read (sites, pages, content, versions, publications, next-release preview, status) and content write, approve and publish with a case trail"
       },
-      "argumenty": "[serwis] [podstrony|tresc|wersje|publikacje|stan|wydanie|manifest|zgody|analityka|nawigacja] [podstrona] [--statystyki] [--do PLIK] [--json]",
+      "argumenty": "[serwis] [akcja] [podstrona|id] [--z PLIK] [--notatka T] [--wersja N] [--sprawa NR] [--o ISO] [--sucho] [--potwierdzam] [--statystyki] [--do PLIK] [--json]",
       "skille": [
         "praca-w-sf"
       ],
       "konczy_sie": "nic",
-      "tylko_odczyt": true,
-      "mcp": true
+      "tylko_odczyt": false,
+      "mcp": false
     },
     {
       "id": "chat-conversations",

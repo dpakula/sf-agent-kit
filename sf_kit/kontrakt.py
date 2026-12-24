@@ -208,6 +208,61 @@ KATALOG: tuple[Operacja, ...] = (
         ),
         weryfikacja="odczyt stanu członkostwa z odpowiedzi trasy",
     ),
+    # ADVERTPR-1435 etap B (24.12.2026, ireneusz): moduł Stron — trasy z PROD c5860555, `modules/strony/router.py`.
+    Operacja(
+        nazwa="strony",
+        tytul="zapisz treść podstrony jako nową wersję roboczą (`sf-kit strony <serwis> tresc <podstrona> --z plik`)",
+        metoda="PUT",
+        trasa="/api/v1/sites/{site_id}/pages/{page_id}/tresc",
+        kto_moze="redaktor stron (`pages:write`) albo owner/admin Organizacji",
+        wymagane=("bloki",),
+        opcjonalne=("notatka", "migawka", "wersja_bazowa"),
+        odrzucane={
+            "tytul": "tytuł i meta podstrony zmienia `PATCH /sites/{site_id}/pages/{page_id}`, nie zapis treści",
+            "sciezka": "ścieżki podstrony nie da się zmienić — nowa podstrona, przeniesienie treści, usunięcie starej",
+            "menu": "menu i stopka żyją w manifeście szablonu (repo), nie w treści — zmiana w repo + `manifest/import`",
+        },
+        pulapki=(
+            "`bloki` to PEŁNA lista — brakujący blok znika z wersji; zawsze zaczynaj od odczytu (`tresc … --do`)",
+            "każdy blok musi mieć własne `id` i `typ`; pola sprawdza `POST /sites/{site_id}/bloki/waliduj` (200 z "
+            "`poprawny: false`, nie 422) — Kit woła to przed zapisem",
+            "zapis tworzy wersję ROBOCZĄ: strona w sieci się nie zmienia, dopóki nie zatwierdzisz (`…/publikuj`) "
+            "i nie wydasz serwisu (`/publish`)",
+            "`If-Match` z ETagu odczytu: gdy ktoś zmienił treść w międzyczasie — 409 z aktualną treścią zamiast "
+            "nadpisania; Organizacja może wymagać wersji bazowej (428)",
+            "`notatka` ≤ 300 znaków; błąd treści = 422 z listą `bledy` przy polach",
+        ),
+        weryfikacja="odczyt GET …/tresc po zapisie: `wersja_id` równa id zapisanej wersji (inaczej kod 3)",
+    ),
+    Operacja(
+        nazwa="strony-wydanie",
+        tytul="wydaj serwis na żywą domenę, cofnij do wcześniejszego wydania albo zgaś adres "
+              "(`sf-kit strony <serwis> wydaj | przywroc-wydanie <id> | wycofaj --potwierdzam`, zawsze z `--sprawa`)",
+        metoda="POST",
+        trasa="/api/v1/sites/{site_id}/publish",
+        kto_moze="wydanie: redaktor (`pages:write`); cofnięcie i wycofanie: administrator stron (`pages:admin`)",
+        opcjonalne=("tryb",),
+        odrzucane={
+            "strony": "wydanie zawsze buduje CAŁY serwis z wersji zatwierdzonych — pojedynczą stronę zatwierdza "
+                      "`POST …/pages/{page_id}/publikuj`, a nie wydanie",
+        },
+        pulapki=(
+            "wydanie bierze WYŁĄCZNIE wersje zatwierdzone; szkic do wydania nie wchodzi — co wejdzie: "
+            "`GET …/wydanie/podglad`",
+            "budowa trwa minuty: 504 po ~2 min albo brak odpowiedzi to NIE błąd — nie ponawiaj, czytaj "
+            "`GET …/publications`, aż nowe wydanie będzie `gotowa` (albo `blad`); Kit robi to sam",
+            "nieudana budowa nie rusza tego, co stoi w sieci — odwiedzający widzą poprzednie wydanie",
+            "`publications/{pid}/wycofaj` i `publications/wycofaj` GASZĄ CAŁY serwis (adres przestaje działać), "
+            "`pid` wskazuje tylko wpis historii; cofnięcie do wcześniejszego wydania to `…/{pid}/przywroc`",
+            "plan zamiast „teraz”: `POST …/publikacje/zaplanuj` (`kiedy`, `zakres`, `tryb`); nowy plan zastępuje "
+            "poprzedni (status `zastapiona`)",
+            "cofnięcie: `POST …/publications/{pid}/przywroc` (nowy wpis ze składem wskazanego wydania); zgaszenie: "
+            "`POST …/publications/wycofaj` — obie wymagają `pages:admin`",
+            "zgody i narzędzia pomiaru (`/zgody/*`) działają bez wydania — zmiana idzie na żywo od razu",
+        ),
+        weryfikacja="odczyt `GET …/publications` do statusu końcowego + wpis na `--sprawa`: co weszło, id wydania, "
+                    "poprzednie wydanie i polecenie cofnięcia, plik „przed”",
+    ),
 )
 
 #: Rzeczy, o które koordynatorka pyta, a których tą drogą nie ma — z POWODEM. Bo „nie da się"

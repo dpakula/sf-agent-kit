@@ -2398,11 +2398,15 @@ sekcja jest dla agentów, które budują panel z logowaniem kontem SF (BFF), i d
 
 ---
 
-### 10i. Strony: serwisy, treść, wersje, wydania (moduł Stron, ADVERTPR-1435, etap A: odczyt)
+### 10i. Strony: serwisy, treść, wersje, wydania (moduł Stron, ADVERTPR-1435, etapy A i B)
 
 `sf-kit pomoc strony`. Moduł Stron trzyma serwisy klientów: podstrony z treścią w blokach, wersje, wydania na żywą domenę,
-zgody i analitykę. Etap A to **tylko odczyt**: Kit niczego nie zmienia na stronie. Zapis treści, publikacja i ustawienia
-przyjdą w kolejnych etapach (B, C).
+zgody i analitykę. Kit obsługuje dwa etapy:
+- **odczyt** (etap A);
+- **treść i wydanie** (etap B, 0.25.13).
+
+Ustawienia (zgody, analityka, manifest, nawigacja: etap C) przyjdą później. Pola i pułapki zapisu opisuje
+`sf-kit kontrakt strony` (treść) i `sf-kit kontrakt strony-wydanie` (wydanie, cofnięcie, zgaszenie).
 
 ```bash
 sf-kit --org garaz-spa strony                               # serwisy: domena, stron, ostatnie wydanie, w sieci, Twoje prawa
@@ -2440,6 +2444,51 @@ Kody wyjścia:
 - 0: odczytano;
 - 1: SF odmówił albo nie znaleziono serwisu lub podstrony;
 - 2: złe argumenty, bez zapytania do SF.
+
+**Etap B: treść i wydanie.** Każdy zapis ma `--sucho`, czyli pokazuje, co by się stało, i niczego nie zmienia.
+
+```bash
+sf-kit --org garaz-spa strony garaz-spa tresc /blog/ --do blog.json          # 1. pobierz aktualne bloki
+#    … edytujesz blog.json (PEŁNA lista bloków, każdy z id i typ) …
+sf-kit --org garaz-spa strony garaz-spa tresc /blog/ --z blog.json --notatka "nowy FAQ" --sucho
+sf-kit --org garaz-spa strony garaz-spa tresc /blog/ --z blog.json --notatka "nowy FAQ"   # 2. nowa wersja ROBOCZA
+sf-kit --org garaz-spa strony garaz-spa zatwierdz /blog/                     # 3. zatwierdzenie (wejdzie do wydania)
+sf-kit --org garaz-spa strony garaz-spa wydanie                              # 4. co wejdzie
+sf-kit --org garaz-spa strony garaz-spa wydaj --sprawa GARAZ-77              # 5. wydanie na żywą domenę
+sf-kit --org garaz-spa strony garaz-spa wydaj --sprawa GARAZ-77 --o 2026-12-27T06:00:00+01:00   # albo plan
+sf-kit --org garaz-spa strony garaz-spa przywroc /blog/ --wersja 2           # stara treść jako NOWA wersja robocza
+sf-kit --org garaz-spa strony garaz-spa przywroc-wydanie <id> --sprawa GARAZ-77   # cofnij serwis (pages:admin)
+sf-kit --org garaz-spa strony garaz-spa wycofaj --sprawa GARAZ-77 --potwierdzam   # ZGAŚ adres serwisu (pages:admin)
+```
+
+**Co robi Kit przy zapisie treści (`tresc --z`):**
+- pokazuje różnicę bloków po `id` (dodane, zmienione, usunięte, kolejność);
+- woła walidację SF dla bloków zmienionych i dodanych, a błędne bloki zatrzymują zapis;
+- zapisuje z wersją bazową (`If-Match`): gdy ktoś zmienił stronę w międzyczasie, SF zwraca 409 i nic nie zostaje
+  nadpisane;
+- po zapisie czyta treść jeszcze raz i sprawdza, czy SF pokazuje zapisaną wersję.
+
+**Strona w sieci zmienia się dopiero po `zatwierdz` i `wydaj`.**
+
+**Wydanie, cofnięcie i zgaszenie zmieniają żywą stronę klienta**, dlatego `--sprawa` jest obowiązkowe (decyzja
+koordynatora z 24.12). Kit:
+- przed zleceniem zapisuje w bieżącym katalogu plik „przed” (`strony-<serwis>-przed-<akcja>-<czas>.json`);
+- po zleceniu czeka na koniec budowy: 504 albo brak odpowiedzi to **nie błąd**, Kit śledzi listę wydań do statusu
+  `gotowa` albo `blad` (`--czekaj-s`, domyślnie 600);
+- dopisuje do sprawy wpis: co weszło, id wydania, poprzednie wydanie z gotowym poleceniem cofnięcia i ścieżkę pliku
+  „przed”.
+
+Gdy w wydaniu nie ma nic nowego, Kit niczego nie zleca.
+
+- **`wycofaj` gasi CAŁY publiczny adres serwisu** (treść zostaje w bazie). Dlatego wymaga `--potwierdzam`. Do cofnięcia
+  zmian służy `przywroc-wydanie <id>`, nie `wycofaj`.
+- Zatwierdzenie i wydanie wykonuje redaktor (`pages:write`). Cofnięcie wydania i wycofanie wymagają `pages:admin`.
+
+Kody wyjścia zapisu:
+- 0: zrobione (wydanie `gotowa`, zaplanowane albo wycofane);
+- 1: SF odmówił, walidacja nie przeszła albo budowa skończyła się błędem;
+- 2: złe argumenty, bez żądania;
+- 3: zmiana JEST, ale czegoś nie potwierdzono (wersja po zapisie, koniec budowy, wpis na sprawie). Powód pada w wyniku.
 
 ---
 
@@ -2767,7 +2816,7 @@ _Szkic 15.12.2026 (ireneusz); treść kart: radosław, przegląd co kwartał. W�
 | `/sf-kit:case` | `/sf-kit:sprawa` | `sf-kit sprawa` | Karta sprawy: opis, wpisy, załączniki, „Do Ciebie” |
 | `/sf-kit:leads` | `/sf-kit:leady` | `sf-kit leady` | Zakładka Leady: lista albo karta leada ze stanem przekazania do CRM |
 | `/sf-kit:site-metrics` | `/sf-kit:pomiar-stron` | `sf-kit pomiar-stron` | Pomiar stron: dzienny szereg, kampanie, dziennik zmian i statystyki zgód (kształt pomiar-DATA.json) |
-| `/sf-kit:sites` | `/sf-kit:strony` | `sf-kit strony` | Moduł Stron, odczyt: serwisy, podstrony, treść, wersje, wydania, co wejdzie do wydania, stan w sieci, manifest, zgody, analityka |
+| `/sf-kit:sites` | `/sf-kit:strony` | `sf-kit strony` | Moduł Stron: odczyt (serwisy, podstrony, treść, wersje, wydania, co wejdzie, stan) oraz zapis treści, zatwierdzenie i wydanie ze śladem w sprawie |
 | `/sf-kit:chat-conversations` | `/sf-kit:rozmowy` | `sf-kit rozmowy` | Rozmowy z czatu Radziborza na stronie i stan konta czatu (podpięcie, ostatnie zdarzenie) — nie okno koordynatora |
 | `/sf-kit:work-log` | `/sf-kit:dziennik` | `sf-kit dziennik` | Dziennik pracy agenta dziś: praca, czekanie, przestój i zadania (czytnik floty wskazany jawnie) |
 | `/sf-kit:vehicle-stock` | `/sf-kit:pojazdy` | `sf-kit pojazdy` | Stok aut z CRM dealera serwisu (od ręki, w drodze, rezerwacje): filtry i agregaty, bez VIN i danych klientów |

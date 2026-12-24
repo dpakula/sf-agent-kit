@@ -30,7 +30,112 @@ AKCJE = {
     "nawigacja": ("nawigacja", False),
 }
 
+#: Etap B (zapis). `True` = wymaga `--sprawa` (Q1 b, decyzja Agaty 24.12 14:00: publikacja, cofnięcie, wycofanie).
+ZAPISY = {"zatwierdz": False, "przywroc": False, "wydaj": True, "przywroc-wydanie": True, "wycofaj": True}
+#: Zapis z pliku przez `tresc --z` też jest zapisem (bez `--sprawa`: strona w sieci się nie zmienia).
+STATUSY_KONCOWE = ("gotowa", "blad", "wycofana", "zaplanowana", "zastapiona")
+
 _STAN_W_WYDANIU = {"nowa": "NOWA", "zmieniona": "ZMIENIONA", "bez_zmian": "bez zmian", "usunieta": "USUNIĘTA"}
+
+
+def wczytaj_bloki(tekst: str) -> list[dict]:
+    """Plik treści: lista bloków albo obiekt z `bloki` (tak jak oddaje `tresc --do`). Każdy blok musi mieć `id` i `typ`."""
+    try:
+        dane = json.loads(tekst)
+    except json.JSONDecodeError as blad:
+        raise ZleWejscie(f"Plik treści to nie JSON: {blad}") from None
+    bloki = dane.get("bloki") if isinstance(dane, dict) else dane
+    if not isinstance(bloki, list) or not bloki:
+        raise ZleWejscie("Plik treści: oczekuję listy bloków albo obiektu {\"bloki\": [...]} (niepustej).")
+    zle = [i for i, b in enumerate(bloki, 1) if not isinstance(b, dict) or not b.get("id") or not b.get("typ")]
+    if zle:
+        raise ZleWejscie(f"Bloki bez `id` albo `typ`: pozycje {', '.join(map(str, zle))}.")
+    ids = [b["id"] for b in bloki]
+    if len(ids) != len(set(ids)):
+        raise ZleWejscie("Powtórzone `id` bloków — każdy blok musi mieć własne.")
+    return bloki
+
+
+def _rdzen(b: dict) -> str:
+    return json.dumps({k: b.get(k) for k in ("typ", "wariant", "nazwa", "pola")}, ensure_ascii=False, sort_keys=True)
+
+
+def roznica(stare: list[dict], nowe: list[dict]) -> dict:
+    """Różnica bloków po `id`: dodane, zmienione, usunięte, bez zmian, czy zmieniła się kolejność."""
+    s = {b.get("id"): b for b in stare}
+    n = {b.get("id"): b for b in nowe}
+    wspolne = [i for i in n if i in s]
+    return {"dodane": [i for i in n if i not in s], "usuniete": [i for i in s if i not in n],
+            "zmienione": [i for i in wspolne if _rdzen(s[i]) != _rdzen(n[i])],
+            "bez_zmian": [i for i in wspolne if _rdzen(s[i]) == _rdzen(n[i])],
+            "kolejnosc": [i for i in [b.get("id") for b in stare] if i in n] != [i for i in n if i in s]}
+
+
+def linie_roznicy(r: dict) -> list[str]:
+    out = [f"Różnica bloków: dodane {len(r['dodane'])}, zmienione {len(r['zmienione'])}, usunięte {len(r['usuniete'])}, "
+           f"bez zmian {len(r['bez_zmian'])}" + (", ZMIENIONA KOLEJNOŚĆ" if r["kolejnosc"] else "")]
+    for etykieta, klucz in (("+", "dodane"), ("~", "zmienione"), ("-", "usuniete")):
+        out.extend(f"  {etykieta} {i}" for i in r[klucz])
+    return out
+
+
+def bez_zmian(r: dict) -> bool:
+    return not (r["dodane"] or r["usuniete"] or r["zmienione"] or r["kolejnosc"])
+
+
+def wybierz_wersje(wersje: list[dict], numer: int) -> dict:
+    trafione = [w for w in wersje if (w.get("numer") or w.get("wersja")) == numer]
+    if not trafione:
+        raise ZleWejscie(f"Nie ma wersji {numer}. Lista: sf-kit strony <serwis> wersje <podstrona>")
+    return trafione[0]
+
+
+def aktualne_wydanie(publikacje: list[dict]) -> dict | None:
+    aktualne = [p for p in publikacje if p.get("aktualne")]
+    if aktualne:
+        return aktualne[0]
+    gotowe = [p for p in publikacje if p.get("status") == "gotowa"]
+    return gotowe[0] if gotowe else None
+
+
+def nowe_wydanie(przed: list[dict], po: list[dict]) -> dict | None:
+    """Wydanie, którego nie było przed zleceniem (polling po 504 / braku odpowiedzi)."""
+    znane = {str(p.get("id")) for p in przed}
+    nowe = [p for p in po if str(p.get("id")) not in znane]
+    return nowe[0] if nowe else None
+
+
+def tresc_sladu(*, akcja: str, serwis: dict, org: str, wynik: dict | None, podglad: dict | None,
+                przed: dict | None, plik_przed: str | None, ponowienie: str | None) -> str:
+    """Wpis na sprawie (Q1 b): co zmieniono, id publikacji, plik „przed”, jak cofnąć. Bez treści stron i danych osób."""
+    opis = {"wydaj": "wydanie serwisu (publikacja na żywą domenę)",
+            "przywroc-wydanie": "cofnięcie serwisu do składu wcześniejszego wydania",
+            "wycofaj": "WYCOFANIE serwisu: publiczny adres zgaszony (treść w bazie została)"}[akcja]
+    w = wynik or {}
+    linie = [f"## Strony: {opis} · {serwis.get('slug')} · {pomiar_stron.czysta_domena(serwis.get('domena')) or '—'}",
+             "", "**Sedno**",
+             f"- Kit (`sf-kit strony {serwis.get('slug')} {akcja}`), Organizacja `{org}`. "
+             f"Wynik: status **{w.get('status') or 'nieznany'}**, publikacja `{w.get('id') or '—'}`."]
+    if w.get("blad"):
+        linie.append(f"- Błąd budowy z SF: {str(w['blad'])[:300]} — odwiedzający widzą poprzednie wydanie.")
+    if podglad:
+        p = podglad.get("podsumowanie") or {}
+        zmiany = [s for s in podglad.get("strony") or [] if s.get("wejdzie")]
+        linie.append(f"- Co weszło: {p.get('wejdzie', 0)} stron (nowe {p.get('nowe', 0)}, usunięte {p.get('usuniete', 0)}):")
+        linie.extend(f"  - {_STAN_W_WYDANIU.get(s.get('stan'), s.get('stan'))} `{s.get('sciezka')}` "
+                     f"(zmienionych bloków {s.get('blokow_zmienionych', 0)})" for s in zmiany[:40])
+    linie += ["", "**Jak cofnąć**"]
+    if przed and przed.get("id"):
+        linie.append(f"- Poprzednie wydanie: `{przed.get('id')}` z {_kiedy(przed.get('zlecona_at'))}. Cofnięcie "
+                     f"(pages:admin): `sf-kit --org {org} strony {serwis.get('slug')} przywroc-wydanie {przed.get('id')} "
+                     f"--sprawa <ta sprawa>`")
+    else:
+        linie.append("- Nie było wcześniejszego wydania — cofnięcie = `wycofaj` (gasi adres).")
+    if ponowienie:
+        linie.append(f"- Ponowne włączenie: {ponowienie}")
+    if plik_przed:
+        linie.append(f"- Stan „przed” (podgląd wydania i lista wydań) zapisany lokalnie u wykonawcy: `{plik_przed}`")
+    return "\n".join(linie)
 
 
 class ZleWejscie(ValueError):

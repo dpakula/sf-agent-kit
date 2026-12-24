@@ -640,6 +640,63 @@ class Klient:
         odp = self._wywolaj("GET", f"rozmowy-czatu?{urllib.parse.urlencode(parametry)}")
         return odp if isinstance(odp, dict) else {"pozycje": [], "razem": 0}
 
+    # ── moduł Stron, etap B: zapis treści i wydania (ADVERTPR-1435; trasy PROD c5860555) ─────────────────────────
+
+    def _sites(self, site_id: str, pod: str) -> str:
+        return f"sites/{urllib.parse.quote(site_id, safe='')}/{pod.lstrip('/')}"
+
+    def waliduj_blok(self, site_id: str, blok: dict) -> dict:
+        """`POST /sites/{id}/bloki/waliduj` — bez zapisu; 200 z `poprawny` (nie 422)."""
+        odp = self._wywolaj("POST", self._sites(site_id, "bloki/waliduj"), cialo={"blok": blok})
+        return odp if isinstance(odp, dict) else {"poprawny": False, "blad": "nieoczekiwana odpowiedź"}
+
+    def zapisz_tresc_strony(self, site_id: str, page_id: str, bloki: list, *, notatka: str | None = None,
+                            etag: str | None = None) -> dict:
+        """`PUT …/pages/{p}/tresc` — PEŁNA lista bloków = nowa wersja robocza (strona w sieci bez zmian).
+        `etag` z odczytu → `If-Match`: gdy ktoś zmienił treść w międzyczasie, SF odda 409, a nie nadpisze."""
+        cialo: dict = {"bloki": bloki}
+        if notatka:
+            cialo["notatka"] = notatka[:300]
+        odp = self._wywolaj("PUT", self._sites(site_id, f"pages/{urllib.parse.quote(page_id, safe='')}/tresc"),
+                            cialo=cialo, dodatkowe={"If-Match": etag} if etag else None)
+        return odp if isinstance(odp, dict) else {}
+
+    def zatwierdz_strone(self, site_id: str, page_id: str) -> dict:
+        """`POST …/pages/{p}/publikuj` — ZATWIERDZA wersję roboczą (wejdzie do najbliższego wydania)."""
+        odp = self._wywolaj("POST", self._sites(site_id, f"pages/{urllib.parse.quote(page_id, safe='')}/publikuj"))
+        return odp if isinstance(odp, dict) else {}
+
+    def przywroc_wersje_strony(self, site_id: str, page_id: str, wersja_id: str, *, etag: str | None = None) -> dict:
+        """`POST …/pages/{p}/przywroc` — wskazana wersja wraca jako NOWA wersja robocza (bieżący szkic zostaje)."""
+        cialo: dict = {"wersja_id": wersja_id}
+        if etag:
+            cialo["wersja_bazowa"] = etag
+        odp = self._wywolaj("POST", self._sites(site_id, f"pages/{urllib.parse.quote(page_id, safe='')}/przywroc"),
+                            cialo=cialo)
+        return odp if isinstance(odp, dict) else {}
+
+    def wydaj_serwis(self, site_id: str, *, kiedy: str | None = None) -> dict:
+        """`POST …/publish` (teraz) albo `POST …/publikacje/zaplanuj` (`kiedy`, ISO) — wydanie z wersji ZATWIERDZONYCH.
+        Budowa trwa minuty: brak odpowiedzi / 504 NIE znaczy błędu — stan czyta się z `publications`."""
+        if kiedy:
+            odp = self._wywolaj("POST", self._sites(site_id, "publikacje/zaplanuj"),
+                                cialo={"kiedy": kiedy, "zakres": "cala", "tryb": "wewnetrzny"})
+        else:
+            odp = self._wywolaj("POST", self._sites(site_id, "publish"), cialo={"tryb": "wewnetrzny"})
+        return odp if isinstance(odp, dict) else {}
+
+    def przywroc_wydanie(self, site_id: str, publikacja_id: str) -> dict:
+        """`POST …/publications/{pid}/przywroc` (pages:admin) — serwis ze SKŁADU wskazanego wydania (nowy wpis)."""
+        odp = self._wywolaj("POST", self._sites(site_id, f"publications/{urllib.parse.quote(publikacja_id, safe='')}"
+                                                         f"/przywroc"))
+        return odp if isinstance(odp, dict) else {}
+
+    def wycofaj_serwis(self, site_id: str) -> dict:
+        """`POST …/publications/wycofaj` (pages:admin) — GASI CAŁY publiczny adres serwisu. Treść zostaje w bazie;
+        ponowne włączenie = wydanie (`publish`)."""
+        odp = self._wywolaj("POST", self._sites(site_id, "publications/wycofaj"))
+        return odp if isinstance(odp, dict) else {}
+
     def konta_kanalu(self, kanal: str) -> list[dict]:
         """`GET /kanaly/konta?kanal=` (SF-393) — konta kanału widoczne dla pytającego (konto Organizacji: rola odczyt).
 

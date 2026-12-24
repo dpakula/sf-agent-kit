@@ -1,6 +1,6 @@
 ---
-description: "Moduł Stron, odczyt: serwisy, podstrony, treść, wersje, wydania, co wejdzie do wydania, stan w sieci, manifest, zgody, analityka"
-argument-hint: "[serwis] [podstrony|tresc|wersje|publikacje|stan|wydanie|manifest|zgody|analityka|nawigacja] [podstrona] [--statystyki] [--do PLIK] [--json]"
+description: "Moduł Stron: odczyt (serwisy, podstrony, treść, wersje, wydania, co wejdzie, stan) oraz zapis treści, zatwierdzenie i wydanie ze śladem w sprawie"
+argument-hint: "[serwis] [akcja] [podstrona|id] [--z PLIK] [--notatka T] [--wersja N] [--sprawa NR] [--o ISO] [--sucho] [--potwierdzam] [--statystyki] [--do PLIK] [--json]"
 allowed-tools: "Bash(sf-kit:*), PowerShell(sf-kit *)"
 disable-model-invocation: true
 ---

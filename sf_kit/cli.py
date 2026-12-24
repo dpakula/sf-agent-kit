@@ -5434,10 +5434,17 @@ def polecenie_strony(args) -> int:
     """
     from . import strony_modul as sm
     akcja = (args.akcja or "").strip().lower() or None
-    if akcja and akcja not in sm.AKCJE:
-        print(f"Nieznana akcja „{args.akcja}”. Dostępne: {', '.join(sm.AKCJE)}.", file=sys.stderr)
+    if akcja and akcja not in sm.AKCJE and akcja not in sm.ZAPISY:
+        print(f"Nieznana akcja „{args.akcja}”. Odczyt: {', '.join(sm.AKCJE)}; zapis: tresc --z, "
+              f"{', '.join(sm.ZAPISY)}.", file=sys.stderr)
         return 2
-    if akcja and sm.AKCJE[akcja][1] and not args.cel:
+    zapis = akcja in sm.ZAPISY or (akcja == "tresc" and getattr(args, "z", None))
+    if zapis:
+        blad = _strony_zle_wejscie_zapisu(akcja, args)
+        if blad:
+            print(blad, file=sys.stderr)
+            return 2
+    elif akcja and sm.AKCJE[akcja][1] and not args.cel:
         print(f"Akcja {akcja} potrzebuje podstrony: sf-kit strony <serwis> {akcja} <ścieżka|slug|id>", file=sys.stderr)
         return 2
     if args.statystyki and akcja != "zgody":
@@ -5464,6 +5471,8 @@ def polecenie_strony(args) -> int:
             return _wynik(serwisy, sm.linie_serwisow(serwisy))
         s = sm.znajdz_serwis(serwisy, args.serwis)
         sid = str(s["id"])
+        if zapis:
+            return _strony_zapis(klient, org, s, akcja, args)
         if not akcja:
             karta = klient.odczyt_serwisu(sid) or s
             return _wynik(karta, sm.linie_karty(karta))
@@ -5494,6 +5503,180 @@ def polecenie_strony(args) -> int:
         else:
             print(f"SF odmówił ({blad.kod}): {blad}", file=sys.stderr)
         return 1
+
+
+def _strony_zle_wejscie_zapisu(akcja: str, args) -> str | None:
+    """Sprawdzenia etapu B PRZED jakimkolwiek żądaniem do SF (kod 2)."""
+    from . import strony_modul as sm
+    if akcja == "tresc" and not Path(args.z).expanduser().is_file():
+        return f"Nie ma pliku {args.z}."
+    if akcja in ("tresc", "zatwierdz", "przywroc") and not args.cel:
+        return f"Akcja {akcja} potrzebuje podstrony: sf-kit strony <serwis> {akcja} <ścieżka|slug|id> …"
+    if akcja == "przywroc" and not getattr(args, "wersja", None):
+        return "przywroc: podaj --wersja N (numer z `sf-kit strony <serwis> wersje <podstrona>`)."
+    if akcja == "przywroc-wydanie" and not args.cel:
+        return "przywroc-wydanie: podaj id wydania (z `sf-kit strony <serwis> publikacje`)."
+    if sm.ZAPISY.get(akcja) and not getattr(args, "sprawa", None):
+        return (f"{akcja} zmienia żywą stronę klienta — podaj --sprawa <numer>: Kit dopisze do niej, co zmieniono, id "
+                f"publikacji i jak cofnąć (decyzja koordynatora 24.12, Q1 b).")
+    if akcja == "wycofaj" and not getattr(args, "potwierdzam", False) and not getattr(args, "sucho", False):
+        return ("wycofaj GASI CAŁY publiczny adres serwisu (treść zostaje w bazie). Jeśli o to chodzi, dodaj --potwierdzam. "
+                "Cofnięcie do wcześniejszego wydania to `przywroc-wydanie <id>`, nie `wycofaj`.")
+    if getattr(args, "o", None) and akcja != "wydaj":
+        return "--o (plan wydania) tylko z akcją wydaj."
+    return None
+
+
+def _strony_zapis(klient, org, s: dict, akcja: str, args) -> int:
+    """ADVERTPR-1435 etap B: treść (`tresc --z`), zatwierdzenie, przywrócenie wersji, wydanie, cofnięcie, wycofanie.
+    Każdy zapis ma `--sucho` i kończy się odczytem skutku. Wydanie/cofnięcie/wycofanie: wpis na `--sprawa` (Q1 b)."""
+    import time
+    from datetime import datetime, timezone
+    from . import strony_modul as sm
+    sid, slug = str(s["id"]), s.get("slug")
+    sucho = getattr(args, "sucho", False)
+    sprawa = None
+    if sm.ZAPISY.get(akcja):
+        try:
+            sprawa = asystent.znajdz_sprawe(klient, args.sprawa)
+        except (ValueError, BladAPI) as blad:
+            print(f"Nie znalazłem sprawy {args.sprawa} — nic nie zmieniłem: {blad}", file=sys.stderr)
+            return 1
+
+    if akcja in ("tresc", "zatwierdz", "przywroc"):
+        podstrony = klient.odczyt_serwisu(sid, sm.AKCJE["podstrony"][0]) or []
+        p = sm.znajdz_podstrone(podstrony, args.cel)
+        pid = str(p["id"])
+        pq = urllib.parse.quote(pid, safe="")
+        if akcja == "tresc":
+            nowe = sm.wczytaj_bloki(Path(args.z).expanduser().read_text(encoding="utf-8"))
+            teraz = klient.odczyt_serwisu(sid, f"pages/{pq}/tresc") or {}
+            r = sm.roznica(teraz.get("bloki") or [], nowe)
+            print(f"{p.get('sciezka')}: zapis treści z {args.z} (wersja bazowa {teraz.get('wersja_id') or '—'})")
+            print("\n".join(sm.linie_roznicy(r)))
+            if sm.bez_zmian(r):
+                print("Bez zmian — nic nie zapisuję.")
+                return 0
+            bledy = []
+            for b in nowe:
+                if b.get("id") in r["dodane"] or b.get("id") in r["zmienione"]:
+                    w = klient.waliduj_blok(sid, b)
+                    if not w.get("poprawny"):
+                        opis = "; ".join(str(x.get("komunikat") or x.get("msg") or x) for x in w.get("bledy") or []) \
+                            or w.get("blad") or "niepoprawny"
+                        bledy.append(f"  ✗ {b.get('id')} ({b.get('typ')}): {opis}")
+            if bledy:
+                print("Walidacja SF odrzuca bloki — nic nie zapisuję:\n" + "\n".join(bledy), file=sys.stderr)
+                return 1
+            print("Walidacja SF: zmienione i dodane bloki poprawne.")
+            if sucho:
+                print("Na sucho — nic nie zapisałem.")
+                return 0
+            try:
+                wynik = klient.zapisz_tresc_strony(sid, pid, nowe, notatka=args.notatka, etag=teraz.get("etag"))
+            except BladAPI as blad:
+                if blad.kod == 409:
+                    print("Ktoś zmienił treść tej strony w międzyczasie (409) — nic nie nadpisałem. Pobierz aktualną "
+                          "(`tresc … --do`), nanieś zmiany i spróbuj ponownie.", file=sys.stderr)
+                    return 1
+                raise
+            po = klient.odczyt_serwisu(sid, f"pages/{pq}/tresc") or {}
+            if str(po.get("wersja_id")) != str(wynik.get("id")):
+                print(f"UWAGA: po zapisie SF pokazuje wersję {po.get('wersja_id')}, a zapisano {wynik.get('id')}.",
+                      file=sys.stderr)
+                return 3
+            print(f"✓ Nowa wersja robocza v{wynik.get('wersja')} ({wynik.get('id')}). Strona w sieci BEZ ZMIAN.")
+            print(f"Dalej: sf-kit --org {org.slug} strony {slug} zatwierdz {p.get('sciezka')}  → potem  "
+                  f"strony {slug} wydaj --sprawa <nr>")
+            return 0
+        if akcja == "zatwierdz":
+            teraz = klient.odczyt_serwisu(sid, f"pages/{pq}/tresc") or {}
+            print(f"{p.get('sciezka')}: zatwierdzenie wersji {teraz.get('wersja_id') or '—'} "
+                  f"({'już opublikowana' if teraz.get('opublikowana') else 'robocza'}).")
+            if sucho:
+                print("Na sucho — nic nie zatwierdziłem.")
+                return 0
+            wynik = klient.zatwierdz_strone(sid, pid)
+            print(f"✓ Zatwierdzona v{wynik.get('wersja')} — wejdzie do najbliższego wydania (strona w sieci jeszcze "
+                  f"bez zmian). Podgląd: sf-kit --org {org.slug} strony {slug} wydanie")
+            return 0
+        wersje = klient.odczyt_serwisu(sid, f"pages/{pq}/wersje") or []
+        w = sm.wybierz_wersje(wersje, int(args.wersja))
+        teraz = klient.odczyt_serwisu(sid, f"pages/{pq}/tresc") or {}
+        print(f"{p.get('sciezka')}: przywrócenie v{args.wersja} ({w.get('id')}) jako NOWEJ wersji roboczej.")
+        if sucho:
+            print("Na sucho — nic nie przywróciłem.")
+            return 0
+        wynik = klient.przywroc_wersje_strony(sid, pid, str(w["id"]), etag=teraz.get("etag"))
+        print(f"✓ Nowa wersja robocza v{wynik.get('wersja')} z treścią v{args.wersja}. Strona w sieci BEZ ZMIAN — "
+              f"dalej zatwierdz i wydaj.")
+        return 0
+
+    # wydaj / przywroc-wydanie / wycofaj — żywa strona, ślad w sprawie (Q1 b)
+    publikacje_przed = klient.odczyt_serwisu(sid, "publications") or []
+    przed = sm.aktualne_wydanie(publikacje_przed)
+    podglad = klient.odczyt_serwisu(sid, "wydanie/podglad") if akcja == "wydaj" else None
+    if podglad:
+        print("\n".join(sm.linie_wydania(podglad)))
+        if (podglad.get("podsumowanie") or {}).get("wejdzie", 0) == 0 and not args.o:
+            print("Nic nowego nie wejdzie do wydania (zatwierdź najpierw podstrony) — nie zlecam.")
+            return 0
+    elif akcja == "przywroc-wydanie":
+        print(f"Cofnięcie {slug} do składu wydania {args.cel} (bieżące: {(przed or {}).get('id') or '—'}).")
+    else:
+        print(f"WYCOFANIE {slug}: publiczny adres {pomiar_stron.czysta_domena(s.get('domena')) or '—'} przestanie "
+              f"działać. Treść zostaje w bazie; ponowne włączenie = wydaj.")
+    if sucho:
+        print("Na sucho — nic nie zleciłem, nic nie dopisałem do sprawy.")
+        return 0
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    plik_przed = Path.cwd() / f"strony-{slug}-przed-{akcja}-{stamp}.json"
+    try:
+        plik_przed.write_text(json.dumps({"publikacje": publikacje_przed, "podglad": podglad, "aktualne": przed},
+                                         ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8")
+    except OSError:
+        plik_przed = None
+    wynik = None
+    try:
+        if akcja == "wydaj":
+            wynik = klient.wydaj_serwis(sid, kiedy=args.o)
+        elif akcja == "przywroc-wydanie":
+            wynik = klient.przywroc_wydanie(sid, args.cel)
+        else:
+            wynik = klient.wycofaj_serwis(sid)
+    except BrakOdpowiedzi:
+        print("SF nie odpowiedział w czasie — budowa trwa (to nie błąd). Czekam na wynik w liście wydań…")
+    except BladAPI as blad:
+        if blad.kod != 504:
+            raise
+        print("504 z bramy — budowa trwa dalej (to nie błąd). Czekam na wynik w liście wydań…")
+    if akcja != "wycofaj" and (wynik is None or wynik.get("status") not in sm.STATUSY_KONCOWE):
+        koniec = time.monotonic() + max(0, int(getattr(args, "czekaj_s", 600) or 0))
+        while time.monotonic() < koniec:
+            po = klient.odczyt_serwisu(sid, "publications") or []
+            kandydat = (next((x for x in po if str(x.get("id")) == str((wynik or {}).get("id"))), None)
+                        if wynik and wynik.get("id") else sm.nowe_wydanie(publikacje_przed, po))
+            if kandydat:
+                wynik = kandydat
+                if kandydat.get("status") in sm.STATUSY_KONCOWE:
+                    break
+            time.sleep(15)
+    status = (wynik or {}).get("status") or "nieznany"
+    print(f"Wynik: {status} · publikacja {(wynik or {}).get('id') or '—'}"
+          + (f" · błąd: {wynik.get('blad')}" if (wynik or {}).get("blad") else ""))
+    tresc = sm.tresc_sladu(akcja=akcja, serwis=s, org=org.slug, wynik=wynik, podglad=podglad, przed=przed,
+                           plik_przed=str(plik_przed) if plik_przed else None,
+                           ponowienie=f"`sf-kit --org {org.slug} strony {slug} wydaj --sprawa <ta sprawa>`"
+                           if akcja == "wycofaj" else None)
+    try:
+        klient.wpis(str(sprawa["id"]), tresc)
+        print(f"✓ Ślad na sprawie {asystent.numer_sprawy(sprawa)}.")
+    except BladAPI as blad:
+        print(f"UWAGA: zmiana JEST, ale wpisu na sprawie nie dopisałem ({blad}). Treść śladu:\n{tresc}", file=sys.stderr)
+        return 3
+    if status in ("gotowa", "zaplanowana", "wycofana"):
+        return 0
+    return 1 if status == "blad" else 3
 
 
 def polecenie_pomiar_stron(args) -> int:
@@ -7307,9 +7490,21 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                                        "do wydania, stan w sieci, manifest, zgody, analityka (ADVERTPR-1435)")
     st.add_argument("serwis", nargs="?", default=None, help="slug, domena, adres, nazwa albo id; bez — lista serwisów")
     st.add_argument("akcja", nargs="?", default=None,
-                    help="podstrony | tresc | wersje | publikacje | stan | wydanie | manifest | zgody | analityka | nawigacja")
-    st.add_argument("cel", nargs="?", default=None, help="podstrona (ścieżka /blog/, slug albo id) dla tresc i wersje")
+                    help="odczyt: podstrony | tresc | wersje | publikacje | stan | wydanie | manifest | zgody | analityka | "
+                         "nawigacja; zapis: tresc --z | zatwierdz | przywroc | wydaj | przywroc-wydanie | wycofaj")
+    st.add_argument("cel", nargs="?", default=None, help="podstrona (ścieżka /blog/, slug albo id); przy przywroc-wydanie "
+                                                         "— id wydania")
     st.add_argument("--statystyki", action="store_true", help="z akcją zgody: statystyki zgód")
+    st.add_argument("--z", default=None, metavar="PLIK", help="[redaktor] tresc: zapisz bloki z pliku jako NOWĄ wersję "
+                                                             "roboczą (strona w sieci bez zmian)")
+    st.add_argument("--notatka", default=None, help="tresc --z: notatka wersji (≤ 300 znaków)")
+    st.add_argument("--wersja", type=int, default=None, help="przywroc: numer wersji podstrony")
+    st.add_argument("--sprawa", default=None, help="wydaj / przywroc-wydanie / wycofaj: WYMAGANE — Kit dopisze tam ślad")
+    st.add_argument("--o", default=None, metavar="ISO", help="wydaj: zaplanuj na czas (np. 2026-12-27T06:00:00+01:00)")
+    st.add_argument("--potwierdzam", action="store_true", help="wycofaj: świadomie gaszę cały adres serwisu")
+    st.add_argument("--sucho", action="store_true", help="każdy zapis: pokaż, co by się stało, nic nie zmieniaj")
+    st.add_argument("--czekaj-s", dest="czekaj_s", type=int, default=600,
+                    help="wydaj: ile sekund czekać na koniec budowy po 504 (domyślnie 600)")
     st.add_argument("--do", default=None, metavar="PLIK", help="zapisz pełną odpowiedź JSON do pliku")
     st.add_argument("--json", action="store_true")
     st.set_defaults(funkcja=polecenie_strony)
