@@ -2696,17 +2696,38 @@ Kody wyjścia zapisu:
 
 ---
 
-#### Pliki w wydaniu: co z plikiem, którego nie używa żadna strona (szkielet, ADVERTPR-1762)
+#### Pliki w wydaniu: co z plikiem, którego nie używa żadna strona (ADVERTPR-1762)
 
 Pytanie (Michał, ADVERTPR-1762): czy plik w zasobach serwisu (obraz, PDF, font), do którego nie odwołuje się żadna
-podstrona, trafia do kolejnego wydania, czy z niego wypada.
+podstrona, trafia do kolejnego wydania, czy z niego wypada. Odpowiedź z kodu SF: borys-sf, 24.12.2026 (moduł Stron:
+budowa wydania, zasoby, dokumenty, przywracanie).
 
-**Odpowiedź w przygotowaniu:** borys-sf sprawdza to w kodzie wydania (zadanie 2634a644 na ADVERTPR-1762). Temat
-uzupełnię, gdy jego wpis się pojawi. Do tego czasu:
-- nie obiecuj klientowi ani usunięcia, ani zachowania takiego pliku;
-- plik potrzebny poza stronami (np. link w mailu, PDF w kampanii) zostaw podpięty do podstrony albo zapytaj na
-  ADVERTPR-1762, zanim wydasz serwis;
-- co weszło do wydania, pokazuje `sf-kit strony <serwis> wydaj --sprawa <nr>` (krok „co wejdzie”) i wpis na sprawie.
+**Jak jest:**
+- **Wydanie zabiera całą bibliotekę plików serwisu**, nie tylko pliki użyte na stronach. Nieużywany obraz albo PDF jest
+  w każdym kolejnym wydaniu, dopóki leży w bibliotece.
+- **Usunięcie pliku z biblioteki jest natychmiastowe i bez kosza.** Następne wydanie już go nie ma. Panel nie ostrzega,
+  że plik jest użyty w wersji roboczej, w historii wersji albo w ostatnich wydaniach.
+- **„Przywróć wydanie”** buduje stronę od nowa: treść z tamtej wersji, ale pliki z **bieżącej** biblioteki. Plik usunięty
+  po tamtym wydaniu zostawia puste miejsce.
+- **„Wycofaj”** zwraca poprzednie wydanie razem z jego plikami (SF trzyma 3 ostatnie wydania serwisu).
+- Wybranie innego pliku z biblioteki albo przywrócenie wersji strony działa po publikacji, dopóki plik jest w bibliotece.
+
+**Co mówić i robić:**
+- Klientowi: plik, którego nie używa żadna strona, **zostaje** w wydaniach, dopóki ktoś go nie usunie z biblioteki.
+  Nie trzeba go „przypinać” do podstrony.
+- Przed usunięciem pliku sprawdź, czy nie jest użyty (strony, wersje, linki w mailach i kampaniach). Usuniętego pliku
+  nie przywróci ani „Przywróć wydanie”, ani SF.
+- Plik potrzebny poza stronami (PDF w kampanii, link w mailu) zostaw w bibliotece. Jego adres podaj po sprawdzeniu, że
+  otwiera się w opublikowanym serwisie (niżej).
+
+**Znana luka (stan 24.12.2026): PDF z biblioteki pod złym adresem.** Panel wstawia do treści adres
+`/assets/dok/<id>.pdf`, a budowa wydania kładzie PDF gdzie indziej. Na danych testowych link do wgranego PDF daje 404
+w opublikowanej stronie i w podglądzie. Seweryn sprawdza serwisy na PROD; poprawkę proponuje borys-sf. Do tego czasu:
+po wydaniu serwisu z PDF-em otwórz link w przeglądarce, zanim przekażesz go klientowi. Obrazy tej luki nie mają.
+
+Propozycja zespołu SF (jeszcze nie zrobiona): miękkie usuwanie. „Usuń” chowa plik z listy, a SF sprząta go dopiero
+wtedy, gdy nie wskazuje go żadna wersja strony ani żadne zachowane wydanie. Panel ma wtedy pokazywać, gdzie plik jest
+użyty.
 
 ### 10j. Katalog lustra sklepu — `sklep-lustro --katalog` (ADVERTPR-1772, 0.25.18)
 

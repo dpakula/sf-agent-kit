@@ -213,15 +213,21 @@ class TestPomocLogowanie0251(unittest.TestCase):
             self.assertNotIn(zle, tekst.lower(), zle)
 
     def test_strony_pliki_w_wydaniu_szkielet(self):
-        """0.25.20: pytanie Michała (ADVERTPR-1762) ma temat; do wpisu borysa szkielet bez obietnic."""
+        """0.25.20 szkielet → 0.25.22: odpowiedź borysa z kodu (c3725da7): wydanie bierze całą bibliotekę, usunięcie bez
+        kosza, przywrócenie z bieżącej biblioteki, wycofanie z kosza (3), luka PDF pod `/assets/dok/`."""
         from pathlib import Path
         from sf_kit import przeglad
         agent_md = przeglad.czytaj_agent_md(Path(__file__).resolve().parent.parent / "AGENT.md")
         trafione = przeglad.temat(agent_md, "pliki w wydaniu")
         self.assertEqual(len(trafione), 1, [t for t, _ in trafione])
         tekst = " ".join(trafione[0][1].split())
-        for fraza in ("ADVERTPR-1762", "2634a644", "Odpowiedź w przygotowaniu", "nie obiecuj klientowi"):
+        for fraza in ("ADVERTPR-1762", "Wydanie zabiera całą bibliotekę plików serwisu",
+                      "Usunięcie pliku z biblioteki jest natychmiastowe i bez kosza",
+                      "pliki z **bieżącej** biblioteki", "3 ostatnie wydania", "**zostaje** w wydaniach",
+                      "`/assets/dok/<id>.pdf`", "otwórz link w przeglądarce"):
             self.assertIn(fraza, tekst, fraza)
+        for zle in ("Odpowiedź w przygotowaniu", "(szkielet", "nie obiecuj klientowi ani usunięcia"):
+            self.assertNotIn(zle, tekst, zle)
         strony = "\n".join(tr for _, tr in przeglad.temat(agent_md, "10i. Strony"))
         self.assertIn("Pliki w wydaniu", strony, "szkielet siedzi w § 10i (pomoc strony)")
 
