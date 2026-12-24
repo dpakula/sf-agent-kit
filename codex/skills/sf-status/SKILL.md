@@ -2,7 +2,7 @@
 name: "sf-status"
 description: "Kim jestem w SF: konto, klucz, Organizacje, uprawnienia"
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.15; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.16; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit whoami …` (argumenty z prośby człowieka)
 

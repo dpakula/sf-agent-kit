@@ -194,8 +194,8 @@ class TestZapis(ZAtrapa):
 
     def test_wpis_nieudany_kod_3(self):
         self.kl.wpis_pada = BladAPI("403", kod=403)
-        kod, _, err = self.wolaj("zgody-ui", sprawa="A-9", z=self.plik({"tryb": "modal"}))
-        self.assertEqual(kod, 3)
+        kod, out, err = self.wolaj("zgody-ui", sprawa="A-9", z=self.plik({"tryb": "modal"}))
+        self.assertEqual(kod, 3, out + err)
         self.assertIn("zmiana JEST", err)
 
 

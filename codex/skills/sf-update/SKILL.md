@@ -2,7 +2,7 @@
 name: "sf-update"
 description: "Zaktualizuj Kita do wydania wskazanego przez SF"
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.15; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.16; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit update …` (argumenty z prośby człowieka; składnia: `[--check]`)
 

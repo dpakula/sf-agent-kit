@@ -2,6 +2,18 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.16 (wydanie, data = dzień tagu) — moduł Stron, etap C: ustawienia serwisu (ADVERTPR-1435)
+
+- **`sf-kit strony <serwis> …` zmienia ustawienia serwisu** (administrator stron, zawsze `--sprawa`):
+  - okno zgód: wygląd (`zgody-ui`), teksty, kategorie, narzędzia pomiaru (GTM, piksele), tryb consent mode;
+  - analityka (`analityka --z`);
+  - menu (`nawigacja --z`);
+  - manifest szablonu (`manifest-import`, `manifest-aktywuj <id>`).
+- Przed zmianą Kit zapisuje plik „przed” i, gdzie się da, gotowy plik cofnięcia. Po zmianie dopisuje do sprawy, co
+  zmieniono, kiedy działa (zgody i analityka od razu, menu i manifest po wydaniu) i jak to cofnąć.
+- Rzeczy, które potwierdza tylko człowiek w panelu (consent mode „zaawansowany”, zdarzenia bez zgody), Kit odrzuca od
+  razu z wyjaśnieniem. Pola i pułapki: `sf-kit kontrakt strony-ustawienia`.
+
 ## 0.25.15 (wydanie, data = dzień tagu) — `sf-kit start` nie nadpisuje cudzej tożsamości
 
 - **`sf-kit start` (także `--katalog`) sprawdza, czyj jest katalog**, zanim zapisze `CLAUDE.md` / `AGENTS.md` /

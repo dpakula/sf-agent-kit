@@ -3,7 +3,7 @@ name: "sf-dziennik"
 description: "Dziennik pracy agenta dziś: praca, czekanie, przestój i zadania (czytnik floty wskazany jawnie) — to samo co /skill:sf-work-log"
 disable-model-invocation: true
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.15; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.16; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit dziennik $ARGUMENTS`
 
