@@ -196,6 +196,21 @@ class TestPomocLogowanie0251(unittest.TestCase):
         self.assertIn("`POST /auth/login` (e-mail + hasło) i `POST /auth/verify-code` (starszy kod e-mailem) — wyzwanie "
                       "zwrócą po wgraniu hotfiksu SF-752", tekst)
 
+    def test_temat_2fa_zdania_bezpieczenstwa(self):
+        """Bramka 0.25.20 seweryna (accb15d6): T1, T2, T4, T6, T7 przeżyły — zdania, od których zależy, co agent powie."""
+        from pathlib import Path
+        from sf_kit import przeglad
+        agent_md = przeglad.czytaj_agent_md(Path(__file__).resolve().parent.parent / "AGENT.md")
+        tekst = " ".join("\n".join(tr for _, tr in przeglad.temat(agent_md, "2fa")).replace("\n>", "\n").split())
+        for fraza in ("(borys, `931b927b`, bramka zielona, czeka na wgranie)",           # T1: hotfix NIE wgrany
+                      "Bramka czerwona: kod zapasowy 2FA działa więcej niż raz",          # T2
+                      "Kto już ma 2FA, nie wyłącza go.",                                  # T4
+                      "Limit: 5 prób na 5 minut, potem 429",                              # T6
+                      "(borys, gałąź `sf752-require-2fa`, za flagą)"):                    # T7
+            self.assertIn(fraza, tekst, fraza)
+        for zle in ("hotfix wgrany", "niech go wyłączy", "domyślnie włączon"):
+            self.assertNotIn(zle, tekst.lower(), zle)
+
     def test_strony_pliki_w_wydaniu_szkielet(self):
         """0.25.20: pytanie Michała (ADVERTPR-1762) ma temat; do wpisu borysa szkielet bez obietnic."""
         from pathlib import Path
