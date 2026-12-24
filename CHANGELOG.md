@@ -2,6 +2,16 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.19 (wydanie, data = dzień tagu) — pomoc „logowanie i bezpieczeństwo konta” (SF-752)
+
+- **`sf-kit pomoc logowanie`** opisuje bezpieczeństwo konta SF: jakie są metody logowania, jak włączyć 2FA i klucz
+  dostępu, czym różnią się dwa rodzaje kodów zapasowych, jak działają zaufane urządzenia i sesje, co powiedzieć
+  użytkownikowi w sześciu typowych sytuacjach i jak odzyskać konto po utracie 2FA.
+- Poprawione trasy z 0.25.11 (ponowne potwierdzenie i włączanie 2FA) — teraz zgodne z SF. Opis mówi też wprost, czego
+  panel SF dziś nie umie (luki zgłoszone zespołowi SF).
+- `sklep-lustro`: produkt bez stanu to „stan nieznany”; nieznana integracja kończy się błędem; z zamówień w kartach
+  Kit wypisuje tylko pola z listy dozwolonych.
+
 ## 0.25.18 (wydanie, data = dzień tagu) — katalog sklepu w `sklep-lustro` (ADVERTPR-1772)
 
 - **`sf-kit sklep-lustro --liczby`** pokazuje, ile produktów i wariantów ma katalog sklepu w SF (razem i aktywnych), ile
