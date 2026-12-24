@@ -199,6 +199,19 @@ class TestZapis(ZAtrapa):
         self.assertIn("zmiana JEST", err)
 
 
+class TestPomoc(unittest.TestCase):
+    def test_pomoc_opisuje_format_kazdej_akcji_z_pliku(self):
+        """Agata 24.12 15:46: pomoc Kita do etapu C — każda akcja z `--z` ma w § 10i przykład pliku."""
+        from sf_kit import przeglad
+        md = przeglad.czytaj_agent_md(Path(cli.__file__).resolve().parent.parent / "AGENT.md")
+        tekst = "\n".join(t for _, t in przeglad.temat(md, "Strony: serwisy"))
+        self.assertIn("Format plików `--z` (etap C)", tekst)
+        for akcja in sm.Z_PLIKU:
+            self.assertIn(f"| `{akcja}` | `{{", tekst, akcja)
+        for akcja in ("zgody-consent-mode", "manifest-import", "manifest-aktywuj"):
+            self.assertIn(akcja, tekst)
+
+
 class TestKlient(unittest.TestCase):
     def test_trasy_i_query(self):
         k = Klient.__new__(Klient)

@@ -2558,6 +2558,22 @@ sf-kit --org garaz-spa strony garaz-spa manifest-aktywuj <manifest_id> --sprawa 
 - **Consent mode „zaawansowany”** i **analityka `tryb_zgody: zawsze`** potwierdza tylko osoba w panelu SF. Kit
   kluczem API tego nie zrobi i mówi to przed żądaniem.
 
+**Format plików `--z` (etap C).** Każdy plik to obiekt JSON. Pole pominięte znaczy „bez zmian”. Zacznij od odczytu
+(`strony <serwis> zgody --json`, `… analityka --json`, `… nawigacja --json`), żeby widzieć stan obecny.
+
+| akcja | przykład pliku | uwagi |
+|---|---|---|
+| `zgody-ui` | `{"tryb": "modal", "odmowa": "tylko_niezbedne", "akcent": "rownorzedne"}` | `tryb`: `pasek` albo `modal`. `odmowa`: `domyslna`, `odrzuc_wszystkie` albo `tylko_niezbedne`. `akcent`: `rownorzedne` albo `akceptacja`. Oprócz tego `baner` (`dzis`, `A`–`D`), `znacznik_pozycja`, `telefon_przyciski`, `kolor_akcentu`, `kolor_napisu` (`auto`, `bialy`, `ciemny`), `dokumenty` (≤ 5 × `{"nazwa", "url"}`) |
+| `zgody-teksty` | `{"teksty": {"pl": {"wstep": "Używamy plików cookie…"}}, "ponow_pytanie": false}` | Języki: `pl` i `en`. Klucze: `tytul`, `wstep`, `polityka`, `ustawienia`, `wszystkie`, `zapisz`, `odrzuc`, `niezbedne` i inne z listy widgetu. Teksty są scalane per klucz, a `""` albo `null` przywraca tekst domyślny. `ponow_pytanie: true` sprawia, że odwiedzający zdecydują od nowa |
+| `zgody-kategorie` | `{"kategorie": [{"id": "analityka", "nazwa": {"pl": "Analityka"}, "opis": {"pl": "…"}}], "ponow_pytanie": false}` | Plik podaje **całą** listę (≤ 3), w kolejności z banera. Nowa kategoria zawsze wymusza ponowne pytanie |
+| `zgody-narzedzia` | `{"gtm": "GTM-ABC123", "meta_piksele": ["288448299048107"], "google_ads": ["AW-123456789"]}` | `""` albo `[]` usuwa. Wzorce: `GTM-…`, `AW-…`, piksel Meta to same cyfry. Identyfikator spoza wzorca daje 422 z nazwą pola. Do tego `openai_piksel`, `rejestr`, `polityka` |
+| `analityka` | `{"pomiar_wlasny": true, "meta_pixel_id": "288448299048107"}` | Pola: `meta_pixel_id`, `ads`, `tryb_zgody` (`za_zgoda`), `capi_wlaczony`, `meta_tryb_testowy`, `meta_test_event_code`, `pomiar_wlasny`. `""` albo `null` przy identyfikatorze usuwa go. `tryb_zgody: zawsze` ustawia tylko człowiek w panelu |
+| `nawigacja` | `{"menu": [{"etykieta": "Blog", "href": "/blog/"}]}` albo `{"nawigacja": {…}}` | Kształt jak w `strony <serwis> nawigacja --json` (pole `nawigacja`). Wersję bazową manifestu Kit dokłada sam |
+
+`zgody-consent-mode podstawowy`, `manifest-import [--notatka "…"]` i `manifest-aktywuj <manifest_id>` nie biorą pliku.
+Identyfikator wersji manifestu podaje `strony <serwis> manifest --json` (pole `manifest_id`) i każdy wpis Kita po
+zmianie nawigacji albo manifestu (polecenie cofnięcia).
+
 Kody wyjścia zapisu:
 - 0: zrobione (wydanie `gotowa`, zaplanowane albo wycofane);
 - 1: SF odmówił, walidacja nie przeszła albo budowa skończyła się błędem;

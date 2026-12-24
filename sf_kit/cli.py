@@ -7613,8 +7613,9 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     st.add_argument("cel", nargs="?", default=None, help="podstrona (ścieżka /blog/, slug albo id); przy przywroc-wydanie "
                                                          "— id wydania")
     st.add_argument("--statystyki", action="store_true", help="z akcją zgody: statystyki zgód")
-    st.add_argument("--z", default=None, metavar="PLIK", help="[redaktor] tresc: zapisz bloki z pliku jako NOWĄ wersję "
-                                                             "roboczą (strona w sieci bez zmian)")
+    st.add_argument("--z", default=None, metavar="PLIK", help="[redaktor] tresc: bloki z pliku jako NOWA wersja robocza; "
+                                                             "[admin] zgody-ui|teksty|kategorie|narzedzia, analityka, "
+                                                             "nawigacja: obiekt JSON — formaty: sf-kit pomoc strony")
     st.add_argument("--notatka", default=None, help="tresc --z / manifest-import: notatka (≤ 300 znaków)")
     st.add_argument("--wersja", type=int, default=None, help="przywroc: numer wersji podstrony")
     st.add_argument("--sprawa", default=None, help="wydaj / przywroc-wydanie / wycofaj: WYMAGANE — Kit dopisze tam ślad")
