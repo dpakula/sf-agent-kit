@@ -46,11 +46,20 @@ def _osie(w: dict) -> str:
     return ", ".join(f"{o.get('name')}: {o.get('value')}" for o in osie)
 
 
+def _konczy_sie_slowem(nazwa: str, etykieta: str) -> bool:
+    """Czy `nazwa` kończy się `etykieta` jako osobnym słowem (przed nią początek, spacja, myślnik, ukośnik, nawias)."""
+    if not nazwa.endswith(etykieta):
+        return False
+    przed = nazwa[:-len(etykieta)]
+    return przed == "" or przed[-1] in " \t-–—_/(,:"
+
+
 def linia_wariantu(w: dict) -> str:
     nazwa = w.get("name") or "?"
     etykieta = (w.get("variant_label") or "").strip()
-    # Sklep często wkleja etykietę do nazwy („Akant - L”) — bez dubla „Akant - L — L”.
-    if etykieta and not nazwa.rstrip().endswith(etykieta):
+    # Sklep często wkleja etykietę do nazwy („Akant - L”) — bez dubla „Akant - L — L”. Dubel tylko wtedy, gdy etykieta
+    # stoi na końcu jako osobne słowo („Koszulka 2XL” z etykietą „XL” to nie dubel — uwaga seweryna, 69b01a04).
+    if etykieta and not _konczy_sie_slowem(nazwa.rstrip(), etykieta):
         nazwa += f" — {etykieta}"
     pola = [str(w.get("id") or "?"), nazwa]
     if w.get("sku"):

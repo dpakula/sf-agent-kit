@@ -201,6 +201,13 @@ class TestOdczytSzarlotki(unittest.TestCase):
         self.assertNotIn("— L", linia)
         self.assertIn("Tort czekoladowy — M", ks.linia_wariantu(WARIANT))
 
+    def test_etykieta_tylko_jako_osobne_slowo(self):
+        """Bramka 0.25.21 (69b01a04): „Koszulka 2XL” z etykietą „XL” to nie dubel."""
+        self.assertIn("Koszulka 2XL — XL", ks.linia_wariantu({**WARIANT, "name": "Koszulka 2XL", "variant_label": "XL"}))
+        for nazwa in ("Akant-L", "Akant (L", "Akant / L", "L"):
+            with self.subTest(nazwa=nazwa):
+                self.assertNotIn("— L", ks.linia_wariantu({**WARIANT, "name": nazwa, "variant_label": "L"}))
+
 
 class TestKarty(ZAtrapa):
     def test_produkt_bez_danych_klienta(self):
