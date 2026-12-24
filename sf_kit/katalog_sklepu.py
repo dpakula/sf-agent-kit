@@ -28,9 +28,17 @@ def _cena(w: dict) -> str:
     return "cena ?" if cena is None else f"{cena} {waluta}".strip()
 
 
+def _liczba(w) -> str:
+    """Decimal z SF jako tekst bez zbędnych zer: „8.000” → „8”, „2.500” → „2.5” (odczyt seweryna, Szarlotka 24.12)."""
+    s = str(w)
+    if "." in s and s.replace(".", "", 1).lstrip("-").isdigit():
+        s = s.rstrip("0").rstrip(".")
+    return s
+
+
 def _stan(w) -> str:
     # SF-45: null ≠ 0 — brak stanu to „nieznany”, nie zero sztuk.
-    return "stan nieznany" if w is None else f"stan {w}"
+    return "stan nieznany" if w is None else f"stan {_liczba(w)}"
 
 
 def _osie(w: dict) -> str:
@@ -40,8 +48,10 @@ def _osie(w: dict) -> str:
 
 def linia_wariantu(w: dict) -> str:
     nazwa = w.get("name") or "?"
-    if w.get("variant_label"):
-        nazwa += f" — {w['variant_label']}"
+    etykieta = (w.get("variant_label") or "").strip()
+    # Sklep często wkleja etykietę do nazwy („Akant - L”) — bez dubla „Akant - L — L”.
+    if etykieta and not nazwa.rstrip().endswith(etykieta):
+        nazwa += f" — {etykieta}"
     pola = [str(w.get("id") or "?"), nazwa]
     if w.get("sku"):
         pola.append(f"SKU {w['sku']}")
@@ -65,7 +75,7 @@ def linia_produktu(p: dict) -> str:
         ceny = f"{cmin} {waluta}".strip()
     else:
         ceny = f"{cmin}–{cmax} {waluta}".strip()
-    stan = "stan nieznany" if p.get("stan_znany") is None else f"stan {p['stan_znany']}"
+    stan = _stan(p.get("stan_znany"))
     if p.get("stan_nieznanych_wariantow"):
         stan += f" (+{p['stan_nieznanych_wariantow']} wariantów bez stanu)"
     pola = [str(p.get("id") or "?"), nazwa, f"wariantów {p.get('liczba_wariantow', 0)}", ceny, stan,

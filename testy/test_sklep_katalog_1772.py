@@ -184,6 +184,24 @@ class TestLukiBramki02518(ZAtrapa):
         self.assertNotIn("customer_email", karta["zamowienia"][0])
 
 
+class TestOdczytSzarlotki(unittest.TestCase):
+    """Odczyt na żywo seweryna (Szarlotka, 24.12, 43bd6998): „stan 8.000”, „Akant - L — L”."""
+
+    def test_stan_bez_zbednych_zer(self):
+        self.assertIn("stan 8\t", ks.linia_wariantu({**WARIANT, "stock": "8.000"}) + "\t")
+        self.assertIn("stan 2.5", ks.linia_wariantu({**WARIANT, "stock": "2.500"}))
+        self.assertIn("stan 0", ks.linia_wariantu({**WARIANT, "stock": "0.000"}))
+        self.assertIn("stan 368 ", ks.linia_produktu({**PRODUKT, "stan_znany": "368.000"}) + " ")
+        self.assertIn("stan nieznany", ks.linia_produktu({**PRODUKT, "stan_znany": None}))
+        self.assertIn("stan 120", ks.linia_wariantu({**WARIANT, "stock": "120"}), "całkowite bez kropki bez zmian")
+
+    def test_etykieta_bez_dubla(self):
+        linia = ks.linia_wariantu({**WARIANT, "name": "Akant - L", "variant_label": "L"})
+        self.assertIn("Akant - L\t", linia)
+        self.assertNotIn("— L", linia)
+        self.assertIn("Tort czekoladowy — M", ks.linia_wariantu(WARIANT))
+
+
 class TestKarty(ZAtrapa):
     def test_produkt_bez_danych_klienta(self):
         kod, out, _ = self.wolaj(produkt="p-1")
