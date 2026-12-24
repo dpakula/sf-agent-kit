@@ -123,6 +123,25 @@
       "mcp": false
     },
     {
+      "id": "vehicle-stock",
+      "aliasy": [
+        "pojazdy"
+      ],
+      "cli": "pojazdy",
+      "rola": "wszyscy",
+      "opis": {
+        "pl": "Stok aut z CRM dealera serwisu (od ręki, w drodze, rezerwacje): filtry i agregaty, bez VIN i danych klientów",
+        "en": "Dealer CRM vehicle stock of a site (in stock, in transit, reserved): filters and aggregates, no VIN or customer data"
+      },
+      "argumenty": "<serwis> [--status od_reki|w_drodze|rezerwacja|wszystkie] [--model M] [--salon S] [--rocznik R] [--paliwo P] [--cena-do C] [--limit N] [--strona N] [--agregaty] [--json]",
+      "skille": [
+        "praca-w-sf"
+      ],
+      "konczy_sie": "nic",
+      "tylko_odczyt": true,
+      "mcp": true
+    },
+    {
       "id": "data-sources",
       "aliasy": [
         "zrodla"

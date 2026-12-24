@@ -648,6 +648,14 @@ class Klient:
         pozycje = odp.get("pozycje") if isinstance(odp, dict) else None
         return pozycje if isinstance(pozycje, list) else []
 
+    def pojazdy(self, serwis: str, parametry: dict) -> dict:
+        """`GET /pojazdy/{serwis}` (SF-751) — stok aut z CRM dealera: filtry, agregaty, limit ≤ 500.
+
+        Członek Organizacji źródła stoku albo Organizacji, której stok udostępniono; inaczej 404 (jak nieznany serwis)."""
+        odp = self._wywolaj("GET", f"pojazdy/{urllib.parse.quote(serwis, safe='')}?"
+                                   f"{urllib.parse.urlencode(parametry)}")
+        return odp if isinstance(odp, dict) else {}
+
     def strony(self) -> list[dict]:
         """`GET /sites` (SF-608) — strony Organizacji widoczne dla klucza (konto z zakresem widzi tylko swoje)."""
         odp = self._wywolaj("GET", "sites")
