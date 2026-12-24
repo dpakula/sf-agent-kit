@@ -661,6 +661,14 @@ class Klient:
         odp = self._wywolaj("GET", "sites")
         return odp if isinstance(odp, list) else []
 
+    def odczyt_serwisu(self, site_id: str, podsciezka: str = "") -> dict | list | None:
+        """ADVERTPR-1435 etap A: `GET /sites/{id}[/podścieżka]` — tylko odczyt modułu Stron (karta, pages, tresc, wersje,
+        publications, stan-sieci, wydanie/podglad, manifest, zgody, analityka, nawigacja). Odpowiedź bez zmian."""
+        sciezka = f"sites/{urllib.parse.quote(site_id, safe='')}"
+        if podsciezka:
+            sciezka += "/" + podsciezka.lstrip("/")
+        return self._wywolaj("GET", sciezka)
+
     def zaloz_konfiguracje_zgod(self, site_id: str, *, z_serwisu: str | None = None,
                                 z_narzedziami: bool = False) -> dict:
         """`POST /sites/{id}/zgody/konfiguracja` (ADVERTPR-1429) — pierwsza konfiguracja zgód serwisu: pusta albo kopia

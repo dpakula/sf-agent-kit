@@ -85,6 +85,25 @@
       "mcp": true
     },
     {
+      "id": "sites",
+      "aliasy": [
+        "strony"
+      ],
+      "cli": "strony",
+      "rola": "wszyscy",
+      "opis": {
+        "pl": "Moduł Stron, odczyt: serwisy, podstrony, treść, wersje, wydania, co wejdzie do wydania, stan w sieci, manifest, zgody, analityka",
+        "en": "Sites module, read-only: sites, pages, content, versions, publications, next-release preview, live status, manifest, consents, analytics"
+      },
+      "argumenty": "[serwis] [podstrony|tresc|wersje|publikacje|stan|wydanie|manifest|zgody|analityka|nawigacja] [podstrona] [--statystyki] [--do PLIK] [--json]",
+      "skille": [
+        "praca-w-sf"
+      ],
+      "konczy_sie": "nic",
+      "tylko_odczyt": true,
+      "mcp": true
+    },
+    {
       "id": "chat-conversations",
       "aliasy": [
         "rozmowy"

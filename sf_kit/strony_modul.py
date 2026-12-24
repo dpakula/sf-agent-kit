@@ -1,0 +1,200 @@
+"""Moduł Stron w Kicie — `sf-kit strony …`, etap A: odczyt (ADVERTPR-1435, projekt borysa 36af4dc1).
+
+v1.0.0 (24.12.2026) - APro Agents / ireneusz-localhost
+
+Trasy (PROD c5860555, `modules/strony/router.py`, każda przyjmuje klucz osobisty i sprawdza widoczność serwisu):
+`GET /sites`, `/sites/{id}`, `/sites/{id}/pages?limit=500`, `/pages/{pid}/tresc`, `/pages/{pid}/wersje`,
+`/publications`, `/stan-sieci`, `/wydanie/podglad`, `/manifest`, `/zgody`, `/zgody/statystyki`, `/analityka`,
+`/nawigacja`. Kit tylko czyta: etap A nie zapisuje niczego (B — treść i publikacja, C — ustawienia — po decyzjach Q1–Q3).
+
+Serwis wskazujesz slugiem, domeną, adresem, dokładną nazwą albo id (to samo dopasowanie co `pomiar-stron`); podstronę
+ścieżką (`/blog/`), slugiem albo id.
+"""
+from __future__ import annotations
+
+import json
+
+from . import pomiar_stron
+
+#: Akcja → (podścieżka trasy pod /sites/{id}, czy potrzebuje podstrony)
+AKCJE = {
+    "podstrony": ("pages?limit=500", False),
+    "tresc": ("pages/{pid}/tresc", True),
+    "wersje": ("pages/{pid}/wersje", True),
+    "publikacje": ("publications", False),
+    "stan": ("stan-sieci", False),
+    "wydanie": ("wydanie/podglad", False),
+    "manifest": ("manifest", False),
+    "zgody": ("zgody", False),
+    "analityka": ("analityka", False),
+    "nawigacja": ("nawigacja", False),
+}
+
+_STAN_W_WYDANIU = {"nowa": "NOWA", "zmieniona": "ZMIENIONA", "bez_zmian": "bez zmian", "usunieta": "USUNIĘTA"}
+
+
+class ZleWejscie(ValueError):
+    """Złe argumenty / brak trafienia — kod 2 albo 1, bez zgadywania."""
+
+
+def znajdz_serwis(serwisy: list[dict], wskazanie: str) -> dict:
+    trafione, _ = pomiar_stron.wybierz_strony(serwisy, [wskazanie])
+    if not trafione:
+        raise ZleWejscie(f"Nie znalazłem serwisu „{wskazanie}” w tej Organizacji. Lista: sf-kit strony")
+    if len(trafione) > 1:
+        raise ZleWejscie(f"„{wskazanie}” pasuje do {len(trafione)} serwisów — podaj slug albo id.")
+    return trafione[0]
+
+
+def znajdz_podstrone(podstrony: list[dict], wskazanie: str) -> dict:
+    w = (wskazanie or "").strip()
+    pasujace = [p for p in podstrony
+                if str(p.get("id", "")).lower() == w.lower()
+                or str(p.get("slug", "")).lower() == w.lower()
+                or _norm(p.get("sciezka")) == _norm(w)]
+    if not pasujace:
+        raise ZleWejscie(f"Nie znalazłem podstrony „{wskazanie}”. Lista: sf-kit strony <serwis> podstrony")
+    if len(pasujace) > 1:
+        raise ZleWejscie(f"„{wskazanie}” pasuje do {len(pasujace)} podstron (różne języki?) — podaj id.")
+    return pasujace[0]
+
+
+def _norm(s) -> str:
+    s = str(s or "").strip().lower()
+    return "/" + s.strip("/") if s.strip("/") else "/"
+
+
+def _kiedy(w) -> str:
+    return str(w).replace("T", " ")[:16] if w else "—"
+
+
+def _tak(b) -> str:
+    return "tak" if b else "nie"
+
+
+def linie_serwisow(serwisy: list[dict]) -> list[str]:
+    if not serwisy:
+        return ["Ta Organizacja nie ma serwisów w module Stron (albo klucz ich nie widzi)."]
+    out = []
+    for s in serwisy:
+        pod = s.get("podsumowanie") or {}
+        up = s.get("moje_uprawnienia") or {}
+        prawa = "".join(z for z, k in (("c", "czytanie"), ("r", "redagowanie"), ("a", "administrowanie")) if up.get(k))
+        out.append(f"{s.get('slug'):<24} {pomiar_stron.czysta_domena(s.get('domena')) or '(bez domeny)':<26} "
+                   f"{s.get('status') or '?':<10} stron {pod.get('liczba_stron', '?'):<4} "
+                   f"wydanie {_kiedy(pod.get('ostatnia_publikacja_at'))}  "
+                   f"{'w sieci' if pod.get('w_sieci') else 'POZA SIECIĄ'}  prawa: {prawa or '—'}")
+    out.append(f"\n{len(serwisy)} serw. Prawa: c = czytanie, r = redagowanie (pages:write), a = administrowanie (pages:admin).")
+    return out
+
+
+def linie_karty(s: dict) -> list[str]:
+    pod = s.get("podsumowanie") or {}
+    up = s.get("moje_uprawnienia") or {}
+    return [f"Serwis {s.get('nazwa')} ({s.get('slug')}) · {s.get('status')} · tryb {s.get('tryb')}",
+            f"  domena: {s.get('domena') or '—'} · stron: {pod.get('liczba_stron', '?')} · ostatnie wydanie: "
+            f"{_kiedy(pod.get('ostatnia_publikacja_at'))} · {'w sieci' if pod.get('w_sieci') else 'POZA SIECIĄ'}",
+            f"  szablon: {pod.get('szablon') or '—'} · zgody: {pod.get('ui_tryb') or '—'} / consent mode "
+            f"{pod.get('consent_mode') or '—'}",
+            f"  Twoje prawa: czytanie {_tak(up.get('czytanie', True))}, redagowanie {_tak(up.get('redagowanie'))}, "
+            f"administrowanie {_tak(up.get('administrowanie'))}",
+            f"  id: {s.get('id')}",
+            "",
+            "Dalej: sf-kit strony " + str(s.get("slug")) + " " + " | ".join(AKCJE) + "  [--json]"]
+
+
+def linie_podstron(podstrony: list[dict]) -> list[str]:
+    out = []
+    for p in sorted(podstrony, key=lambda p: (str(p.get("sciezka")), p.get("jezyk") or "")):
+        rob, opub = p.get("wersja_robocza_id"), p.get("wersja_opublikowana_id")
+        stan = ("opublikowana" if opub and rob == opub else
+                "SZKIC nowszy niż opublikowana" if opub and rob else
+                "tylko szkic" if rob else "bez treści")
+        out.append(f"{p.get('sciezka'):<36} {str(p.get('tytul') or '')[:40]:<40} {p.get('jezyk') or '':<3} "
+                   f"{p.get('status') or '':<11} {stan}")
+    out.append(f"\n{len(podstrony)} podstron.")
+    return out
+
+
+def linie_tresci(t: dict, podstrona: dict) -> list[str]:
+    bloki = t.get("bloki") or []
+    zrodlo = "opublikowana (brak szkicu)" if t.get("opublikowana") else "wersja robocza"
+    out = [f"Treść {podstrona.get('sciezka')} — {zrodlo}, {len(bloki)} bloków, wersja {t.get('wersja_id') or '—'}"]
+    for i, b in enumerate(bloki, 1):
+        typ = b.get("typ") or b.get("type") or "?"
+        tekst = " ".join(str(v) for k, v in (b.get("dane") or b.get("pola") or b).items()
+                         if isinstance(v, str) and k not in ("typ", "type", "id"))
+        out.append(f"  {i:>2}. {typ:<22} {' '.join(tekst.split())[:90]}")
+    out.append("\nPełne bloki: --json albo --do plik.json")
+    return out
+
+
+def linie_wersji(wersje: list[dict]) -> list[str]:
+    out = []
+    for w in wersje:
+        nr = w.get("numer") or w.get("wersja")
+        out.append(f"  v{nr:<4} {_kiedy(w.get('utworzona_at') or w.get('created_at'))}  {w.get('autor') or '—':<24} "
+                   f"{'OPUBLIKOWANA ' + _kiedy(w.get('opublikowana_at')) if w.get('opublikowana') or w.get('opublikowana_at') else '':<29} "
+                   f"{(w.get('notatka') or '')[:60]}")
+    return out or ["Brak wersji."]
+
+
+def linie_publikacji(publikacje: list[dict]) -> list[str]:
+    out = []
+    for p in publikacje:
+        out.append(f"  {str(p.get('id'))[:8]}  {_kiedy(p.get('zlecona_at'))}  {p.get('status') or '?':<10} "
+                   f"{p.get('zakres') or '':<8} stron {p.get('stron') if p.get('stron') is not None else '?':<4} "
+                   f"{p.get('zlecil') or '—':<24}{'  AKTUALNE' if p.get('aktualne') else ''}"
+                   f"{'  wycofane ' + _kiedy(p.get('wycofana_at')) if p.get('wycofana_at') else ''}"
+                   f"{'  BŁĄD: ' + str(p.get('blad'))[:80] if p.get('blad') else ''}")
+    return out or ["Serwis nie ma jeszcze wydań."]
+
+
+def linie_stanu(s: dict | None) -> list[str]:
+    if not s:
+        return ["Stan sieci nieznany (serwis bez domeny albo jeszcze nie sprawdzony)."]
+    return [f"{s.get('adres')}: {'W SIECI' if s.get('w_sieci') else 'NIE ODPOWIADA'} · HTTP {s.get('kod_http') or '—'} · "
+            f"stron w sieci {s.get('stron_w_sieci') if s.get('stron_w_sieci') is not None else '?'} · "
+            f"ostatnia zmiana {s.get('ostatnia_zmiana') or '—'} · sprawdzono {_kiedy(s.get('sprawdzono_at'))}"
+            + (f"\n  błąd: {s['blad']}" if s.get("blad") else "")]
+
+
+def linie_wydania(w: dict) -> list[str]:
+    p = w.get("podsumowanie") or {}
+    out = [f"Co wejdzie do następnego wydania: {p.get('wejdzie', 0)} stron (nowe {p.get('nowe', 0)}, usunięte "
+           f"{p.get('usuniete', 0)}), bez zmian {p.get('bez_zmian', 0)}"
+           + (f", BLOKUJĄCE {p['blokujace']}" if p.get("blokujace") else "")]
+    if p.get("sklad_znany") is False:
+        out.append("  UWAGA: skład ostatniego wydania nieznany — porównanie przybliżone.")
+    for s in w.get("strony") or []:
+        if not s.get("wejdzie") and not s.get("blokuje_publikacje"):
+            continue
+        zmiana = f"bloki {s.get('blokow_przed', 0)} → {s.get('blokow_po', 0)}, zmienione {s.get('blokow_zmienionych', 0)}"
+        out.append(f"  {_STAN_W_WYDANIU.get(s.get('stan'), s.get('stan')):<10} {s.get('sciezka'):<36} {zmiana}"
+                   + (f"  BLOKUJE: {s.get('powod')}" if s.get("blokuje_publikacje") else ""))
+    out.append("Wejdą tylko wersje ZATWIERDZONE (publikuj podstronę); szkic do wydania nie wchodzi.")
+    return out
+
+
+def linie_manifestu(m: dict) -> list[str]:
+    return [f"Manifest v{m.get('wersja')} · git {str(m.get('git_sha') or '—')[:10]} · zaimportowany "
+            f"{_kiedy(m.get('zaimportowany_at'))}",
+            "  typy stron: " + ", ".join(str(t.get("kod") or t.get("nazwa") or t) for t in m.get("typy_stron") or []),
+            "  typy bloków: " + ", ".join(str(t.get("kod") or t.get("nazwa") or t) for t in m.get("typy_blokow") or [])]
+
+
+def linie_zgod(z: dict) -> list[str]:
+    cm = z.get("consent_mode") or {}
+    ui = z.get("ui") or {}
+    return [f"Zgody: skonfigurowane {_tak(z.get('skonfigurowany'))} · aktywne {_tak(z.get('aktywna'))} · kompletne "
+            f"{_tak(z.get('kompletna'))} · okno {ui.get('tryb', '—')} · consent mode "
+            f"{cm.get('tryb') or cm.get('wersja') or json.dumps(cm, ensure_ascii=False)[:60]}",
+            f"  zmieniono {_kiedy(z.get('zmieniono_at'))} · możesz zmieniać: {_tak(z.get('moze_zmieniac'))}"]
+
+
+def linie_analityki(a: dict) -> list[str]:
+    return [f"Analityka: skonfigurowana {_tak(a.get('skonfigurowany'))} · pomiar własny {_tak(a.get('pomiar_wlasny'))} · "
+            f"piksel Meta {a.get('meta_pixel_id') or '—'} · Ads {a.get('ads') or '—'} · tryb {a.get('tryb_zgody')}",
+            f"  CAPI {_tak(a.get('capi_wlaczony'))} (token: {a.get('capi_token')}) · tryb testowy Meta "
+            f"{_tak(a.get('meta_tryb_testowy'))} · zmieniono {_kiedy(a.get('zmieniono_at'))} przez "
+            f"{a.get('zmieniono_przez') or '—'} · możesz zmieniać: {_tak(a.get('moze_zmieniac'))}"]

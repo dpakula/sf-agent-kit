@@ -2398,6 +2398,51 @@ sekcja jest dla agentów, które budują panel z logowaniem kontem SF (BFF), i d
 
 ---
 
+### 10i. Strony: serwisy, treść, wersje, wydania (moduł Stron, ADVERTPR-1435, etap A: odczyt)
+
+`sf-kit pomoc strony`. Moduł Stron trzyma serwisy klientów: podstrony z treścią w blokach, wersje, wydania na żywą domenę,
+zgody i analitykę. Etap A to **tylko odczyt**: Kit niczego nie zmienia na stronie. Zapis treści, publikacja i ustawienia
+przyjdą w kolejnych etapach (B, C).
+
+```bash
+sf-kit --org garaz-spa strony                               # serwisy: domena, stron, ostatnie wydanie, w sieci, Twoje prawa
+sf-kit --org garaz-spa strony garaz-spa                     # karta serwisu (też domeną: garazspa.pl)
+sf-kit --org garaz-spa strony garaz-spa podstrony           # ścieżka, tytuł, „SZKIC nowszy niż opublikowana”
+sf-kit --org garaz-spa strony garaz-spa tresc /blog/ --do blog.json   # bloki treści do pliku
+sf-kit --org garaz-spa strony garaz-spa wersje /blog/       # historia wersji: autor, notatka, kiedy opublikowana
+sf-kit --org garaz-spa strony garaz-spa wydanie             # CO WEJDZIE do następnego wydania (+ strony blokujące)
+sf-kit --org garaz-spa strony garaz-spa publikacje          # wydania: status, stron, kto, które aktualne
+sf-kit --org garaz-spa strony garaz-spa stan                # czy domena odpowiada, ile stron w sieci
+sf-kit --org garaz-spa strony garaz-spa manifest | zgody [--statystyki] | analityka | nawigacja
+```
+
+**Jak czytać:**
+- **Treść** (`tresc`) to wersja robocza, a gdy jej nie ma, opublikowana. Kit mówi, którą pokazuje.
+- **„SZKIC nowszy niż opublikowana”** znaczy, że ktoś zmienił treść, ale wersja nie jest jeszcze na stronie.
+- **Wydanie bierze tylko wersje ZATWIERDZONE.** Szkic do wydania nie wchodzi. `wydanie` pokazuje, które strony wejdą (nowa,
+  zmieniona, usunięta, ile bloków się zmieni), a które **blokują** wydanie i dlaczego.
+- **Budowa wydania trwa kilka minut.** 504 po ok. 2 min przy zleceniu to nie błąd. Postęp widać w `publikacje`, gdzie
+  nowe wydanie przechodzi w status `gotowa`.
+- **Menu i stopka** pochodzą z manifestu szablonu w repozytorium, a nie z treści stron. Zmienia je się w szablonie
+  i importuje manifest (etap C).
+- **Analityka:** `token` przy CAPI to stan (`jest_w_magazynie` / `brak_w_magazynie`). Sam token nigdy nie wychodzi z SF.
+- **Miniatura serwisu** (SF-661) jest w karcie (`--json`: `podsumowanie.miniatura_url`).
+
+**Prawa** (w liście `prawa: c/r/a`):
+- `c` czytanie: wystarcza do całego etapu A;
+- `r` redagowanie: `pages:write`;
+- `a` administrowanie: `pages:admin`.
+
+Serwis wskazujesz slugiem, domeną, adresem, dokładną nazwą albo id. Podstronę wskazujesz ścieżką (`/blog/`, `blog`),
+slugiem albo id. `--json` albo `--do plik.json` oddaje pełną odpowiedź SF.
+
+Kody wyjścia:
+- 0: odczytano;
+- 1: SF odmówił albo nie znaleziono serwisu lub podstrony;
+- 2: złe argumenty, bez zapytania do SF.
+
+---
+
 ### 11. Ograniczenia wersji 0.11
 
 Najpierw to, co **przestało** być ograniczeniem w tej wersji — bo poprzednie wydanie mówiło
@@ -2722,6 +2767,7 @@ _Szkic 15.12.2026 (ireneusz); treść kart: radosław, przegląd co kwartał. W�
 | `/sf-kit:case` | `/sf-kit:sprawa` | `sf-kit sprawa` | Karta sprawy: opis, wpisy, załączniki, „Do Ciebie” |
 | `/sf-kit:leads` | `/sf-kit:leady` | `sf-kit leady` | Zakładka Leady: lista albo karta leada ze stanem przekazania do CRM |
 | `/sf-kit:site-metrics` | `/sf-kit:pomiar-stron` | `sf-kit pomiar-stron` | Pomiar stron: dzienny szereg, kampanie, dziennik zmian i statystyki zgód (kształt pomiar-DATA.json) |
+| `/sf-kit:sites` | `/sf-kit:strony` | `sf-kit strony` | Moduł Stron, odczyt: serwisy, podstrony, treść, wersje, wydania, co wejdzie do wydania, stan w sieci, manifest, zgody, analityka |
 | `/sf-kit:chat-conversations` | `/sf-kit:rozmowy` | `sf-kit rozmowy` | Rozmowy z czatu Radziborza na stronie i stan konta czatu (podpięcie, ostatnie zdarzenie) — nie okno koordynatora |
 | `/sf-kit:work-log` | `/sf-kit:dziennik` | `sf-kit dziennik` | Dziennik pracy agenta dziś: praca, czekanie, przestój i zadania (czytnik floty wskazany jawnie) |
 | `/sf-kit:vehicle-stock` | `/sf-kit:pojazdy` | `sf-kit pojazdy` | Stok aut z CRM dealera serwisu (od ręki, w drodze, rezerwacje): filtry i agregaty, bez VIN i danych klientów |

@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import urllib.parse
 import os
 import re
 import subprocess
@@ -5424,6 +5425,77 @@ def polecenie_pojazdy(args) -> int:
     return 0
 
 
+def polecenie_strony(args) -> int:
+    """ADVERTPR-1435 etap A (projekt borysa 36af4dc1): moduł Stron — TYLKO ODCZYT.
+
+    `strony` = serwisy Organizacji; `strony <serwis>` = karta; `strony <serwis> <akcja> [podstrona]`, akcje:
+    podstrony · tresc · wersje · publikacje · stan · wydanie · manifest · zgody [--statystyki] · analityka · nawigacja.
+    Kody: 0 = odczytano, 1 = SF odmówił / brak trafienia, 2 = złe argumenty (bez żądania do SF).
+    """
+    from . import strony_modul as sm
+    akcja = (args.akcja or "").strip().lower() or None
+    if akcja and akcja not in sm.AKCJE:
+        print(f"Nieznana akcja „{args.akcja}”. Dostępne: {', '.join(sm.AKCJE)}.", file=sys.stderr)
+        return 2
+    if akcja and sm.AKCJE[akcja][1] and not args.cel:
+        print(f"Akcja {akcja} potrzebuje podstrony: sf-kit strony <serwis> {akcja} <ścieżka|slug|id>", file=sys.stderr)
+        return 2
+    if args.statystyki and akcja != "zgody":
+        print("--statystyki tylko z akcją zgody.", file=sys.stderr)
+        return 2
+    konf = konfiguracja.wczytaj()
+    klient, org = _klient_i_organizacja(konf, args)
+
+    def _wynik(dane, linie) -> int:
+        if args.do:
+            sciezka = Path(args.do).expanduser()
+            sciezka.parent.mkdir(parents=True, exist_ok=True)
+            sciezka.write_text(json.dumps(dane, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8")
+            print(f"Zapisane: {sciezka}")
+        if args.json:
+            print(json.dumps(dane, ensure_ascii=False, indent=2, default=str))
+        elif not args.do:
+            print("\n".join(linie))
+        return 0
+
+    try:
+        serwisy = klient.strony()
+        if not args.serwis:
+            return _wynik(serwisy, sm.linie_serwisow(serwisy))
+        s = sm.znajdz_serwis(serwisy, args.serwis)
+        sid = str(s["id"])
+        if not akcja:
+            karta = klient.odczyt_serwisu(sid) or s
+            return _wynik(karta, sm.linie_karty(karta))
+        if akcja in ("podstrony", "tresc", "wersje"):
+            podstrony = klient.odczyt_serwisu(sid, sm.AKCJE["podstrony"][0]) or []
+            if akcja == "podstrony":
+                return _wynik(podstrony, sm.linie_podstron(podstrony))
+            p = sm.znajdz_podstrone(podstrony, args.cel)
+            dane = klient.odczyt_serwisu(sid, sm.AKCJE[akcja][0].format(pid=urllib.parse.quote(str(p["id"]), safe="")))
+            return _wynik(dane, sm.linie_tresci(dane or {}, p) if akcja == "tresc" else sm.linie_wersji(dane or []))
+        pod = "zgody/statystyki" if args.statystyki else sm.AKCJE[akcja][0]
+        dane = klient.odczyt_serwisu(sid, pod)
+        rysuj = {"publikacje": sm.linie_publikacji, "stan": sm.linie_stanu, "wydanie": sm.linie_wydania,
+                 "manifest": sm.linie_manifestu, "zgody": sm.linie_zgod, "analityka": sm.linie_analityki}
+        if args.statystyki or akcja == "nawigacja":
+            return _wynik(dane, [json.dumps(dane, ensure_ascii=False, indent=2, default=str)])
+        return _wynik(dane, rysuj[akcja](dane))
+    except sm.ZleWejscie as blad:
+        print(str(blad), file=sys.stderr)
+        return 1
+    except ZlyKlucz as blad:
+        print(str(blad), file=sys.stderr)
+        return 1
+    except BladAPI as blad:
+        if blad.kod == 404:
+            print(f"SF: nie ma tego w Organizacji {org.slug} (404) — serwis, podstrona albo jeszcze brak danych "
+                  f"(np. serwis bez manifestu).", file=sys.stderr)
+        else:
+            print(f"SF odmówił ({blad.kod}): {blad}", file=sys.stderr)
+        return 1
+
+
 def polecenie_pomiar_stron(args) -> int:
     """SF-608: pomiar stron bez przeglądarki — szereg, kampanie, dziennik zmian i statystyki zgód jednej albo kilku stron.
 
@@ -7231,6 +7303,16 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     pj.add_argument("--agregaty", action="store_true", help="dołóż agregaty: modele × status, rocznik, paliwo, salony")
     pj.add_argument("--json", action="store_true")
     pj.set_defaults(funkcja=polecenie_pojazdy)
+    st = pod.add_parser("strony", help="[wszyscy] moduł Stron, ODCZYT: serwisy, podstrony, treść, wersje, wydania, co wejdzie "
+                                       "do wydania, stan w sieci, manifest, zgody, analityka (ADVERTPR-1435)")
+    st.add_argument("serwis", nargs="?", default=None, help="slug, domena, adres, nazwa albo id; bez — lista serwisów")
+    st.add_argument("akcja", nargs="?", default=None,
+                    help="podstrony | tresc | wersje | publikacje | stan | wydanie | manifest | zgody | analityka | nawigacja")
+    st.add_argument("cel", nargs="?", default=None, help="podstrona (ścieżka /blog/, slug albo id) dla tresc i wersje")
+    st.add_argument("--statystyki", action="store_true", help="z akcją zgody: statystyki zgód")
+    st.add_argument("--do", default=None, metavar="PLIK", help="zapisz pełną odpowiedź JSON do pliku")
+    st.add_argument("--json", action="store_true")
+    st.set_defaults(funkcja=polecenie_strony)
     ps = pod.add_parser("pomiar-stron", aliases=["pomiar"],
                         help="[wykonawca] pomiar stron: dzienny szereg, kampanie, dziennik zmian, statystyki zgód, "
                              "ekrany i kliknięte elementy (kształt pomiar-DATA.json)")
