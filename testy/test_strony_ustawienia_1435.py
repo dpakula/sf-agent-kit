@@ -10,6 +10,8 @@ CZEGO PILNUJĘ
 4. Zapis: odczyt „przed” → plik „przed” (+ gotowy plik cofnięcia) → PUT/POST na właściwą trasę → odczyt po → wpis na
    sprawie (pola, kiedy działa, jak cofnąć). Nawigacja dokłada `manifest_id` bieżącej wersji; manifest-aktywuj w query.
 5. `--sucho` → nic nie zapisane, nic na sprawie; 403/409 → kod 1, zdanie; wpis nieudany → kod 3.
+6. Luki z mutantów seweryna (bramka 0.25.16, 0.25.17): C5 nawigacja bez `manifest_id` w odczycie → kod 2 bez zapisu;
+   C8 plik „przed” niezapisywalny → kod 1 bez zapisu; C16 notatka `manifest-import` ucięta do 300 znaków.
 """
 import contextlib
 import io
@@ -19,6 +21,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from sf_kit import cli, strony_modul as sm
 from sf_kit.api import BladAPI, Klient
@@ -191,6 +194,31 @@ class TestZapis(ZAtrapa):
                 self.assertEqual(kod, 1)
                 self.assertIn(fraza, err)
         self.assertEqual(self.kl.wpisy, [])
+
+    def test_c5_nawigacja_bez_manifest_id_nie_zapisuje_na_slepo(self):
+        bez = {"wersja": 4, "nawigacja": {"menu": []}}
+        with mock.patch.dict(ODCZYT, {"nawigacja": bez}):
+            kod, _, err = self.wolaj("nawigacja", sprawa="A-9", z=self.plik({"menu": [{"etykieta": "Nowe"}]}))
+        self.assertEqual((kod, self.zapisy(), self.kl.wpisy), (2, [], []))
+        self.assertIn("manifest_id", err)
+
+    def test_c8_plik_przed_niezapisywalny_zero_zapisu(self):
+        prawdziwy = Path.write_text
+
+        def pada(sciezka, *a, **kw):
+            if sciezka.name.startswith("strony-test-kita-przed-"):
+                raise OSError(13, "Permission denied")
+            return prawdziwy(sciezka, *a, **kw)
+
+        with mock.patch.object(Path, "write_text", pada):
+            kod, _, err = self.wolaj("zgody-ui", sprawa="A-9", z=self.plik({"tryb": "modal"}))
+        self.assertEqual((kod, self.zapisy(), self.kl.wpisy), (1, [], []))
+        self.assertIn("Nie zapisałem pliku „przed”", err)
+
+    def test_c16_notatka_manifestu_najwyzej_300_znakow(self):
+        kod, _, _ = self.wolaj("manifest-import", sprawa="A-9", notatka="x" * 450)
+        self.assertEqual(kod, 0)
+        self.assertEqual(len(self.zapisy()[-1][2]["notatka"]), 300)
 
     def test_wpis_nieudany_kod_3(self):
         self.kl.wpis_pada = BladAPI("403", kod=403)

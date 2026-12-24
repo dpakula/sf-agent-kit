@@ -12,9 +12,12 @@ c. katalog z tożsamością INNEGO konta (e-mail w sekcji albo agent-id) → odm
    `--wymuszam` → zapis z UWAGĄ;
 d. `--odswiez` po N katalogach z różnymi tożsamościami → zmienia się tylko własny, reszta pominięta z komunikatem per
    katalog, pętla idzie do końca (kod 0 — odświeżenie nie może wywrócić `update`).
-Testy bez pęku: tożsamość z atrapy `_klient_organizacja_tozsamosc`, nie z klucza (SF-696, test_000).
+Testy bez pęku: tożsamość z atrapy `_klient_organizacja_tozsamosc`, nie z klucza (SF-696, test_000); nazwa agenta
+z atrapy `magazyn_klucza.wybrany_agent`, a `SF_KIT_BEZ_PEKU=1` na czas wywołania zamyka `_wykonaj` → `klucz.wczytaj()`;
+plik puszczony SAM też nie sięga do pęku (bramka seweryna 0.25.15: 8 wywołań `find-generic-password`).
 """
 import io
+import os
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -60,6 +63,8 @@ class ZKatalogami(unittest.TestCase):
                 mock.patch.object(cli, "_klient_organizacja_tozsamosc", return_value=(None, ORG, _toz(email))), \
                 mock.patch.object(cli.aktualizacje, "ostrzezenie_przed_poleceniem", return_value=None), \
                 mock.patch.object(cli, "_plik_startowy", return_value=""), \
+                mock.patch.object(cli.magazyn_klucza, "wybrany_agent", return_value=None), \
+                mock.patch.dict(os.environ, {"SF_KIT_BEZ_PEKU": "1"}), \
                 redirect_stdout(out), redirect_stderr(err):
             kod = cli.main(argv)
         return kod, out.getvalue(), err.getvalue()
@@ -96,6 +101,14 @@ class TestStart(ZKatalogami):
         kod, _, _ = self.wolaj(["start", "--katalog", str(k)], "arek@dpakula.pl")
         self.assertEqual(kod, 0)
         self.assertIn("# notatki właściciela", (k / "CLAUDE.md").read_text(), "treść człowieka zostaje")
+
+    def test_b_email_wielkimi_literami_w_sekcji(self):
+        """Mutant K9 seweryna: e-mail w sekcji porównywany bez `.lower()` dałby fałszywą odmowę we WŁASNYM katalogu."""
+        k = self.dom("arek", email="Arek@Dpakula.pl")
+        self.assertEqual(start.wlasciciel_katalogu(k)["emaile"], ["arek@dpakula.pl"])
+        kod, out, _ = self.wolaj(["start", "--katalog", str(k)], "arek@dpakula.pl")
+        self.assertEqual(kod, 0, out)
+        self.assertIn("Piszesz jako arek@dpakula.pl", (k / "CLAUDE.md").read_text())
 
     def test_c_cudzy_katalog_odmowa_i_plik_nietkniety(self):
         k = self.dom("arek", email="arek@dpakula.pl", agent_id="arek")
