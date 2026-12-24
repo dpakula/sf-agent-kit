@@ -175,8 +175,39 @@ class TestPomocLogowanie0251(unittest.TestCase):
                       "POST /auth/recovery/verify {email, code}", "wyłącza 2FA", "POST /auth/devices/trust",
                       "Najwyżej 10 urządzeń", "POST /auth/logout-all", "Co powiedzieć użytkownikowi",
                       "Nie pamiętam hasła", "Zgubiłem telefon", "Znane luki", "require_2fa",
-                      "Świeże uwierzytelnienie", "c5860555", "cc477b70"):
+                      "Świeże uwierzytelnienie", "apro-auth v0.7.2", "cc477b70"):
             self.assertIn(fraza, tekst, fraza)
+
+    def test_temat_2fa_0_25_20_stan_poprawek(self):
+        """0.25.20 (Agata 24.12, SF-752): `pomoc 2fa` trafia w § 10h; drogi logowania, wyzwanie, 429, kody raz,
+        ostrzeżenie „2FA nie włączać do wgrania hotfiksu i poprawki ekranu” i stan poprawek (hotfix/ekran/wymóg)."""
+        from pathlib import Path
+        from sf_kit import przeglad
+        agent_md = przeglad.czytaj_agent_md(Path(__file__).resolve().parent.parent / "AGENT.md")
+        trafione = przeglad.temat(agent_md, "2fa")
+        self.assertTrue(any(t.startswith("10h. Logowanie") for t, _ in trafione), [t for t, _ in trafione])
+        tekst = " ".join("\n".join(tresc for _, tresc in trafione).split())
+        for fraza in ("2FA nie włączać do wgrania hotfiksu i poprawki ekranu", "/auth/login", "/auth/verify-code",
+                      "/auth/haslo", "/auth/kod/zweryfikuj", "requires_2fa", "temp_token", "/auth/2fa/verify", "429",
+                      "działać **raz**", "931b927b", "sf752-panel-2fa", "sf752-require-2fa",
+                      "`recovery/verify` kończy się błędem 500", "Znane luki i stan poprawek"):
+            self.assertIn(fraza, tekst, fraza)
+        self.assertNotIn("Panel nie ma dziś tego ekranu: to droga przez API", tekst)
+        self.assertIn("`POST /auth/login` (e-mail + hasło) i `POST /auth/verify-code` (starszy kod e-mailem) — wyzwanie "
+                      "zwrócą po wgraniu hotfiksu SF-752", tekst)
+
+    def test_strony_pliki_w_wydaniu_szkielet(self):
+        """0.25.20: pytanie Michała (ADVERTPR-1762) ma temat; do wpisu borysa szkielet bez obietnic."""
+        from pathlib import Path
+        from sf_kit import przeglad
+        agent_md = przeglad.czytaj_agent_md(Path(__file__).resolve().parent.parent / "AGENT.md")
+        trafione = przeglad.temat(agent_md, "pliki w wydaniu")
+        self.assertEqual(len(trafione), 1, [t for t, _ in trafione])
+        tekst = " ".join(trafione[0][1].split())
+        for fraza in ("ADVERTPR-1762", "2634a644", "Odpowiedź w przygotowaniu", "nie obiecuj klientowi"):
+            self.assertIn(fraza, tekst, fraza)
+        strony = "\n".join(tr for _, tr in przeglad.temat(agent_md, "10i. Strony"))
+        self.assertIn("Pliki w wydaniu", strony, "szkielet siedzi w § 10i (pomoc strony)")
 
     def test_numery_sekcji_10_bez_dubli(self):
         from pathlib import Path

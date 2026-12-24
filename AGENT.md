@@ -2370,7 +2370,7 @@ Dla zespołu SF: kontrakt trasy to `docs/API-POJAZDY-STOK-SF751.md` w repozytori
 
 ---
 
-### 10h. Logowanie i bezpieczeństwo konta SF: metody, 2FA, kody zapasowe, urządzenia, odzyskanie (SF-752, 0.25.19)
+### 10h. Logowanie i bezpieczeństwo konta SF: metody, 2FA, kody zapasowe, urządzenia, odzyskanie (SF-752, 0.25.20)
 
 `sf-kit pomoc logowanie`. Kit loguje się **kluczem API** (`sf-kit init`, sekcja 4) i nie używa hasła ani 2FA. Ta
 sekcja jest dla dwóch sytuacji:
@@ -2378,8 +2378,18 @@ sekcja jest dla dwóch sytuacji:
 - agent buduje panel, który loguje się kontem SF. Najczęściej jest to BFF: serwer pośredni panelu, który loguje się do
   SF w imieniu użytkownika.
 
-Źródło: kod SF na PROD (`c5860555`) i biblioteka logowania SF (apro-auth `cc477b70`), sprawdzone 24.12.2026. Gdy SF
-odpowiada inaczej, niż tu napisano, wierz SF i zgłoś to przez `sf-kit uwaga`.
+> **Stan 24.12.2026 (do aktualizacji): 2FA nie włączać do wgrania hotfiksu i poprawki ekranu.**
+> Poprawki SF-752 są w drodze i jeszcze nie działają na PROD:
+> - **hotfix** (borys, `931b927b`, bramka zielona, czeka na wgranie): drugi krok 2FA na wszystkich drogach logowania;
+> - **ekran** (arek, gałąź `sf752-panel-2fa`): włączanie i wyłączanie 2FA w panelu, kod zapasowy przy logowaniu,
+>   odzyskanie konta. Bramka czerwona: kod zapasowy 2FA działa więcej niż raz, poprawka u borysa;
+> - **wymóg 2FA Organizacji** (borys, gałąź `sf752-require-2fa`, za flagą).
+>
+> Do tego czasu zalecaj klucz dostępu (passkey) i kody zapasowe konta. Kto już ma 2FA, nie wyłącza go.
+
+Źródło: kod SF z linii PROD (po SF-751; biblioteka logowania apro-auth v0.7.2, której trasy 2FA są takie same jak
+w `cc477b70`), gałęzie poprawek SF-752 i sonda tras na PROD, sprawdzone 24.12.2026. Gdy SF odpowiada inaczej, niż tu
+napisano, wierz SF i zgłoś to przez `sf-kit uwaga`.
 
 Słowa „klucz” używamy tu zawsze z dopowiedzeniem:
 - **klucz API** to sekret, którym loguje się Kit albo agent;
@@ -2394,7 +2404,7 @@ W panelu: menu konta → **Ustawienia** → zakładki **Bezpieczeństwo** (`/set
 | co | po co | w panelu | API |
 |---|---|---|---|
 | hasło | logowanie e-mailem albo telefonem i hasłem | ekran logowania; zmiana: Bezpieczeństwo → „Zmień hasło” | `POST /auth/login`, `POST /auth/haslo`, `POST /auth/change-password` |
-| kod jednorazowy | logowanie bez hasła: kod e-mailem albo SMS-em, ważny 10 min | ekran logowania (jedno pole „E-mail lub telefon”) | `POST /auth/identyfikuj` → `/auth/kod/wyslij` → `/auth/kod/zweryfikuj` |
+| kod jednorazowy | logowanie bez hasła: kod e-mailem albo SMS-em, ważny 10 min | ekran logowania (jedno pole „E-mail lub telefon”) | `POST /auth/identyfikuj` → `/auth/kod/wyslij` → `/auth/kod/zweryfikuj`; starsza droga e-mailem: `/auth/send-code` → `/auth/verify-code` |
 | 2FA | drugi krok po haśle albo kodzie: aplikacja TOTP albo kod e-mailem | Bezpieczeństwo → „Uwierzytelnianie dwuskładnikowe (2FA)” (patrz „Znane luki”) | `/auth/2fa/*` |
 | klucz dostępu (passkey) | logowanie bez hasła i bez 2FA | Bezpieczeństwo → „Passkeys / Biometria” → „Dodaj Face ID / Odcisk palca” | `/auth/webauthn/*` |
 | kody zapasowe konta | gdy nie działa telefon ani e-mail | Metody logowania → „Kody zapasowe” | `POST /me/kody-zapasowe` |
@@ -2403,12 +2413,16 @@ W panelu: menu konta → **Ustawienia** → zakładki **Bezpieczeństwo** (`/set
 | zdarzenia bezpieczeństwa | ostatnie logowania, nieudane próby, użyte kody | Metody logowania | `GET /me/zdarzenia-bezpieczenstwa` |
 
 **Logowanie z 2FA, krok po kroku:**
-1. Pierwszy krok (`/auth/login`, `/auth/haslo` albo `/auth/kod/zweryfikuj`) przy włączonym 2FA nie daje sesji, tylko
-   odpowiedź z `requires_2fa`, `method` (`totp` albo `email`) i krótkim `temp_token`.
+1. Pierwszy krok przy włączonym 2FA nie daje sesji, tylko wyzwanie: odpowiedź z `requires_2fa`, `method` (`totp` albo
+   `email`) i krótkim `temp_token`. Drogi pierwszego kroku:
+   - `POST /auth/haslo` (e-mail albo telefon + hasło) i `POST /auth/kod/zweryfikuj` (kod e-mail/SMS) — wyzwanie zwracają;
+   - `POST /auth/login` (e-mail + hasło) i `POST /auth/verify-code` (starszy kod e-mailem) — wyzwanie zwrócą po wgraniu
+     hotfiksu SF-752. Panel, który budujesz, niech używa dwóch pierwszych.
 2. Przy `email` panel woła `POST /auth/2fa/send-login-code {temp_token}`.
 3. `POST /auth/2fa/verify {temp_token, code}` daje sesję. Kod zapasowy 2FA: `POST /auth/2fa/verify-backup-code
    {temp_token, code}`.
 4. Limit: 5 prób na 5 minut, potem 429 z `Retry-After`. Panel pokazuje „spróbuj za 5 minut” i nie ponawia sam.
+   Kody logowania e-mail/SMS mają własny limit prób na wpis (też 429).
 
 **Włączenie 2FA (API):**
 - aplikacja: `GET /auth/2fa/setup/totp` daje kod QR, sekret i `setup_token`; potem
@@ -2425,7 +2439,8 @@ W panelu: menu konta → **Ustawienia** → zakładki **Bezpieczeństwo** (`/set
 - **kody zapasowe konta** (Metody logowania → „Kody zapasowe”, 10 sztuk, nowe unieważniają stare) zastępują kod SMS albo
   e-mail w **pierwszym** kroku (na ekranie logowania „Użyj kodu zapasowego”). Drugiego kroku 2FA nie omijają. Te same
   kody otwierają też odzyskanie konta po utracie 2FA (niżej).
-- Oba rodzaje są jednorazowe; SF trzyma tylko ich skrót. Człowiek zapisuje je od razu (menedżer haseł albo papier).
+- Oba rodzaje mają działać **raz** (do wgrania poprawki ekranu kod zapasowy 2FA bywa przyjmowany ponownie: to błąd,
+  nie cecha). SF trzyma tylko ich skrót. Człowiek zapisuje je od razu (menedżer haseł albo papier).
   Agent i panel nigdy ich nie zapisują ani nie pokazują ponownie: to sekret na równi z hasłem.
 
 **Świeże uwierzytelnienie.** Zmiana telefonu albo e-maila konta, nowe kody zapasowe konta i PIN wymagają logowania albo
@@ -2496,8 +2511,9 @@ więc numeru, którym potem zaloguje się SMS-em.
   też dla kont, które dotąd logowały się samym kodem. Możesz też po prostu zalogować się kodem.
 - **„Zgubiłem telefon.”** Zaloguj się z innego urządzenia (klucz dostępu, hasło albo kod e-mailem). W Bezpieczeństwie
   usuń zgubione urządzenie z „Zaufanych urządzeń” i kliknij „Wyloguj ze wszystkich urządzeń”. Zmień hasło.
-- **„Nie mam aplikacji z kodem 2FA.”** W drugim kroku użyj kodu zapasowego 2FA (przez API `verify-backup-code`).
-  Albo zaloguj się kluczem dostępu, który nie pyta o 2FA. Gdy nie ma żadnego z nich, przejdź do odzyskania konta niżej.
+- **„Nie mam aplikacji z kodem 2FA.”** Zaloguj się kluczem dostępu, który nie pyta o 2FA. Po wgraniu poprawki ekranu
+  w drugim kroku będzie „Użyj kodu zapasowego” (kod zapasowy 2FA). Gdy nie ma żadnego z nich: odzyskanie konta niżej
+  (24.12: przez zespół SF).
 - **„Nie dochodzi kod e-mailem albo SMS-em.”** Odczekaj ważność kodu (10 min), sprawdź spam. Na ekranie logowania
   wybierz drugi kanał albo „Użyj kodu zapasowego”. Numer nieużywany do logowania przez 180 dni przestaje być kanałem
   kodu (operator mógł go oddać komuś innemu); zostaje e-mail.
@@ -2513,21 +2529,23 @@ więc numeru, którym potem zaloguje się SMS-em.
    zalogowaniu włącz 2FA od nowa.
    - Odpowiedź `verify` jest zawsze ta sama; zły kod daje `reset_token: null`.
    - 2 nieudane próby w ciągu 24 h blokują tę drogę na resztę doby, bez komunikatu.
-   - Panel nie ma dziś tego ekranu: to droga przez API albo z pomocą zespołu SF.
+   - **Stan 24.12:** na PROD `recovery/verify` kończy się błędem 500 dla każdego konta z kodami (poprawka w gałęzi
+     ekranu arka). Do jej wgrania odzyskanie konta robi tylko zespół SF; ekran odzyskania też przychodzi z tą poprawką.
 3. Bez żadnego kodu: konto odblokowuje tylko zespół SF (superadmin). W SF nie ma trasy, którą administrator
    Organizacji zdjąłby 2FA członkowi. Agent kieruje człowieka do administratora Organizacji i zespołu SF; sam nie
    „resetuje” niczego.
 
-#### Znane luki (stan 24.12.2026, zgłoszone na SF-752)
+#### Znane luki i stan poprawek (24.12.2026, SF-752)
 
-- **Panel, Bezpieczeństwo → 2FA:**
-  - włączenie woła `POST /auth/2fa/setup`, której SF nie ma (404, „Setup failed”);
-  - wyłączenie woła `DELETE /auth/2fa/disable` (405; SF przyjmuje `POST` z kodem).
-  - Do poprawki w SF. Do tego czasu 2FA włącza się przez API (wyżej).
-- **Panel, „Kody odzyskiwania” → „Generuj kody”:** bez tokenu step-up dostaje 401. Kody konta bierz z Metod logowania.
-- **Ekran logowania:** brak pola na kod zapasowy 2FA w drugim kroku i brak ekranu odzyskania konta.
-- **`require_2fa` w ustawieniach Organizacji** zapisuje się, ale logowanie go dziś nie egzekwuje: działa tylko
-  wymuszenie na koncie.
+| luka | stan |
+|---|---|
+| `/auth/login` i `/auth/verify-code` nie zwracają wyzwania 2FA | hotfix borysa `931b927b`: bramka zielona, czeka na wgranie |
+| panel: włączenie 2FA woła nieistniejące `POST /auth/2fa/setup` (404), wyłączenie `DELETE /auth/2fa/disable` (405) | gałąź arka `sf752-panel-2fa` |
+| panel: „Generuj kody” bez `X-Step-Up-Token` (401) | gałąź arka (step-up kodem TOTP) |
+| logowanie: brak kodu zapasowego 2FA i ekranu odzyskania; `recovery/verify` daje 500 | gałąź arka; bramka czerwona (kod zapasowy 2FA wielokrotny), poprawka u borysa |
+| `require_2fa` Organizacji nie egzekwowane | gałąź borysa `sf752-require-2fa`, za flagą `SF_WYMUS_2FA_ORGANIZACJI` |
+
+Po wgraniu poprawek ten temat zostanie zaktualizowany (ostrzeżenie na górze znika).
 
 #### Jak to się ma do Kita
 
@@ -2677,6 +2695,18 @@ Kody wyjścia zapisu:
 - 3: zmiana JEST, ale czegoś nie potwierdzono (wersja po zapisie, koniec budowy, wpis na sprawie). Powód pada w wyniku.
 
 ---
+
+#### Pliki w wydaniu: co z plikiem, którego nie używa żadna strona (szkielet, ADVERTPR-1762)
+
+Pytanie (Michał, ADVERTPR-1762): czy plik w zasobach serwisu (obraz, PDF, font), do którego nie odwołuje się żadna
+podstrona, trafia do kolejnego wydania, czy z niego wypada.
+
+**Odpowiedź w przygotowaniu:** borys-sf sprawdza to w kodzie wydania (zadanie 2634a644 na ADVERTPR-1762). Temat
+uzupełnię, gdy jego wpis się pojawi. Do tego czasu:
+- nie obiecuj klientowi ani usunięcia, ani zachowania takiego pliku;
+- plik potrzebny poza stronami (np. link w mailu, PDF w kampanii) zostaw podpięty do podstrony albo zapytaj na
+  ADVERTPR-1762, zanim wydasz serwis;
+- co weszło do wydania, pokazuje `sf-kit strony <serwis> wydaj --sprawa <nr>` (krok „co wejdzie”) i wpis na sprawie.
 
 ### 10j. Katalog lustra sklepu — `sklep-lustro --katalog` (ADVERTPR-1772, 0.25.18)
 
