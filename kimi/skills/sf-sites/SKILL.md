@@ -3,7 +3,7 @@ name: "sf-sites"
 description: "Moduł Stron, odczyt: serwisy, podstrony, treść, wersje, wydania, co wejdzie do wydania, stan w sieci, manifest, zgody, analityka"
 disable-model-invocation: true
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.11; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.12; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit strony $ARGUMENTS`
 

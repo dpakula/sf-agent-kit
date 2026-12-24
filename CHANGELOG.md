@@ -2,6 +2,14 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.12 (wydanie, data = dzień tagu) — moduł Stron w Kicie, etap A: odczyt (ADVERTPR-1435)
+
+- **`sf-kit strony`** — serwisy Organizacji (domena, liczba stron, ostatnie wydanie, w sieci, Twoje prawa c/r/a),
+  karta serwisu, `podstrony` (szkic nowszy niż opublikowana), `tresc <podstrona>` (bloki; `--do plik.json`), `wersje`,
+  `publikacje`, `stan` (domena w sieci), **`wydanie` — co wejdzie do następnego wydania i co je blokuje**, `manifest`,
+  `zgody [--statystyki]`, `analityka`, `nawigacja`. Tylko odczyt; zapis treści, publikacja i ustawienia — kolejne etapy.
+  Pomoc: `sf-kit pomoc strony` (AGENT.md § 10i).
+
 ## 0.25.11 (wydanie, data = dzień tagu) — stok aut `pojazdy` i pomoc „logowanie” (SF-751, SF-752)
 
 - **`sf-kit pojazdy <serwis>`** (arek-sf, SF-751): auta salonu z CRM dealera — od ręki, w drodze, rezerwacje; filtry

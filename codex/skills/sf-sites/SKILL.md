@@ -2,7 +2,7 @@
 name: "sf-sites"
 description: "Moduł Stron, odczyt: serwisy, podstrony, treść, wersje, wydania, co wejdzie do wydania, stan w sieci, manifest, zgody, analityka"
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.11; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.12; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit strony …` (argumenty z prośby człowieka; składnia: `[serwis] [podstrony|tresc|wersje|publikacje|stan|wydanie|manifest|zgody|analityka|nawigacja] [podstrona] [--statystyki] [--do PLIK] [--json]`)
 

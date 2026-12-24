@@ -3,7 +3,7 @@ name: "sf-rozmowy"
 description: "Rozmowy z czatu Radziborza na stronie i stan konta czatu (podpięcie, ostatnie zdarzenie) — nie okno koordynatora — to samo co /skill:sf-chat-conversations"
 disable-model-invocation: true
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.11; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.12; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit rozmowy $ARGUMENTS`
 
