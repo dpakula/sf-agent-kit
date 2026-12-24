@@ -2360,7 +2360,41 @@ sekcja jest dla agentów, które budują panel z logowaniem kontem SF (BFF), i d
     honorują najwyżej 5 różnych domen głównych na całe SF.
   - Wymagane przeglądarki: Chrome/Edge ≥ 128, Safari ≥ 18, Firefox ≥ 152. W starszych panel pokazuje „hasło + 2FA”.
 - Sprawdzenie listy: `curl -s https://sales-forge.pl/.well-known/webauthn`. 404 znaczy, że instancja nie ma
-  powiązanych adresów.
+  powiązanych adresów. Stan PROD z 24.12: `{"origins":["https://stok-autera.sales-forge.pl","https://stok.autera.pl"]}`.
+
+**Uzupełnienie z 24.12 (0.25.11). Co jeszcze trzeba wiedzieć, budując panel z logowaniem kontem SF:**
+
+- **Metody 2FA.** Konto ma jedną metodę:
+  - **aplikacja TOTP**: kod 6 cyfr z Google Authenticator, 1Password itp.; tę metodę konto dostaje domyślnie;
+  - **kod e-mail**: SF wysyła kod na adres konta.
+
+  Włączanie: `POST /api/v1/auth/2fa/setup`, potem `/2fa/verify-setup`. Stan: `GET /2fa/status`. Wyłączenie:
+  `/2fa/disable`. Kody weryfikacji mają limit 5 prób na 5 min, a po jego przekroczeniu SF odpowiada 429. Panel
+  odczekuje i nie ponawia w pętli.
+- **Kody zapasowe.** Są jednorazowe (SF trzyma tylko skrót Argon2) i działają zamiast kodu z aplikacji albo e-maila,
+  gdy telefon zginął albo poczta nie dochodzi. Człowiek widzi je raz, przy włączaniu 2FA. Agent i panel nigdy ich nie
+  zapisują ani nie pokazują ponownie: to sekret na równi z hasłem.
+- **Step-up, czyli ponowne potwierdzenie.** Przed operacją wrażliwą (np. zmiana metody 2FA, klucze dostępu, zmiany
+  zabezpieczeń konta) SF może zażądać świeżego drugiego składnika, nawet przy ważnej sesji. Przepływ:
+  `POST /api/v1/auth/2fa/step-up-challenge`, potem `/2fa/step-up-verify` (kod), a na koniec powtórzenie operacji.
+  Panel obsługuje to jako osobny krok z oknem kodu, a nie jako błąd logowania.
+- **Klucze dostępu (passkeys) zamiast hasła + 2FA.**
+  - Rejestracja: `/api/v1/auth/webauthn/register/*`. Logowanie: `/login/*`. Lista kluczy konta: `/credentials`.
+  - Klucz jest dowodem dwuskładnikowym (urządzenie + biometria/PIN), więc po zalogowaniu kluczem SF nie pyta o 2FA.
+  - Klucz działa tylko na domenie SF i na adresach z listy `/.well-known/webauthn` (powyżej). Na innej domenie
+    przeglądarka go nie zaproponuje, wtedy zostaje „hasło + 2FA”.
+- **Blokada sesji: 423 Locked** (SF-367).
+  - Co to jest: blokada **po stronie serwera**, na każdej trasie panelu, także `/auth/refresh`. Zakłada się po
+    bezczynności, ręcznie („zablokuj ekran”, `POST /api/v1/auth/lock`) i przy zmianie hasła (wtedy
+    na wszystkich urządzeniach konta poza bieżącym).
+  - **423 to nie 401.** Panel nie wylogowuje ani nie czyści sesji, tylko pokazuje ekran odblokowania.
+  - Odblokowanie: `POST /api/v1/auth/unlock` (hasło), `/auth/unlock-pin` (PIN), `/auth/unlock-kod/wyslij` + `/auth/unlock-kod`
+    (kod SMS/e-mail) albo pełne logowanie. Każde udane zalogowanie odblokowuje urządzenie, z którego się zalogowano.
+  - Próby hasła liczy wspólny licznik z logowaniem.
+  - **Klucz API (Kit, agenci) blokady nie dotyczy.** 423 dostaje tylko token panelu.
+- **Jak to się ma do Kita.** Kit loguje się wyłącznie kluczem API. Hasła, kodów 2FA, kodów zapasowych ani kluczy
+  dostępu **nie przyjmuje, nie przechowuje i nie przekazuje**. Jeśli ktoś je wkleja asystentowi, to wyciek: asystent
+  mówi o tym od razu i prosi o zmianę (karta C dobrych praktyk).
 
 ---
 

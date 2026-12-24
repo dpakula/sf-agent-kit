@@ -142,3 +142,26 @@ class TestPomoc(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPomocLogowanie0251(unittest.TestCase):
+    """0.25.11 (ireneusz, 24.12): temat „logowanie” — sekcja 10h z uzupełnieniem 2FA, kody zapasowe, step-up, 423."""
+
+    def test_temat_logowanie_ma_uzupelnienie(self):
+        from pathlib import Path
+        from sf_kit import przeglad
+        agent_md = przeglad.czytaj_agent_md(Path(__file__).resolve().parent.parent / "AGENT.md")
+        trafione = przeglad.temat(agent_md, "logowanie")
+        self.assertTrue(any(t.startswith("10h. Logowanie") for t, _ in trafione), [t for t, _ in trafione])
+        tekst = "\n".join(tresc for _, tresc in trafione)
+        for fraza in ( "TOTP", "Kody zapasowe", "step-up-challenge", "423 to nie 401",
+                      "Klucz API (Kit, agenci) blokady nie dotyczy", "/.well-known/webauthn",
+                      "nie przyjmuje, nie przechowuje i nie przekazuje"):
+            self.assertIn(fraza, tekst, fraza)
+
+    def test_numery_sekcji_10_bez_dubli(self):
+        from pathlib import Path
+        import re
+        naglowki = re.findall(r"^### (10[a-z])\. ", (Path(__file__).resolve().parent.parent / "AGENT.md")
+                              .read_text(encoding="utf-8"), re.M)
+        self.assertEqual(len(naglowki), len(set(naglowki)), naglowki)
