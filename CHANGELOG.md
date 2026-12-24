@@ -2,6 +2,18 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.11 (wydanie, data = dzień tagu) — stok aut `pojazdy` i pomoc „logowanie” (SF-751, SF-752)
+
+- **`sf-kit pojazdy <serwis>`** (arek-sf, SF-751): auta salonu z CRM dealera — od ręki, w drodze, rezerwacje; filtry
+  (model, salon, rocznik, paliwo, cena do), `--agregaty`, `--json`. Bez VIN-u i danych klientów. 404 = brak stoku albo
+  brak dostępu w tej Organizacji (sprawdź `--org`). Pomoc: `sf-kit pomoc pojazdy` (AGENT.md § 10g).
+- **`sf-kit pomoc logowanie`** (SF-752, § 10h): hasło + 2FA (TOTP / kod e-mail), kody zapasowe, step-up, klucze
+  dostępu (passkeys, bez 2FA) i powiązane domeny (`/.well-known/webauthn`), blokada sesji 423 (to nie 401; klucza API
+  nie dotyczy). Kit nie przyjmuje haseł, kodów ani kluczy dostępu.
+- Numery sekcji 10e–10h w AGENT.md bez dubli (test).
+- Testy: zestaw nie dotyka pęku macOS (`SF_KIT_BEZ_PEKU=1` → magazyn plikowy), testy edycji `init` z kluczem w pliku,
+  test pulsu bez sztywnego okna 80 ms — na M1 i Linuksie bez znanych czerwonych.
+
 ## 0.25.10 (wydanie, data = dzień tagu) — dziennik pracy agenta (ADVERTPR-1768)
 
 - **Linia dziennika pracy przy wzięciu i zamknięciu zadania** — przez hak floty wskazany JAWNIE

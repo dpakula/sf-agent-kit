@@ -3,7 +3,7 @@ name: "sf-zrodla"
 description: "Źródła danych (reklamy): kampanie z leadami SF, dane dzienne, podział kampania→zestaw→reklama, przebiegi — to samo co /skill:sf-data-sources"
 disable-model-invocation: true
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.10; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.11; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit zrodla $ARGUMENTS`
 
