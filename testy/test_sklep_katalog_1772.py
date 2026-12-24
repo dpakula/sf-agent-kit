@@ -163,6 +163,27 @@ class TestKatalog(ZAtrapa):
         self.assertEqual(kod, 1)
 
 
+class TestLukiBramki02518(ZAtrapa):
+    """Mutanty seweryna z bramki 0.25.18 (b3c21e18): N4, N17 i lista dozwolonych pól zamówienia."""
+
+    def test_n4_produkt_bez_stanu_to_stan_nieznany(self):
+        linia = ks.linia_produktu({**PRODUKT, "stan_znany": None, "stan_nieznanych_wariantow": 0})
+        self.assertIn("stan nieznany", linia)
+        self.assertNotIn("stan 0", linia)
+        self.assertNotIn("stan None", linia)
+
+    def test_n17_nieznana_integracja_kod_1_bez_katalogu(self):
+        kod, _, err = self.wolaj(katalog=True, integracja="nie-ma-takiej")
+        self.assertEqual((kod, self.katalogi()), (1, []))
+        self.assertIn("Brak integracji „nie-ma-takiej”", err)
+
+    def test_zamowienie_tylko_pola_dozwolone(self):
+        z = {**ZAMOWIENIE, "customer_email": "jan@example.pl", "adres": "ul. Prosta 1"}
+        karta = ks.bez_danych_klienta({"zamowienia": [z]})
+        self.assertEqual(set(karta["zamowienia"][0]), set(ks.POLA_ZAMOWIENIA) & set(z))
+        self.assertNotIn("customer_email", karta["zamowienia"][0])
+
+
 class TestKarty(ZAtrapa):
     def test_produkt_bez_danych_klienta(self):
         kod, out, _ = self.wolaj(produkt="p-1")

@@ -129,14 +129,18 @@ def _linie_zamowien(zam: list) -> list[str]:
     return linie
 
 
-#: Dane klienta sklepu nie wychodzą z Kita także w --json (karta produktu/wariantu niesie zamówienia).
-POLA_KLIENTA = ("customer_id", "customer_label")
+#: Dane klienta sklepu nie wychodzą z Kita także w --json (karta produktu/wariantu niesie zamówienia). Lista
+#: DOZWOLONYCH pól (0.25.19, uwaga seweryna z bramki 0.25.18): nowe pole SF w zamówieniu (np. `customer_email`)
+#: nie przejdzie samo — trzeba je tu świadomie dopisać.
+POLA_ZAMOWIENIA = ("id", "external_id", "shop_slug", "status_label", "status_flags", "total", "currency", "placed_at",
+                   "channel", "items_count")
 
 
 def bez_danych_klienta(karta: dict) -> dict:
     karta = dict(karta)
     if isinstance(karta.get("zamowienia"), list):
-        karta["zamowienia"] = [{k: v for k, v in z.items() if k not in POLA_KLIENTA} for z in karta["zamowienia"]]
+        karta["zamowienia"] = [{k: v for k, v in z.items() if k in POLA_ZAMOWIENIA} for z in karta["zamowienia"]
+                               if isinstance(z, dict)]
     return karta
 
 

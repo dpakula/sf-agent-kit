@@ -154,9 +154,28 @@ class TestPomocLogowanie0251(unittest.TestCase):
         trafione = przeglad.temat(agent_md, "logowanie")
         self.assertTrue(any(t.startswith("10h. Logowanie") for t, _ in trafione), [t for t, _ in trafione])
         tekst = "\n".join(tresc for _, tresc in trafione)
-        for fraza in ( "TOTP", "Kody zapasowe", "step-up-challenge", "423 to nie 401",
+        for fraza in ("TOTP", "Kody zapasowe", "/auth/2fa/step-up {code}", "423 to nie 401",
                       "Klucz API (Kit, agenci) blokady nie dotyczy", "/.well-known/webauthn",
                       "nie przyjmuje, nie przechowuje i nie przekazuje"):
+            self.assertIn(fraza, tekst, fraza)
+
+    def test_temat_logowanie_0_25_19_zgodny_z_sf(self):
+        """0.25.19 (SF-752, Agata 24.12): trasy jak w SF PROD c5860555 / apro-auth cc477b70, nie z pamięci.
+        Pilnuje poprawek względem 0.25.11: step-up to jedno `POST /auth/2fa/step-up` (TOTP), nie
+        `step-up-challenge`/`step-up-verify` (404 na PROD); włączenie 2FA to `setup/totp` | `setup/email` + `verify-setup`."""
+        from pathlib import Path
+        from sf_kit import przeglad
+        agent_md = przeglad.czytaj_agent_md(Path(__file__).resolve().parent.parent / "AGENT.md")
+        tekst = "\n".join(tresc for _, tresc in przeglad.temat(agent_md, "logowanie"))
+        for zle in ("step-up-challenge", "step-up-verify", "POST /api/v1/auth/2fa/setup`", "`/2fa/setup`, potem"):
+            self.assertNotIn(zle, tekst, zle)
+        for fraza in ("GET /auth/2fa/setup/totp", "POST /auth/2fa/setup/email", "verify-setup {method: \"totp\"",
+                      "POST /auth/2fa/disable {code}", "/auth/2fa/verify-backup-code", "X-Step-Up-Token",
+                      "Dwa rodzaje kodów zapasowych", "POST /me/kody-zapasowe", "Użyj kodu zapasowego",
+                      "POST /auth/recovery/verify {email, code}", "wyłącza 2FA", "POST /auth/devices/trust",
+                      "Najwyżej 10 urządzeń", "POST /auth/logout-all", "Co powiedzieć użytkownikowi",
+                      "Nie pamiętam hasła", "Zgubiłem telefon", "Znane luki", "require_2fa",
+                      "Świeże uwierzytelnienie", "c5860555", "cc477b70"):
             self.assertIn(fraza, tekst, fraza)
 
     def test_numery_sekcji_10_bez_dubli(self):

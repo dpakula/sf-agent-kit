@@ -2370,47 +2370,95 @@ Dla zespołu SF: kontrakt trasy to `docs/API-POJAZDY-STOK-SF751.md` w repozytori
 
 ---
 
-### 10h. Logowanie do SF: hasło, 2FA, klucze dostępu i powiązane domeny (SF-752, 0.25.11)
+### 10h. Logowanie i bezpieczeństwo konta SF: metody, 2FA, kody zapasowe, urządzenia, odzyskanie (SF-752, 0.25.19)
 
 `sf-kit pomoc logowanie`. Kit loguje się **kluczem API** (`sf-kit init`, sekcja 4) i nie używa hasła ani 2FA. Ta
-sekcja jest dla agentów, które budują panel z logowaniem kontem SF, i dla ludzi, którzy pytają, jak to działa. Panel
-to najczęściej BFF: serwer pośredni panelu, który loguje się do SF w imieniu użytkownika.
+sekcja jest dla dwóch sytuacji:
+- człowiek pyta agenta, jak zabezpieczyć konto albo jak je odzyskać;
+- agent buduje panel, który loguje się kontem SF. Najczęściej jest to BFF: serwer pośredni panelu, który loguje się do
+  SF w imieniu użytkownika.
+
+Źródło: kod SF na PROD (`c5860555`) i biblioteka logowania SF (apro-auth `cc477b70`), sprawdzone 24.12.2026. Gdy SF
+odpowiada inaczej, niż tu napisano, wierz SF i zgłoś to przez `sf-kit uwaga`.
 
 Słowa „klucz” używamy tu zawsze z dopowiedzeniem:
 - **klucz API** to sekret, którym loguje się Kit albo agent;
 - **klucz dostępu (passkey)** to logowanie bez hasła na urządzeniu człowieka (odcisk palca, twarz, PIN telefonu),
   w standardzie WebAuthn.
 
-**Hasło + 2FA (droga, która działa zawsze).** Przepływ:
-1. `POST /api/v1/auth/login`; przy włączonym 2FA odpowiedź niesie wyzwanie;
-2. `POST /api/v1/auth/2fa/verify` z kodem.
+#### Co SF oferuje
 
-Działa w każdej przeglądarce. To droga zapasowa dla każdego panelu.
-- **Konto ma włączoną jedną z dwóch metod 2FA naraz:**
-  - **aplikacja TOTP**: kod 6 cyfr z aplikacji (Google Authenticator, 1Password itp.), zmienia się co 30 s; tę metodę
-    konto dostaje domyślnie;
-  - **kod e-mail**: SF wysyła kod na adres konta.
-- Włączanie: `POST /api/v1/auth/2fa/setup`, potem `/2fa/verify-setup`. Stan: `GET /2fa/status`. Wyłączenie:
-  `/2fa/disable`.
-- Kody weryfikacji mają limit 5 prób na 5 minut. Po jego przekroczeniu SF odpowiada 429, a panel pokazuje
-  „spróbuj za 5 minut” i nie ponawia sam.
-- **Kody zapasowe** są jednorazowe (SF przechowuje tylko ich skrót) i działają zamiast kodu z aplikacji albo e-maila,
-  gdy telefon zginął albo poczta nie dochodzi. Człowiek widzi je raz, przy włączaniu 2FA. Agent i panel nigdy ich nie
-  zapisują ani nie pokazują ponownie: to sekret na równi z hasłem.
-- **Ponowne potwierdzenie (step-up).** Przed operacją wrażliwą (np. zmiana metody 2FA, kluczy dostępu, zabezpieczeń
-  konta) SF może zażądać świeżego kodu, nawet przy ważnej sesji. Przepływ:
-  1. `POST /api/v1/auth/2fa/step-up-challenge`;
-  2. `/2fa/step-up-verify` z kodem;
-  3. powtórzenie operacji.
+W panelu: menu konta → **Ustawienia** → zakładki **Bezpieczeństwo** (`/settings/security`) i **Metody logowania**
+(`/settings/metody-logowania`). Trasy poniżej mają przedrostek `/api/v1`.
 
-  Panel pokazuje to jako osobny krok z oknem kodu, a nie jako błąd logowania.
+| co | po co | w panelu | API |
+|---|---|---|---|
+| hasło | logowanie e-mailem albo telefonem i hasłem | ekran logowania; zmiana: Bezpieczeństwo → „Zmień hasło” | `POST /auth/login`, `POST /auth/haslo`, `POST /auth/change-password` |
+| kod jednorazowy | logowanie bez hasła: kod e-mailem albo SMS-em, ważny 10 min | ekran logowania (jedno pole „E-mail lub telefon”) | `POST /auth/identyfikuj` → `/auth/kod/wyslij` → `/auth/kod/zweryfikuj` |
+| 2FA | drugi krok po haśle albo kodzie: aplikacja TOTP albo kod e-mailem | Bezpieczeństwo → „Uwierzytelnianie dwuskładnikowe (2FA)” (patrz „Znane luki”) | `/auth/2fa/*` |
+| klucz dostępu (passkey) | logowanie bez hasła i bez 2FA | Bezpieczeństwo → „Passkeys / Biometria” → „Dodaj Face ID / Odcisk palca” | `/auth/webauthn/*` |
+| kody zapasowe konta | gdy nie działa telefon ani e-mail | Metody logowania → „Kody zapasowe” | `POST /me/kody-zapasowe` |
+| zaufane urządzenia | długa sesja (90 dni) i PIN na tym urządzeniu | Bezpieczeństwo → „Zaufane urządzenia” | `/auth/devices*` |
+| sesje | gdzie konto jest zalogowane; wylogowanie | Bezpieczeństwo → „Aktywne sesje”, „Wyloguj ze wszystkich urządzeń” | `/auth/sessions*`, `POST /auth/logout-all` |
+| zdarzenia bezpieczeństwa | ostatnie logowania, nieudane próby, użyte kody | Metody logowania | `GET /me/zdarzenia-bezpieczenstwa` |
 
-**Klucze dostępu (passkeys) zamiast hasła + 2FA.**
-- Rejestracja: `/api/v1/auth/webauthn/register/*`. Logowanie: `/login/*`. Lista kluczy dostępu konta: `/credentials`.
+**Logowanie z 2FA, krok po kroku:**
+1. Pierwszy krok (`/auth/login`, `/auth/haslo` albo `/auth/kod/zweryfikuj`) przy włączonym 2FA nie daje sesji, tylko
+   odpowiedź z `requires_2fa`, `method` (`totp` albo `email`) i krótkim `temp_token`.
+2. Przy `email` panel woła `POST /auth/2fa/send-login-code {temp_token}`.
+3. `POST /auth/2fa/verify {temp_token, code}` daje sesję. Kod zapasowy 2FA: `POST /auth/2fa/verify-backup-code
+   {temp_token, code}`.
+4. Limit: 5 prób na 5 minut, potem 429 z `Retry-After`. Panel pokazuje „spróbuj za 5 minut” i nie ponawia sam.
+
+**Włączenie 2FA (API):**
+- aplikacja: `GET /auth/2fa/setup/totp` daje kod QR, sekret i `setup_token`; potem
+  `POST /auth/2fa/verify-setup {method: "totp", code, setup_token}`;
+- e-mail: `POST /auth/2fa/setup/email`, potem `POST /auth/2fa/verify-setup {method: "email", code}`;
+- odpowiedź `verify-setup` zawiera **kody zapasowe 2FA**, pokazane raz;
+- stan: `GET /auth/2fa/status`. Wyłączenie: `POST /auth/2fa/disable {code}`. Nowe kody 2FA:
+  `POST /auth/2fa/regenerate-backup-codes {code}`.
+- Konto z wymuszonym 2FA nie wyłączy go (403).
+
+**Dwa rodzaje kodów zapasowych.** Nie myl ich:
+- **kody zapasowe 2FA** dostaje się przy włączaniu 2FA. Zastępują kod z aplikacji albo e-maila w drugim kroku logowania
+  (`verify-backup-code`);
+- **kody zapasowe konta** (Metody logowania → „Kody zapasowe”, 10 sztuk, nowe unieważniają stare) zastępują kod SMS albo
+  e-mail w **pierwszym** kroku (na ekranie logowania „Użyj kodu zapasowego”). Drugiego kroku 2FA nie omijają. Te same
+  kody otwierają też odzyskanie konta po utracie 2FA (niżej).
+- Oba rodzaje są jednorazowe; SF trzyma tylko ich skrót. Człowiek zapisuje je od razu (menedżer haseł albo papier).
+  Agent i panel nigdy ich nie zapisują ani nie pokazują ponownie: to sekret na równi z hasłem.
+
+**Świeże uwierzytelnienie.** Zmiana telefonu albo e-maila konta, nowe kody zapasowe konta i PIN wymagają logowania albo
+odblokowania z ostatnich 5 minut. Bez tego trzeba podać hasło w tym samym żądaniu. Skradziona sesja nie dopisze sobie
+więc numeru, którym potem zaloguje się SMS-em.
+
+**Ponowne potwierdzenie (step-up).**
+- `POST /auth/2fa/step-up {code}` przyjmuje **tylko kod z aplikacji TOTP** (nie kod e-mail i nie kod zapasowy).
+- Wydaje token na 15 minut, przekazywany w nagłówku `X-Step-Up-Token`.
+- W SF wymaga go dziś tylko `POST /admin/recovery-codes/generate|regenerate`. Panel tego nagłówka nie wysyła, dlatego
+  kody zapasowe konta bierz z „Metod logowania”, nie z przycisku „Generuj kody” w Bezpieczeństwie.
+
+**Zaufane urządzenia i sesje.**
+- `POST /auth/devices/trust {device_id, device_name}` daje sesję odnawianą przez 90 dni, przypiętą do tego urządzenia.
+- Najwyżej 10 urządzeń na konto; jedenaste dostaje 409 (najpierw usuń stare). `GET /auth/devices` pokazuje listę.
+- `DELETE /auth/devices/{id}` wylogowuje to urządzenie ze wszystkich jego sesji. To przycisk na zgubiony telefon.
+- PIN do odblokowania ekranu (4–6 cyfr) da się ustawić tylko na zaufanym urządzeniu.
+- `GET /auth/sessions`, `DELETE /auth/sessions/{id}`, `POST /auth/logout-all`.
+- Token odświeżenia jest jednorazowy. Ponowne użycie starego (np. skradzionego) unieważnia **wszystkie** sesje konta.
+
+**Ustawienia Organizacji** (owner/admin):
+- `GET/PUT /admin/auth-settings` (metoda domyślna, dozwolone metody, `require_2fa`);
+- `GET/PUT /organizacja/logowanie-sms` (czy kody SMS-em, dzienny limit, nadawca);
+- wymuszenie 2FA dla jednej osoby ustawia zespół SF na koncie, nie Organizacja.
+
+#### Klucze dostępu (passkeys)
+
+- Rejestracja: `/auth/webauthn/register/options` → `/register/complete`. Logowanie: `/login/options` →
+  `/login/complete`. Lista kluczy dostępu konta: `GET /auth/webauthn/credentials`; usunięcie: `DELETE …/credentials/{id}`.
 - Klucz dostępu jest dowodem dwuskładnikowym (urządzenie + biometria albo PIN), więc po zalogowaniu nim SF nie pyta
   o 2FA.
 - Klucz dostępu jest przypięty do domeny SF, czyli do RP ID (domeny, do której przypina się klucz dostępu; tu host SF, np.
-  `sales-forge.pl`).
+  `sales-forge.pl`). Po zmianie domeny SF każdy rejestruje klucz dostępu od nowa; hasło i kod działają dalej.
   - **Panel pod subdomeną SF** (np. `https://stok-autera.sales-forge.pl`) działa od razu.
   - **Panel pod domeną klienta** (np. `https://stok.autera.pl`) działa tylko wtedy, gdy ta domena jest na liście
     powiązanych adresów (mechanizm przeglądarek „Related Origin Requests”). SF publikuje tę listę pod
@@ -2424,7 +2472,8 @@ Działa w każdej przeglądarce. To droga zapasowa dla każdego panelu.
 - Sprawdzenie listy: `curl -s https://sales-forge.pl/.well-known/webauthn`. 404 znaczy, że serwer nie ma powiązanych
   adresów.
 
-**Blokada sesji: 423 Locked.**
+#### Blokada sesji: 423 Locked
+
 - Co to jest: blokada **po stronie serwera**, na każdej trasie panelu, także `/auth/refresh`. Zakłada się:
   - po bezczynności;
   - ręcznie („zablokuj ekran”, `POST /api/v1/auth/lock`);
@@ -2432,15 +2481,59 @@ Działa w każdej przeglądarce. To droga zapasowa dla każdego panelu.
 - **423 to nie 401.** Panel nie wylogowuje ani nie czyści sesji, tylko pokazuje ekran odblokowania.
 - Odblokowanie:
   - `POST /api/v1/auth/unlock` (hasło);
-  - `/auth/unlock-pin` (PIN);
+  - `/auth/unlock-pin` (PIN, tylko zaufane urządzenie);
   - `/auth/unlock-kod/wyslij` + `/auth/unlock-kod` (kod);
   - pełne logowanie: każde udane zalogowanie odblokowuje urządzenie, z którego się zalogowano.
 - Próby hasła liczy wspólny licznik z logowaniem.
 - **Klucz API (Kit, agenci) blokady nie dotyczy.** 423 dostaje tylko token panelu.
 
-**Jak to się ma do Kita.** Kit loguje się wyłącznie kluczem API. Hasła, kodów 2FA, kodów zapasowych ani kluczy
-dostępu **nie przyjmuje, nie przechowuje i nie przekazuje**. Jeśli ktoś je wkleja asystentowi, to wyciek: asystent
-mówi o tym od razu i prosi o zmianę (karta „Sekrety nigdy przez kontekst”, `sf-kit pomoc dobre praktyki`).
+#### Co powiedzieć użytkownikowi
+
+- **„Jak zabezpieczyć konto?”** Dodaj klucz dostępu (Bezpieczeństwo → „Dodaj Face ID / Odcisk palca”) na telefonie
+  i komputerze. Wygeneruj kody zapasowe konta (Metody logowania → „Kody zapasowe”) i zapisz je poza komputerem. Ustaw
+  zaufane urządzenie i PIN tylko na własnym sprzęcie.
+- **„Nie pamiętam hasła.”** Na ekranie logowania „Nie pamiętam hasła”: kod przychodzi e-mailem, potem nowe hasło. Działa
+  też dla kont, które dotąd logowały się samym kodem. Możesz też po prostu zalogować się kodem.
+- **„Zgubiłem telefon.”** Zaloguj się z innego urządzenia (klucz dostępu, hasło albo kod e-mailem). W Bezpieczeństwie
+  usuń zgubione urządzenie z „Zaufanych urządzeń” i kliknij „Wyloguj ze wszystkich urządzeń”. Zmień hasło.
+- **„Nie mam aplikacji z kodem 2FA.”** W drugim kroku użyj kodu zapasowego 2FA (przez API `verify-backup-code`).
+  Albo zaloguj się kluczem dostępu, który nie pyta o 2FA. Gdy nie ma żadnego z nich, przejdź do odzyskania konta niżej.
+- **„Nie dochodzi kod e-mailem albo SMS-em.”** Odczekaj ważność kodu (10 min), sprawdź spam. Na ekranie logowania
+  wybierz drugi kanał albo „Użyj kodu zapasowego”. Numer nieużywany do logowania przez 180 dni przestaje być kanałem
+  kodu (operator mógł go oddać komuś innemu); zostaje e-mail.
+- **„Ktoś mógł wejść na moje konto.”** „Wyloguj ze wszystkich urządzeń”, zmiana hasła, przegląd zaufanych urządzeń
+  i kluczy dostępu, potem zdarzenia bezpieczeństwa w Metodach logowania. Powiedz administratorowi Organizacji.
+- **Zawsze:** agent nie prosi o hasło, kod ani kod zapasowy i nie wpisuje ich za człowieka.
+
+#### Odzyskanie konta po utracie 2FA
+
+1. Kod zapasowy 2FA w drugim kroku logowania (`/auth/2fa/verify-backup-code`) daje zwykłą sesję i nic nie zmienia.
+2. Kod zapasowy konta: `POST /auth/recovery/verify {email, code}` zwraca `reset_token` (ważny 15 min). Potem
+   `POST /auth/recovery/reset {reset_token, new_password}` ustawia nowe hasło (min. 12 znaków) i **wyłącza 2FA**. Po
+   zalogowaniu włącz 2FA od nowa.
+   - Odpowiedź `verify` jest zawsze ta sama; zły kod daje `reset_token: null`.
+   - 2 nieudane próby w ciągu 24 h blokują tę drogę na resztę doby, bez komunikatu.
+   - Panel nie ma dziś tego ekranu: to droga przez API albo z pomocą zespołu SF.
+3. Bez żadnego kodu: konto odblokowuje tylko zespół SF (superadmin). W SF nie ma trasy, którą administrator
+   Organizacji zdjąłby 2FA członkowi. Agent kieruje człowieka do administratora Organizacji i zespołu SF; sam nie
+   „resetuje” niczego.
+
+#### Znane luki (stan 24.12.2026, zgłoszone na SF-752)
+
+- **Panel, Bezpieczeństwo → 2FA:**
+  - włączenie woła `POST /auth/2fa/setup`, której SF nie ma (404, „Setup failed”);
+  - wyłączenie woła `DELETE /auth/2fa/disable` (405; SF przyjmuje `POST` z kodem).
+  - Do poprawki w SF. Do tego czasu 2FA włącza się przez API (wyżej).
+- **Panel, „Kody odzyskiwania” → „Generuj kody”:** bez tokenu step-up dostaje 401. Kody konta bierz z Metod logowania.
+- **Ekran logowania:** brak pola na kod zapasowy 2FA w drugim kroku i brak ekranu odzyskania konta.
+- **`require_2fa` w ustawieniach Organizacji** zapisuje się, ale logowanie go dziś nie egzekwuje: działa tylko
+  wymuszenie na koncie.
+
+#### Jak to się ma do Kita
+
+Kit loguje się wyłącznie kluczem API. Hasła, kodów 2FA, kodów zapasowych ani kluczy dostępu
+**nie przyjmuje, nie przechowuje i nie przekazuje**. Jeśli ktoś je wkleja asystentowi, to wyciek: asystent mówi o tym
+od razu i prosi o zmianę (karta „Sekrety nigdy przez kontekst”, `sf-kit pomoc dobre praktyki`).
 
 ---
 
