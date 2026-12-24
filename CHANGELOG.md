@@ -2,6 +2,16 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.22 (wydanie, data = dzień tagu) — Strony: co dzieje się z plikami w wydaniu
+
+- **`sf-kit pomoc strony`, temat „Pliki w wydaniu”**, teraz z odpowiedzią z kodu SF:
+  - plik nieużywany przez żadną stronę zostaje w wydaniach, dopóki leży w bibliotece;
+  - usunięcie z biblioteki jest natychmiastowe i nieodwracalne;
+  - „Przywróć wydanie” bierze pliki z bieżącej biblioteki, a „Wycofaj” zwraca stare.
+- Temat ostrzega też przed znaną luką: link do wgranego PDF może nie działać w opublikowanej stronie, więc trzeba go
+  sprawdzić przed przekazaniem klientowi.
+- `sklep-lustro`: rozmiar w nazwie („Koszulka 2XL”) nie zjada już etykiety wariantu („XL”).
+
 ## 0.25.21 (wydanie, data = dzień tagu) — czytelniejszy katalog sklepu; pilnowane zalecenia 2FA
 
 - **`sf-kit sklep-lustro`:** stan bez zbędnych zer („8” zamiast „8.000”), a wariant bez podwójnej etykiety („Akant - L”
