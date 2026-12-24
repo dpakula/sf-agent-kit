@@ -2,6 +2,14 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.20 (wydanie, data = dzień tagu) — pomoc 2FA według stanu poprawek SF; pliki w wydaniu Stron (szkic)
+
+- **`sf-kit pomoc 2fa`** (także `pomoc logowanie`) mówi na górze wprost: **stan 24.12 — 2FA nie włączać do wgrania
+  poprawek SF**, a do tego czasu używać klucza dostępu i kodów zapasowych konta. Opisuje drogi logowania, drugi krok
+  2FA, limit prób (429), jednorazowe kody i odzyskanie konta, z tabelą: która luka, która poprawka, w jakim stanie.
+- **`sf-kit pomoc strony`** ma nowy temat „Pliki w wydaniu” (czy plik nieużywany przez żadną stronę zostaje
+  w wydaniu). Odpowiedź z kodu SF w przygotowaniu; do tego czasu temat mówi, czego nie obiecywać klientowi.
+
 ## 0.25.19 (wydanie, data = dzień tagu) — pomoc „logowanie i bezpieczeństwo konta” (SF-752)
 
 - **`sf-kit pomoc logowanie`** opisuje bezpieczeństwo konta SF: jakie są metody logowania, jak włączyć 2FA i klucz
