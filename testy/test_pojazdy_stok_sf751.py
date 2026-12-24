@@ -224,7 +224,8 @@ class TestPomocLogowanie0251(unittest.TestCase):
         for fraza in ("ADVERTPR-1762", "Wydanie zabiera całą bibliotekę plików serwisu",
                       "Usunięcie pliku z biblioteki jest natychmiastowe i bez kosza",
                       "pliki z **bieżącej** biblioteki", "3 ostatnie wydania", "**zostaje** w wydaniach",
-                      "`/assets/dok/<id>.pdf`", "otwórz link w przeglądarce"):
+                      "`/assets/dok/<id>.pdf`", "otwórz link w przeglądarce", "pokaże puste miejsce",
+                      "Nieużywany plik nic nie psuje", "nie obiecuj klientowi działających linków do PDF"):
             self.assertIn(fraza, tekst, fraza)
         for zle in ("Odpowiedź w przygotowaniu", "(szkielet", "nie obiecuj klientowi ani usunięcia"):
             self.assertNotIn(zle, tekst, zle)
