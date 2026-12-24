@@ -229,6 +229,12 @@ class TestPomocLogowanie0251(unittest.TestCase):
             self.assertIn(fraza, tekst, fraza)
         for zle in ("Odpowiedź w przygotowaniu", "(szkielet", "nie obiecuj klientowi ani usunięcia"):
             self.assertNotIn(zle, tekst, zle)
+        # Bramka 0.25.22 (d319fff7): P1 i P6 przeżyły — sedno odpowiedzi dla Michała przypięte całym zdaniem.
+        for zdanie in ("Nieużywany obraz albo PDF jest w każdym kolejnym wydaniu, dopóki leży w bibliotece.",   # P1
+                       "pliku, do którego można jeszcze wrócić, nie usuwaj. Nieużywany plik nic nie psuje."):    # P6
+            self.assertIn(zdanie, tekst, zdanie)
+        for zle in ("wypada z kolejnego wydania", "nieużywane pliki usuwaj", "usuwaj nieużywane"):
+            self.assertNotIn(zle, tekst.lower(), zle)
         strony = "\n".join(tr for _, tr in przeglad.temat(agent_md, "10i. Strony"))
         self.assertIn("Pliki w wydaniu", strony, "szkielet siedzi w § 10i (pomoc strony)")
 
