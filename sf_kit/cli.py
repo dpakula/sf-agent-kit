@@ -39,7 +39,7 @@ from . import konsola
 from . import koordynacja
 from . import nawyki
 from . import kolejka
-from . import kalendarz, organizator, pomiar_stron, rozmowy_czatu
+from . import kalendarz, organizator, pojazdy_stok, pomiar_stron, rozmowy_czatu
 from . import zrodla_danych
 from . import poczta as mod_poczta
 from . import statki_floty
@@ -5329,6 +5329,51 @@ def polecenie_rozmowy(args) -> int:
     return 3 if blad_konta else 0
 
 
+def polecenie_pojazdy(args) -> int:
+    """SF-751 (0.25.9): stok aut z CRM dealera (`GET /pojazdy/{serwis}`) — dla asystenta i ludzi, tylko odczyt.
+
+    Kody: 0 = odczytano, 1 = SF odmówił (404 = serwis nieznany albo Organizacja bez dostępu do stoku), 2 = złe argumenty.
+    """
+    try:
+        par = pojazdy_stok.parametry(status=args.status, model=args.model, salon=args.salon, rocznik=args.rocznik,
+                                     paliwo=args.paliwo, cena_do=args.cena_do, limit=args.limit, strona=args.strona,
+                                     agregaty=args.agregaty)
+    except pojazdy_stok.ZleWejscie as blad:
+        print(str(blad), file=sys.stderr)
+        return 2
+    konf = konfiguracja.wczytaj()
+    klient, org = _klient_i_organizacja(konf, args)
+    try:
+        odp = klient.pojazdy(args.serwis, par)
+    except ZlyKlucz as blad:
+        print(str(blad), file=sys.stderr)
+        return 1
+    except BladAPI as blad:
+        if blad.kod == 404:
+            print(f"SF: brak stoku „{args.serwis}” dla Organizacji {org.slug} (404). Albo serwis nie ma stoku z CRM, "
+                  f"albo jego stok należy do innej Organizacji i nie został udostępniony {org.slug}. Sprawdź --org "
+                  f"(stok BAIC czyta się w autera albo fixforum) — `sf-kit pomoc pojazdy`.", file=sys.stderr)
+        else:
+            print(f"Nie udało się odczytać stoku: {blad}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(odp, ensure_ascii=False, indent=2, default=str))
+        return 0
+    print(pojazdy_stok.naglowek(odp))
+    if odp.get("agregaty"):
+        print("\n".join(pojazdy_stok.linie_agregatow(odp["agregaty"])))
+    pozycje = odp.get("pojazdy") or []
+    if pozycje:
+        print(f"\nAuta (strona {odp.get('strona', 1)}, {len(pozycje)} z {odp.get('razem', 0)}):")
+        print("\n".join(pojazdy_stok.linia_auta(p) for p in pozycje))
+    razem, strona, limit = int(odp.get("razem") or 0), int(odp.get("strona") or 1), int(odp.get("limit") or 0)
+    if limit and razem > strona * limit:
+        print(f"\nDalej: dopisz --strona {strona + 1}")
+    if odp.get("brak_w_zrodle"):
+        print("\nŹródło nie podaje: " + "; ".join(odp["brak_w_zrodle"]))
+    return 0
+
+
 def polecenie_pomiar_stron(args) -> int:
     """SF-608: pomiar stron bez przeglądarki — szereg, kampanie, dziennik zmian i statystyki zgód jednej albo kilku stron.
 
@@ -7114,6 +7159,21 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                     help="tylko konto czatu: podpięcie, stan, ostatnie zdarzenie, liczniki")
     rc.add_argument("--json", action="store_true")
     rc.set_defaults(funkcja=polecenie_rozmowy)
+    pj = pod.add_parser("pojazdy", help="[wszyscy] stok aut z CRM dealera serwisu: filtry, agregaty (SF-751)")
+    pj.add_argument("serwis", help="slug serwisu, np. baic-fixforum")
+    pj.add_argument("--status", action="append", default=None, metavar="STATUS",
+                    help="od_reki | w_drodze | rezerwacja | wszystkie (powtarzany albo po przecinku; domyślnie od "
+                         "ręki i w drodze)")
+    pj.add_argument("--model", default=None, help="nazwa modelu, np. \"BAIC 5\"")
+    pj.add_argument("--salon", default=None, help="miasto (lublin), nazwa salonu albo id oddziału")
+    pj.add_argument("--rocznik", type=int, default=None)
+    pj.add_argument("--paliwo", default=None)
+    pj.add_argument("--cena-do", dest="cena_do", type=float, default=None, help="cena aktualna do (zł)")
+    pj.add_argument("--limit", type=int, default=100, help="ile aut (1–500, domyślnie 100)")
+    pj.add_argument("--strona", type=int, default=1)
+    pj.add_argument("--agregaty", action="store_true", help="dołóż agregaty: modele × status, rocznik, paliwo, salony")
+    pj.add_argument("--json", action="store_true")
+    pj.set_defaults(funkcja=polecenie_pojazdy)
     ps = pod.add_parser("pomiar-stron", aliases=["pomiar"],
                         help="[wykonawca] pomiar stron: dzienny szereg, kampanie, dziennik zmian, statystyki zgód, "
                              "ekrany i kliknięte elementy (kształt pomiar-DATA.json)")

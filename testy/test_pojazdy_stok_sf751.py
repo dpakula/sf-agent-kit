@@ -1,0 +1,144 @@
+"""SF-751 — `sf-kit pojazdy <serwis>`: stok aut z CRM dealera (0.25.9).
+
+v1.0.0 (24.12.2026) - APro Agents / arek-sf
+
+CZEGO PILNUJĘ
+═════════════
+1. Klient woła `pojazdy/<serwis>?…` (slug zakodowany w ścieżce), parametry tylko podane.
+2. Zły status / limit poza 1–500 / strona < 1 / ujemna cena → kod 2, ZERO żądań.
+3. Wynik czytelny: nagłówek ze stanem i ostrzeżeniem o nieaktualnych danych, agregaty, auta, „Dalej”, braki źródła.
+4. 404 → kod 1 i podpowiedź o `--org` (stok udostępniony innej Organizacji); `--json` = poprawny JSON.
+5. Polecenie jest w przeglądzie (`pomoc`) i w AGENT.md (`pomoc pojazdy`, `pomoc logowanie`).
+"""
+import contextlib
+import io
+import json
+import pathlib
+import unittest
+from types import SimpleNamespace
+
+from sf_kit import cli, przeglad
+from sf_kit.api import BladAPI, Klient
+
+AUTO = {"id": "0fd7a9ac-9947-49a9-94ba-c5ffafc7a735", "model": "BAIC 3", "wersja": "3 Luxury_PY26", "paliwo": "Benzynowy",
+        "kolor": "Perłowy biały", "status": "od_reki", "salon": "LUBLIN - FIX FORUM LIDER", "cena_katalogowa": 84900.0,
+        "cena_oferta": 74900.0, "rabat": 10000, "cena_aktualna": 74900.0, "rok_modelowy": 2025}
+ODP = {"serwis": "baic-fixforum", "stan_na": "2026-12-24T00:53:00+00:00", "zmiana_stoku_at": None, "nieaktualne": False,
+       "razem": 301, "strona": 1, "limit": 1, "agregaty": None, "pojazdy": [AUTO], "brak_w_zrodle": ["VIN (…)"]}
+AGG = {"model_status": [{"model": "BAIC 3", "razem": 163, "od_reki": 7, "w_drodze": 156, "rezerwacja": 0, "inne": 0,
+                         "cena_od": 74900.0, "cena_do": 84900.0}],
+       "status": [{"klucz": "w_drodze", "ile": 241}], "rocznik": [{"klucz": 2025, "ile": 241}], "paliwo": [],
+       "salon_status": [{"klucz": "LUBLIN · w_drodze", "salon": "LUBLIN", "status": "w_drodze", "ile": 61}],
+       "z_cena_oferta": 57}
+
+
+class AtrapaKlienta:
+    def __init__(self, odp=None, pada=None):
+        self.odp, self.pada, self.wolania = odp or ODP, pada, []
+
+    def pojazdy(self, serwis, parametry):
+        self.wolania.append((serwis, parametry))
+        if self.pada:
+            raise self.pada
+        return self.odp
+
+
+def _args(**kw):
+    baza = {"serwis": "baic-fixforum", "status": None, "model": None, "salon": None, "rocznik": None, "paliwo": None,
+            "cena_do": None, "limit": 100, "strona": 1, "agregaty": False, "json": False, "org": "autera"}
+    baza.update(kw)
+    return SimpleNamespace(**baza)
+
+
+class TestKlientTrasy(unittest.TestCase):
+    def test_trasa_i_parametry(self):
+        k = Klient.__new__(Klient)
+        wolane = []
+        k._wywolaj = lambda metoda, sciezka, **kw: wolane.append((metoda, sciezka)) or {"razem": 0}
+        k.pojazdy("baic-fixforum", {"limit": 5, "strona": 2, "agregaty": "tak", "model": "BAIC 5"})
+        k.pojazdy("zly/../slug", {"limit": 1})
+        self.assertEqual(wolane[0], ("GET", "pojazdy/baic-fixforum?limit=5&strona=2&agregaty=tak&model=BAIC+5"))
+        self.assertEqual(wolane[1], ("GET", "pojazdy/zly%2F..%2Fslug?limit=1"))
+        k._wywolaj = lambda *a, **kw: None
+        self.assertEqual(k.pojazdy("x", {}), {})
+
+
+class ZAtrapa(unittest.TestCase):
+    def setUp(self):
+        self._stare = (cli.konfiguracja.wczytaj, cli._klient_i_organizacja)
+        cli.konfiguracja.wczytaj = lambda: SimpleNamespace(adres="https://sales-forge.pl")
+        self.klient = AtrapaKlienta()
+        cli._klient_i_organizacja = lambda konf, args: (self.klient, SimpleNamespace(slug="autera"))
+
+    def tearDown(self):
+        cli.konfiguracja.wczytaj, cli._klient_i_organizacja = self._stare
+
+    def wolaj(self, **kw):
+        wyj, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(wyj), contextlib.redirect_stderr(err):
+            kod = cli.polecenie_pojazdy(_args(**kw))
+        return kod, wyj.getvalue(), err.getvalue()
+
+
+class TestWejscie(ZAtrapa):
+    def test_zle_argumenty_bez_zadania(self):
+        for kw in ({"status": ["zamowiony"]}, {"limit": 501}, {"limit": 0}, {"strona": 0}, {"cena_do": -1.0}):
+            kod, _, err = self.wolaj(**kw)
+            self.assertEqual(kod, 2, kw)
+            self.assertTrue(err)
+        self.assertEqual(self.klient.wolania, [])
+
+    def test_parametry_tylko_podane(self):
+        self.wolaj(status=["od_reki,rezerwacja"], salon="lublin", cena_do=110000.0, agregaty=True)
+        serwis, par = self.klient.wolania[0]
+        self.assertEqual(serwis, "baic-fixforum")
+        self.assertEqual(par, {"limit": 100, "strona": 1, "agregaty": "tak", "status": "od_reki,rezerwacja",
+                               "salon": "lublin", "cena_do": 110000.0})
+
+
+class TestWynik(ZAtrapa):
+    def test_lista_dalej_i_braki(self):
+        kod, wyj, _ = self.wolaj()
+        self.assertEqual(kod, 0)
+        self.assertIn("Stok baic-fixforum: 301 aut", wyj)
+        self.assertIn("BAIC 3 3 Luxury_PY26 · Perłowy biały · Benzynowy · 2025 · od ręki · LUBLIN - FIX FORUM LIDER", wyj)
+        self.assertIn("74 900 zł (katalog 84 900 zł)", wyj)
+        self.assertIn("Dalej: dopisz --strona 2", wyj)
+        self.assertIn("Źródło nie podaje: VIN", wyj)
+        self.assertNotIn("NIEAKTUALNE", wyj)
+
+    def test_agregaty_i_nieaktualne(self):
+        self.klient.odp = {**ODP, "agregaty": AGG, "nieaktualne": True, "razem": 1}
+        kod, wyj, _ = self.wolaj(agregaty=True)
+        self.assertIn("DANE NIEAKTUALNE", wyj)
+        self.assertIn("BAIC 3: 163 · 7 · 156 · 0 · 74 900 zł–84 900 zł", wyj)
+        self.assertIn("LUBLIN · w_drodze: 61", wyj)
+        self.assertNotIn("Dalej", wyj)
+
+    def test_json(self):
+        kod, wyj, _ = self.wolaj(json=True)
+        self.assertEqual(kod, 0)
+        self.assertEqual(json.loads(wyj)["razem"], 301)
+
+    def test_404_podpowiada_org(self):
+        self.klient.pada = BladAPI("nie ma", kod=404)
+        kod, _, err = self.wolaj()
+        self.assertEqual(kod, 1)
+        self.assertIn("--org", err)
+        self.assertIn("autera", err)
+
+
+class TestPomoc(unittest.TestCase):
+    def test_przeglad_i_tematy(self):
+        agent_md = przeglad.czytaj_agent_md(pathlib.Path(cli.__file__).resolve().parents[1] / "AGENT.md")
+        self.assertTrue(przeglad.temat(agent_md, "pojazdy"))
+        self.assertTrue(przeglad.temat(agent_md, "logowanie"))
+        parser = cli.zbuduj_parser()
+        wyj = io.StringIO()
+        with contextlib.redirect_stdout(wyj), contextlib.suppress(SystemExit):
+            parser.parse_args(["pojazdy", "--help"])
+        self.assertIn("--agregaty", wyj.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

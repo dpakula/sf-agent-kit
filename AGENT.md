@@ -1607,6 +1607,9 @@ sf-kit sklep-lustro [--integracja szarlotka] [--zdarzenia|--odrzuty] [--json]
 sf-kit --org formarketing rozmowy [--stan otwarte] [--kanal]
                                              # rozmowy z czatu na stronie + stan konta czatu (podpięcie, ostatnie
                                              # zdarzenie); NIE okno koordynatora (sekcja 10d, 0.25.8)
+sf-kit --org autera pojazdy baic-fixforum --agregaty
+                                             # stok aut z CRM dealera: filtry, agregaty, bez VIN i danych
+                                             # klientów; 404 = brak dostępu w tej Organizacji (sekcja 10e, 0.25.9)
 sf-kit --org fixforum pomiar-stron baic-kielce.pl baic-lublin.pl --od 2026-11-01 --zapisz raport/
                                              # pomiar stron: szereg, kampanie, dziennik zmian, zgody → raport/pomiar-<do>.json;
                                              # bez strony = lista stron Organizacji; kod 3 = część niedostępna (SF-608)
@@ -2245,6 +2248,61 @@ w trybie odczytu. Kody wyjścia:
 
 ---
 
+### 10e. Stok aut z CRM dealera — `pojazdy` (SF-751, 0.25.9)
+
+`sf-kit pomoc pojazdy`. Pokazuje auta salonu z CRM dealera (dziś Autobahn): od ręki, w drodze i rezerwacje. Dane
+pochodzą z tabel SF, a kolektor odświeża je co ok. 1 h. Kit nie pyta CRM-u. W wyniku nie ma VIN-u ani danych klientów.
+
+```bash
+sf-kit --org autera pojazdy baic-fixforum --agregaty          # podsumowanie: modele × status, rocznik, paliwo, salony
+sf-kit --org autera pojazdy baic-fixforum --model "BAIC 5" --salon lublin
+sf-kit --org autera pojazdy baic-fixforum --status wszystkie --cena-do 110000 --limit 500
+sf-kit --org autera pojazdy baic-fixforum --json              # pełna odpowiedź trasy, np. dla asystenta
+```
+
+**Organizacja (`--org`) ma znaczenie.** Stok czyta:
+- członek Organizacji, do której należy źródło stoku (stok BAIC: fixforum);
+- członek Organizacji, której właściciel stok udostępnił (stok BAIC: autera).
+
+W każdym innym przypadku SF zwraca **404**, tak samo jak dla nieznanego serwisu. Przy 404 najpierw sprawdź `--org`.
+Udostępnienie ustawia owner/admin Organizacji źródła (`PUT /api/v1/zrodla/{id}/udostepnienie`).
+
+**Jak czytać wynik:**
+- „stan na” to ostatni udany odczyt CRM. „DANE NIEAKTUALNE” znaczy, że od 30 min nie było udanego odczytu, więc
+  powiedz to klientowi;
+- „rocznik” to dziś rok modelowy z CRM;
+- zdjęcia to zdjęcia modelu, nie egzemplarza;
+- „Źródło nie podaje” wymienia, czego CRM jeszcze nie daje (VIN, moc, data przyjazdu). Nie zgaduj tych wartości.
+
+Kody wyjścia:
+- 0: odczyt udany;
+- 1: SF odmówił (404: brak stoku albo brak dostępu w tej Organizacji);
+- 2: złe argumenty, bez zapytania do SF.
+
+Kontrakt trasy: `docs/API-POJAZDY-STOK-SF751.md` w repo SF.
+
+---
+
+### 10f. Logowanie do SF: hasło, 2FA, klucze dostępu i powiązane domeny (SF-752)
+
+`sf-kit pomoc logowanie`. Kit loguje się **kluczem API** (`sf-kit init`, sekcja 4) i nie używa hasła ani 2FA. Ta
+sekcja jest dla agentów, które budują panel z logowaniem kontem SF (BFF), i dla ludzi, którzy pytają, jak to działa.
+
+- **Hasło + 2FA:** `POST /api/v1/auth/login` → przy włączonym 2FA odpowiedź z wyzwaniem → `POST /api/v1/auth/2fa/verify`
+  (kod z aplikacji albo e-maila). Działa w każdej przeglądarce. To fallback dla każdego panelu.
+- **Klucze dostępu (passkeys, WebAuthn):** trasy `/api/v1/auth/webauthn/register/*` i `/login/*`. Klucz jest
+  przypięty do domeny SF (RP ID = host SF, np. `sales-forge.pl`). Logowanie kluczem zastępuje 2FA.
+- **Panel pod subdomeną SF** (np. `https://stok-autera.sales-forge.pl`): klucz działa od razu.
+- **Panel pod domeną klienta** (np. `https://stok.autera.pl`): działa przez **Related Origin Requests**.
+  - SF publikuje listę adresów w `https://<host SF>/.well-known/webauthn` i akceptuje je przy weryfikacji.
+  - Listę ustawia administrator instancji (`SF_WEBAUTHN_POWIAZANE_ORIGINY`), a nie admin Organizacji. Przeglądarki
+    honorują najwyżej 5 różnych domen głównych na całe SF.
+  - Wymagane przeglądarki: Chrome/Edge ≥ 128, Safari ≥ 18, Firefox ≥ 152. W starszych panel pokazuje „hasło + 2FA”.
+- Sprawdzenie listy: `curl -s https://sales-forge.pl/.well-known/webauthn`. 404 znaczy, że instancja nie ma
+  powiązanych adresów.
+
+---
+
 ### 11. Ograniczenia wersji 0.11
 
 Najpierw to, co **przestało** być ograniczeniem w tej wersji — bo poprzednie wydanie mówiło
@@ -2570,6 +2628,7 @@ _Szkic 15.12.2026 (ireneusz); treść kart: radosław, przegląd co kwartał. W�
 | `/sf-kit:leads` | `/sf-kit:leady` | `sf-kit leady` | Zakładka Leady: lista albo karta leada ze stanem przekazania do CRM |
 | `/sf-kit:site-metrics` | `/sf-kit:pomiar-stron` | `sf-kit pomiar-stron` | Pomiar stron: dzienny szereg, kampanie, dziennik zmian i statystyki zgód (kształt pomiar-DATA.json) |
 | `/sf-kit:chat-conversations` | `/sf-kit:rozmowy` | `sf-kit rozmowy` | Rozmowy z czatu Radziborza na stronie i stan konta czatu (podpięcie, ostatnie zdarzenie) — nie okno koordynatora |
+| `/sf-kit:vehicle-stock` | `/sf-kit:pojazdy` | `sf-kit pojazdy` | Stok aut z CRM dealera serwisu (od ręki, w drodze, rezerwacje): filtry i agregaty, bez VIN i danych klientów |
 | `/sf-kit:data-sources` | `/sf-kit:zrodla` | `sf-kit zrodla` | Źródła danych (reklamy): kampanie z leadami SF, dane dzienne, podział kampania→zestaw→reklama, przebiegi |
 | `/sf-kit:relations` | `/sf-kit:relacje` | `sf-kit relacje` | Relacje sprawy: co zawiera i czego jest częścią (sprawa w sprawie) |
 | `/sf-kit:pin` | `/sf-kit:przypnij` | `sf-kit przypnij` | Przypnij sprawę jako część innej (<sprawa> zawiera <część>) |
