@@ -82,7 +82,11 @@ class TestWTrakcie(unittest.TestCase):
         k = KlientPulsu()
         p = PulsSF(k, "kimi-sf")
         with p.w_trakcie({"id": "z1", "ticket_id": "t1"}, okres_s=0.01):
-            time.sleep(0.08)
+            # 0.25.11: czekamy na ≥ 3 meldunki (do 2 s) zamiast sztywnych 80 ms — pod obciążeniem M1 wątek z okresem
+            # 10 ms bywał wywłaszczany i test padał też na bazie bez zmian (2/8 osobno, 3/5 w pełnym biegu).
+            koniec = time.monotonic() + 2.0
+            while len(k.meldunki) < 3 and time.monotonic() < koniec:
+                time.sleep(0.01)
             w_trakcie = len(k.meldunki)
         po = len(k.meldunki)
         time.sleep(0.05)

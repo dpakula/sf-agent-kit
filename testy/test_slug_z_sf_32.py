@@ -56,13 +56,19 @@ def _me(*organizacje):
 class MaszynaTestowa:
     """`~/.config/sf-kit` w katalogu tymczasowym. Opcjonalnie z gotowym agentem."""
 
-    def __init__(self, agent: str | None = None, slug: str | None = None):
+    def __init__(self, agent: str | None = None, slug: str | None = None, klucz_agenta: str | None = None):
         self.katalog = tempfile.TemporaryDirectory()
         self.korzen = Path(self.katalog.name) / "sf-kit"
         if agent:
             (self.korzen / agent).mkdir(parents=True)
             (self.korzen / agent / "config.json").write_text(
                 json.dumps({"slug": slug or agent, "runtime": "kimi"}), encoding="utf-8")
+            if klucz_agenta:
+                # 0.25.11: istniejący klucz agenta w magazynie plikowym (SF_KIT_BEZ_PEKU) — wcześniej testy edycji
+                # na macu znajdowały go w PRAWDZIWYM pęku (śmieć z poprzednich biegów), a na Linuksie padały.
+                plik = self.korzen / agent / "credentials"
+                plik.write_text(klucz_agenta + "\n", encoding="utf-8")
+                os.chmod(plik, 0o600)
 
     def __enter__(self):
         self._xdg = os.environ.get("XDG_CONFIG_HOME")

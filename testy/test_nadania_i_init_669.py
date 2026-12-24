@@ -137,7 +137,7 @@ class TestInitEdycja(unittest.TestCase):
     ME = TestInitDodawanie.ME
 
     def _edycja(self, odpowiedzi, org=None):
-        with MaszynaTestowa(agent="claude-jose", slug="claude-jose") as m:
+        with MaszynaTestowa(agent="claude-jose", slug="claude-jose", klucz_agenta="sk_live_TESTOWYSTARY0") as m:
             kod, wy = _init(odpowiedzi, self.ME, org=org, agent="claude-jose")
             return kod, wy, m.ustawienia("claude-jose")
 

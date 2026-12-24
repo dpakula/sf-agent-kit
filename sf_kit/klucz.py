@@ -187,6 +187,10 @@ def _plik_klucza() -> Path:
 
 
 def czy_macos() -> bool:
+    # 0.25.11 (polecenie Agaty 24.12 „testy bez pęku Damiana”): SF_KIT_BEZ_PEKU=1 → magazyn plikowy 600 także na macOS.
+    # Ustawia go zestaw testów (testy/test_000_bez_peku.py); pełny bieg zostawiał wpisy testowe w pęku logowania M1.
+    if os.environ.get("SF_KIT_BEZ_PEKU", "").strip() not in ("", "0"):
+        return False
     return platform.system() == "Darwin"
 
 
