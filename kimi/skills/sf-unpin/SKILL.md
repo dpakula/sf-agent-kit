@@ -3,7 +3,7 @@ name: "sf-unpin"
 description: "Odepnij relację między dwiema sprawami"
 disable-model-invocation: true
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.20; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.21; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit odepnij $ARGUMENTS`
 

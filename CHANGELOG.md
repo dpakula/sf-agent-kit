@@ -2,6 +2,13 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.21 (wydanie, data = dzień tagu) — czytelniejszy katalog sklepu; pilnowane zalecenia 2FA
+
+- **`sf-kit sklep-lustro`:** stan bez zbędnych zer („8” zamiast „8.000”), a wariant bez podwójnej etykiety („Akant - L”
+  zamiast „Akant - L — L”).
+- **`sf-kit pomoc 2fa`:** zalecenia bezpieczeństwa (nie wyłączać 2FA, stan poprawek, limit prób) są pilnowane testami,
+  więc nie zmienią się niezauważone; przy poprawce ekranu jest jej identyfikator.
+
 ## 0.25.20 (wydanie, data = dzień tagu) — pomoc 2FA według stanu poprawek SF; pliki w wydaniu Stron (szkic)
 
 - **`sf-kit pomoc 2fa`** (także `pomoc logowanie`) mówi na górze wprost: **stan 24.12 — 2FA nie włączać do wgrania
