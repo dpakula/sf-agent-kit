@@ -1844,6 +1844,13 @@ wprost i wygrywa ze wszystkim. Przydaje się w kontenerze i przy uruchamianiu w 
 
 **Oficjalna droga: `sf-kit update`** (decyzja Damiana 12.11.2026). Po podmianie kodu Kit sam odświeża przegląd w `CLAUDE.md` / `AGENTS.md` katalogów, w których był `sf-kit start`. Koordynator sprawdza całą flotę poleceniem `sf-kit --org <slug> flota wersje`: SF zapisuje wersję z nagłówka każdego żądania, więc nie trzeba niczego wpisywać ręcznie.
 
+**`sf-kit start` nie nadpisuje cudzej tożsamości (0.25.15).** Przed zapisem Kit sprawdza, czyj jest katalog: e-mail
+w istniejącej sekcji Kita („Piszesz jako …”, „Konto w SalesForge: …”) i `.claude/agent-id`. Gdy to inne konto niż
+klucz, którym wołasz, Kit odmawia (kod 1) i nic nie zmienia. Każdy agent robi `sf-kit start` **własnym kluczem we
+własnym katalogu**. Świadomy wyjątek: `--wymuszam`. `start --odswiez` sprawdza każdy katalog osobno: cudzy pomija
+z komunikatem i idzie dalej. Pusty katalog działa jak dotąd. Powód: 23.12 `start --katalog` w pętli po 8 cudzych domach
+wpisał im tożsamość wołającego.
+
 Kit **sam sprawdza raz na dobę**, czy wyszła nowa wersja (wynik pamięta w katalogu
 konfiguracji, `aktualizacje.json` obok `config.json`). Gdy jest nowsza wersja, przy
 pierwszym poleceniu tego dnia dostajesz na stderr jedną linię:

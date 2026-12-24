@@ -1,5 +1,9 @@
 """`sf-kit start` — przygotuj bieżący katalog do pracy z asystentem (ADVERTPR-987, 0.15.1).
 
+v1.5.0 (24.12.2026) - APro Agents / ireneusz-localhost · Kit 0.25.15 (spec. dariusza, ADVERTPR-1435/1601): `start` nie nadpisuje
+  CUDZEJ tożsamości. Przed zapisem: właściciel katalogu z istniejącej sekcji Kita („Piszesz jako …” / „Konto w
+  SalesForge: …”) i z `.claude/agent-id`; różny od konta klucza = odmowa (obejście: `--wymuszam`). Pusty / nowy katalog
+  bez zmian. Incydent: seweryn 23.12 07:01 — `start --katalog` w pętli po 8 cudzych domach wpisał im swoją tożsamość.
 v1.4.0 (16.12.2026) - APro Agents / arek-sf · Kit 0.25.3 (SF-678): tożsamość z danych konta pod nagłówkiem sekcji
     (`plik_startowy`), także `GEMINI.md`; odprawa przy starcie sesji Claude Code — hook `SessionStart` z `whoami`
 v1.3.0 (02.12.2026) - APro Agents / borys-sf · Kit 0.25.1 (ADVERTPR-1523 AU-1 U1): niespójne znaczniki = odmowa
@@ -263,6 +267,67 @@ def zapamietane_katalogi(katalog_konfiguracji: Path | None) -> list[str]:
     except (OSError, ValueError):
         return []
     return [str(x) for x in dane if isinstance(x, str)] if isinstance(dane, list) else []
+
+
+_EMAIL_W_SEKCJI = re.compile(r"(?:Piszesz jako|Konto w SalesForge:)\s+([\w.+-]+@[\w-]+(?:\.[\w-]+)+)", re.I)
+
+
+def _sekcja_kita(tekst: str) -> str:
+    a = tekst.find(ZNACZNIK_START)
+    b = tekst.find(ZNACZNIK_KONIEC, a + 1) if a >= 0 else -1
+    return tekst[a:b] if a >= 0 and b > a else ""
+
+
+def wlasciciel_katalogu(katalog: Path) -> dict:
+    """Czyj to katalog: e-maile z NASZEJ sekcji w CLAUDE.md/AGENTS.md/GEMINI.md i `.claude/agent-id` (domy floty).
+    Pusty słownik = nikt (nowy katalog) — wtedy zapis jak dotąd."""
+    emaile: set[str] = set()
+    for nazwa in PLIKI_INSTRUKCJI:
+        try:
+            sekcja = _sekcja_kita((katalog / nazwa).read_text(encoding="utf-8"))
+        except OSError:
+            continue
+        emaile |= {m.lower() for m in _EMAIL_W_SEKCJI.findall(sekcja)}
+    wynik: dict = {}
+    if emaile:
+        wynik["emaile"] = sorted(emaile)
+    try:
+        agent_id = (katalog / ".claude" / "agent-id").read_text(encoding="utf-8").strip()
+    except OSError:
+        agent_id = ""
+    if agent_id:
+        wynik["agent_id"] = agent_id
+    return wynik
+
+
+def _ten_sam(a: str, b: str) -> bool:
+    a, b = a.strip().lower(), b.strip().lower()
+    return bool(a and b) and (a == b or a == b + "-localhost" or b == a + "-localhost")
+
+
+def kolizja_tozsamosci(katalog: Path, *, email: str | None, agent: str | None) -> str | None:
+    """Zdanie odmowy, gdy katalog należy do KOGOŚ INNEGO niż konto klucza; None = wolno pisać.
+
+    Konto klucza: `email` (z `GET /me`) i `agent` (`--agent`); lokalna część e-maila też liczy się jako nazwa agenta
+    (`arek@dpakula.pl` ↔ `.claude/agent-id` = `arek`). Gdy nie wiemy, kim jest wołający (brak e-maila i agenta),
+    a katalog ma właściciela — też odmowa: lepiej zapytać niż nadpisać."""
+    wl = wlasciciel_katalogu(katalog)
+    if not wl:
+        return None
+    ja_email = (email or "").strip().lower()
+    ja_nazwy = {n for n in (ja_email.split("@")[0] if ja_email else "", (agent or "").strip().lower()) if n}
+    obcy = []
+    for e in wl.get("emaile", []):
+        if e != ja_email:
+            obcy.append(e)
+    if wl.get("agent_id") and not any(_ten_sam(wl["agent_id"], n) for n in ja_nazwy):
+        obcy.append(f"agent-id {wl['agent_id']}")
+    if not obcy:
+        return None
+    kim = ja_email or (agent or "(nieznane konto)")
+    return (f"katalog {katalog} ma już tożsamość {', '.join(obcy)}, a Twój klucz to {kim} — nie nadpisuję. "
+            f"Popraw `--katalog` (każdy agent robi `sf-kit start` WŁASNYM kluczem we własnym katalogu) albo, jeśli to "
+            f"naprawdę zamierzone, dodaj `--wymuszam`.")
 
 
 def ma_sekcje(katalog: Path) -> bool:

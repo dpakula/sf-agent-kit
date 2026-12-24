@@ -597,6 +597,17 @@ def _przeglad_dla(profil: str | None) -> str:
     return przeglad.przeglad(zbuduj_parser(), profil=profil, wersja=WERSJA)
 
 
+def _nazwa_agenta_startu(args) -> str | None:
+    """Nazwa agenta wołającego: `--agent` albo agent z magazynu klucza (konfiguracja per agent)."""
+    nazwa = getattr(args, "agent", None)
+    if nazwa:
+        return nazwa
+    try:
+        return magazyn_klucza.wybrany_agent()
+    except Exception:                                        # noqa: BLE001 — brak nazwy = porównanie po samym e-mailu
+        return None
+
+
 def _start_odswiez(args) -> int:
     """`start --odswiez` (woła go `update` nowym kodem): przegląd Kita w każdym katalogu, w którym był `start`.
 
@@ -618,6 +629,12 @@ def _start_odswiez(args) -> int:
               + ", ".join(str(k) for k in katalogi))
         return 0
     for k in katalogi:
+        # 0.25.15: sprawdzenie per katalog — cudzy katalog na liście (np. dopisany przy pomyłce) jest pomijany z
+        # komunikatem, a pętla idzie dalej (spec. dariusza, przypadek d).
+        kolizja = start.kolizja_tozsamosci(k, email=toz.konto_email, agent=_nazwa_agenta_startu(args))
+        if kolizja:
+            print(f"Przegląd Kita NIE odświeżony: {kolizja}")
+            continue
         raport = start.przygotuj(k, org_slug=org.slug, org_nazwa=org.nazwa or org.slug,
                                  readme=instalacja.katalog_tego_kodu() / "AGENT.md", agent=getattr(args, "agent", None),
                                  kim_pisze=tozsamosc.kim_pisze(toz), podpis=tozsamosc.regula_podpisu(toz),
@@ -653,6 +670,13 @@ def polecenie_start(args) -> int:
 
     konf = konfiguracja.wczytaj()
     _, org, toz = _klient_organizacja_tozsamosc(konf, args)
+    # 0.25.15 (spec. dariusza): nie nadpisujemy CUDZEJ tożsamości (incydent 23.12: `start --katalog` po 8 cudzych domach).
+    kolizja = start.kolizja_tozsamosci(katalog, email=toz.konto_email, agent=_nazwa_agenta_startu(args))
+    if kolizja and not getattr(args, "wymuszam", False):
+        print(f"Nie zapisuję: {kolizja}", file=sys.stderr)
+        return 1
+    if kolizja:
+        print(f"UWAGA (--wymuszam): {kolizja}", file=sys.stderr)
     readme = instalacja.katalog_tego_kodu() / "AGENT.md"
     try:
         raport = start.przygotuj(katalog, org_slug=org.slug, org_nazwa=org.nazwa or org.slug,
@@ -6952,6 +6976,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                      help="który katalog (domyślnie bieżący)")
     stp.add_argument("--odswiez", action="store_true",
                      help="odśwież przegląd Kita we wszystkich katalogach, w których był `start` (robi to `update`)")
+    stp.add_argument("--wymuszam", action="store_true",
+                     help="zapisz mimo CUDZEJ tożsamości w katalogu (bez tego `start` odmawia — 0.25.15)")
     stp.set_defaults(funkcja=polecenie_start)
     tk = pod.add_parser("tasks", help="[wykonawca] pokaż moje zadania")
     tk.add_argument("--pelne", action="store_true", help="z treścią każdego zadania (body_md)")
