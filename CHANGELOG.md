@@ -2,6 +2,14 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.17 (wydanie, data = dzień tagu) — pomoc formatów `--z` dla ustawień Stron; jedno polecenie testów
+
+- **`sf-kit pomoc strony`** (AGENT.md § 10i) pokazuje przykład pliku `--z` dla każdej akcji ustawień: zgody (wygląd,
+  teksty, kategorie, narzędzia), analityka, nawigacja, plus akcje bez pliku.
+- **`bash uruchamianie/testy.sh`** (dla autorów i bramek Kita) to jedno stałe polecenie pełnego zestawu testów.
+  Uruchamia go w odciętym środowisku: tymczasowy HOME, bez kluczy, z blokadą pęku kluczy macOS. Zapisuje log.
+- Testy domykają luki znalezione mutantami w bramkach 0.25.15 i 0.25.16. Zachowanie Kita bez zmian.
+
 ## 0.25.16 (wydanie, data = dzień tagu) — moduł Stron, etap C: ustawienia serwisu (ADVERTPR-1435)
 
 - **`sf-kit strony <serwis> …` zmienia ustawienia serwisu** (administrator stron, zawsze `--sprawa`):
