@@ -2,6 +2,11 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.29 (wydanie, data = dzień tagu) — skąd najnowszy Kit
+
+- `sf-kit pomoc update`, AGENT.md i README mówią jednym zdaniem: najnowszy Kit to `sf-kit update` (wydanie wskazane
+  przez SF; `--check` pokazuje wersje). Gałąź `main` w repozytorium bywa starsza od wydania — nie buduj od niej.
+
 ## 0.25.28 (wydanie, data = dzień tagu) — koniec nieaktualnych „SF tego nie ma”
 
 - `sf-kit kontrakt opinie|rozliczenia|leady|kursy|wiedza` nie twierdzi już, że SF tego nie ma: mówi, które trasy są,

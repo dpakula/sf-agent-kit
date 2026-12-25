@@ -3,7 +3,7 @@ name: "sf-block"
 description: "Pokaż blok (decyzja, dyspozycja, raport) albo katalog rodzajów: typy"
 disable-model-invocation: true
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.28; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.29; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit blok $ARGUMENTS`
 
