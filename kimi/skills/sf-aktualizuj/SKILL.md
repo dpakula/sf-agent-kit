@@ -3,7 +3,7 @@ name: "sf-aktualizuj"
 description: "Zaktualizuj Kita do wydania wskazanego przez SF — to samo co /skill:sf-update"
 disable-model-invocation: true
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.25; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.26; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit update $ARGUMENTS`
 

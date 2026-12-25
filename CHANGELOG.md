@@ -2,6 +2,14 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.26 (wydanie, data = dzień tagu) — pomoc zgodna z trasami SF; „SF nie zna tej trasy”
+
+- Gdy serwer SF nie zna trasy (funkcja jeszcze niewgrana), Kit mówi to wprost zamiast „nie ma takiego obiektu”.
+- `sf-kit pomoc stan tras`: które polecenia Kita czekają na wgranie po stronie SF (organizator, statki i dziennik floty,
+  pomiar zachowania, czujki i inne) — z nazwą gałęzi SF.
+- `sf-kit zgody-zaloz` bez `--z` korzysta z trasy, która jest na serwerze SF (wcześniej wołał nieistniejącą). Kopia
+  z innego serwisu (`--z`) czeka na SF; Kit mówi, jak przenieść ustawienia ręcznie.
+
 ## 0.25.25 (wydanie, data = dzień tagu) — jaśniejszy komunikat przy zamykaniu zadania bez czasu pracy
 
 - `sf-kit zadanie … --status completed` i `sf-kit odbierz` bez czasu pracy mówią wprost: znasz czas — `--godziny H`;
