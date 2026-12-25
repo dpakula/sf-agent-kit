@@ -70,7 +70,7 @@ def zapisy(wywolania):
 class TestZgodyZaloz(unittest.TestCase):
     def test_pusta(self):
         w = []
-        kod, out, _ = uruchom(["zgody-zaloz", "mgplazawarszawa.pl"], klient_z(w, kompletna=False))
+        kod, out, _ = uruchom(["zgody-zaloz", "mgplazawarszawa.pl", "--tak"], klient_z(w, kompletna=False))
         self.assertEqual(kod, 0)
         self.assertEqual(zapisy(w), [("POST", f"sites/{WAW}/zgody", None)])
         self.assertIn("(domyślna SF", out)
@@ -78,7 +78,7 @@ class TestZgodyZaloz(unittest.TestCase):
 
     def test_kopia_domyslnie_bez_narzedzi(self):
         w = []
-        kod, out, _ = uruchom(["zgody-zaloz", "https://mgplazawarszawa.pl/kontakt", "--z", "mgplaza.pl"], klient_z(w))
+        kod, out, _ = uruchom(["zgody-zaloz", "https://mgplazawarszawa.pl/kontakt", "--z", "mgplaza.pl", "--tak"], klient_z(w))
         self.assertEqual(kod, 0)
         self.assertEqual(zapisy(w), [("POST", f"sites/{WAW}/zgody/konfiguracja",
                                       {"z_serwisu": MG, "z_narzedziami": False})])
@@ -87,7 +87,7 @@ class TestZgodyZaloz(unittest.TestCase):
 
     def test_kopia_z_narzedziami(self):
         w = []
-        kod, _, _ = uruchom(["zgody-zaloz", WAW, "--z", "mgplaza", "--z-narzedziami"], klient_z(w))
+        kod, _, _ = uruchom(["zgody-zaloz", WAW, "--z", "mgplaza", "--z-narzedziami", "--tak"], klient_z(w))
         self.assertEqual(kod, 0)
         self.assertEqual(zapisy(w)[0][2], {"z_serwisu": MG, "z_narzedziami": True})
 
@@ -104,22 +104,40 @@ class TestZgodyZaloz(unittest.TestCase):
 
     def test_narzedzia_bez_wzoru_przed_siecia(self):
         w = []
-        kod, _, err = uruchom(["zgody-zaloz", WAW, "--z-narzedziami"], klient_z(w))
+        kod, _, err = uruchom(["zgody-zaloz", WAW, "--z-narzedziami", "--tak"], klient_z(w))
         self.assertEqual((kod, w), (2, []))
         self.assertIn("tylko razem z --z", err)
 
     def test_kody_serwera(self):
-        kod, _, err = uruchom(["zgody-zaloz", WAW], klient_z([], blad=BladAPI("juz", kod=409)))
+        kod, _, err = uruchom(["zgody-zaloz", WAW, "--tak"], klient_z([], blad=BladAPI("juz", kod=409)))
         self.assertEqual(kod, 3)
         self.assertIn("ma już konfigurację", err)
-        kod, _, err = uruchom(["zgody-zaloz", WAW], klient_z([], blad=BladAPI("nie", kod=403)))
+        kod, _, err = uruchom(["zgody-zaloz", WAW, "--tak"], klient_z([], blad=BladAPI("nie", kod=403)))
         self.assertEqual(kod, 1)
         self.assertIn("administrator stron", err)
 
     def test_json(self):
-        kod, out, _ = uruchom(["zgody-zaloz", WAW, "--json"], klient_z([]))
+        kod, out, _ = uruchom(["zgody-zaloz", WAW, "--json", "--tak"], klient_z([]))
         self.assertEqual(kod, 0)
         self.assertEqual(json.loads(out), {"skonfigurowany": True, "kompletna": True})
+
+    def test_bez_tak_tylko_plan_zero_zapisu(self):
+        """Decyzja koordynatora 25.12 (bramka 0.25.26): zmiana na żywej stronie klienta wymaga akceptu Damiana."""
+        w = []
+        kod, out, _ = uruchom(["zgody-zaloz", "mgplazawarszawa.pl"], klient_z(w))
+        self.assertEqual(kod, 0)
+        self.assertEqual(zapisy(w), [])
+        for fraza in ("PLAN (nic nie zmieniłem)", "MG Plaza Warszawa", "mg-plaza", "domyślna SF",
+                      "wymaga akceptu Damiana", "--tak"):
+            self.assertIn(fraza, out)
+
+    def test_bez_tak_json_plan(self):
+        w = []
+        kod, out, _ = uruchom(["zgody-zaloz", WAW, "--z", "mgplaza.pl", "--json"], klient_z(w))
+        self.assertEqual((kod, zapisy(w)), (0, []))
+        plan = json.loads(out)
+        self.assertEqual((plan["wykonano"], plan["serwis_id"], plan["trasa"]),
+                         (False, WAW, "POST /sites/{id}/zgody/konfiguracja"))
 
     def test_zapis_nie_jest_narzedziem_mcp_tylko_odczyt(self):
         manifest = json.loads((Path(__file__).resolve().parents[1] / "pakiet" / "komendy.json").read_text(encoding="utf-8"))

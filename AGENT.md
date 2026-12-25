@@ -2701,6 +2701,15 @@ Kody wyjścia zapisu:
 
 ---
 
+#### Okno zgód w nowym serwisie: `sf-kit zgody-zaloz` (zmiana na żywej stronie — akcept Damiana)
+
+`sf-kit zgody-zaloz SERWIS [--z WZÓR [--z-narzedziami]] [--tak]` włącza okno zgód w serwisie. Bez `--z` z konfiguracją
+domyślną SF (Consent Mode podstawowy, kategorie analityka i marketing; `POST /sites/{id}/zgody`), z `--z` jako kopię
+z innego serwisu (tej trasy SF jeszcze nie ma, § 10m).
+- **To zmiana na żywej stronie klienta: wymaga akceptu Damiana (wpis na sprawie).** Bez `--tak` Kit tylko pokazuje plan
+  (serwis, Organizacja, konfiguracja) i kończy kodem 0, niczego nie zmieniając. `--tak` dopiero po akcepcie.
+- Kody: 0 wykonane albo plan, 1 odmowa albo brak strony, 2 złe argumenty, 3 serwis ma już konfigurację.
+
 #### Pliki w wydaniu: co z plikiem, którego nie używa żadna strona (ADVERTPR-1762)
 
 Pytanie (Michał, ADVERTPR-1762): czy plik w zasobach serwisu (obraz, PDF, font), do którego nie odwołuje się żadna
@@ -2845,7 +2854,8 @@ nie ma. Gdy SF odpowiada 404 `Not Found` na nieznaną trasę, Kit mówi „ten s
 | `status` (presja) | `GET /presja` | brak (droga zapasowa `wskazniki.py`) | — |
 | `zgody-zaloz --z WZÓR` (kopia) | `POST /sites/{id}/zgody/konfiguracja` | **brak, także na gałęziach** | — (zgłoszone `sf-kit uwaga`) |
 
-- `zgody-zaloz` bez `--z` używa od 0.25.26 trasy z PROD `POST /sites/{id}/zgody` (konfiguracja domyślna SF).
+- `zgody-zaloz` bez `--z` używa od 0.25.26 trasy z PROD `POST /sites/{id}/zgody` (konfiguracja domyślna SF). Od 0.25.27
+  wykonuje dopiero z `--tak` (zmiana na żywej stronie klienta wymaga akceptu Damiana); bez flagi tylko pokazuje plan.
 - Opisane w § 10h jako nieistniejące `POST /auth/2fa/setup` i `DELETE /auth/2fa/disable` to luki panelu SF, nie Kita.
 - Trasy z gałęzi wchodzą na PROD razem z ich scaleniem. Ta tabela jest stanem na dzień przeglądu; po wgraniu skreśla się
   wiersz (test pilnuje tabeli).

@@ -6778,7 +6778,9 @@ def polecenie_zgody_zaloz(args) -> int:
 
     ZAPIS — dlatego polecenie NIE jest w `pakiet/komendy.json` (narzędzia MCP z `readOnlyHint`). Kopia nie przenosi
     narzędzi wzoru (GTM, GA4, Ads, piksele), chyba że `--z-narzedziami`; Consent Mode zawsze podstawowy, wersja tekstu
-    nowa — pilnuje tego serwer. Kody: 0 założona, 1 odmowa/brak strony, 2 złe argumenty, 3 serwis już ma konfigurację."""
+    nowa — pilnuje tego serwer. Bez `--tak` tylko PLAN (kod 0, zero zapisu): zmiana na żywej stronie klienta wymaga akceptu
+    Damiana (decyzja koordynatora 25.12). Kody: 0 założona albo plan, 1 odmowa/brak strony, 2 złe argumenty, 3 serwis już
+    ma konfigurację."""
     if args.z_narzedziami and not args.z:
         print("--z-narzedziami działa tylko razem z --z <serwis-wzór>", file=sys.stderr)
         return 2
@@ -6796,6 +6798,23 @@ def polecenie_zgody_zaloz(args) -> int:
     if wzor is not None and str(wzor.get("id")) == str(cel.get("id")):
         print("Serwis-wzór musi być innym serwisem niż ten, który konfigurujesz.", file=sys.stderr)
         return 2
+    if not getattr(args, "tak", False):
+        # Decyzja koordynatora 25.12 (bramka 0.25.26): włączenie okna zgód to zmiana na ŻYWEJ stronie klienta — wymaga
+        # akceptu Damiana. Bez `--tak` tylko plan, kod 0, zero zapisu.
+        konfig = (f"kopia z {wzor.get('nazwa')}" + (" razem z narzędziami" if args.z_narzedziami else " bez narzędzi")
+                  if wzor else "domyślna SF: Consent Mode podstawowy, kategorie analityka i marketing")
+        plan = {"wykonano": False, "serwis": cel.get("nazwa"), "serwis_id": cel.get("id"), "organizacja": org.slug,
+                "konfiguracja": konfig, "trasa": "POST /sites/{id}/zgody" if wzor is None
+                else "POST /sites/{id}/zgody/konfiguracja"}
+        if args.json:
+            print(json.dumps(plan, ensure_ascii=False, indent=2, default=str))
+        else:
+            print(f"PLAN (nic nie zmieniłem): okno zgód w serwisie {cel.get('nazwa')} (Organizacja {org.slug}), "
+                  f"konfiguracja: {konfig}.")
+            print("To zmiana na żywej stronie klienta — wymaga akceptu Damiana (wpis na sprawie). Po akcepcie: "
+                  f"sf-kit --org {org.slug} zgody-zaloz {args.serwis}"
+                  + (f" --z {args.z}" if args.z else "") + (" --z-narzedziami" if args.z_narzedziami else "") + " --tak")
+        return 0
     try:
         if wzor is None:
             # Przegląd tras 25.12: `POST …/zgody/konfiguracja` (ADVERTPR-1429) nie istnieje w SF; PROD ma
@@ -8149,7 +8168,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     zz.add_argument("--z", default=None, metavar="SERWIS", help="serwis-wzór tej Organizacji (bez = pusta konfiguracja)")
     zz.add_argument("--z-narzedziami", action="store_true",
                     help="skopiuj też ID narzędzi wzoru (GTM, GA4, Ads, piksele) — tylko ten sam klient i te same konta")
-    zz.add_argument("--json", action="store_true", help="stan zakładki Zgody po założeniu jako JSON")
+    zz.add_argument("--json", action="store_true", help="stan zakładki Zgody po założeniu jako JSON (bez --tak: plan)")
+    zz.add_argument("--tak", action="store_true",
+                    help="wykonaj: zmiana na żywej stronie klienta, wymaga akceptu Damiana (wpis na sprawie); "
+                         "bez --tak Kit tylko pokazuje plan")
     zz.set_defaults(funkcja=polecenie_zgody_zaloz)
 
     # ── profil KOORDYNATOR ────────────────────────────────────────────────────

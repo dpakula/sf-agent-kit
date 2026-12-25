@@ -61,7 +61,7 @@ class AtrapaStron:
 
 class TestZgodyZaloz(unittest.TestCase):
     def wolaj(self, kl, **kw):
-        a = dict(serwis="cel", z=None, z_narzedziami=False, json=False, org=None)
+        a = dict(serwis="cel", z=None, z_narzedziami=False, json=False, org=None, tak=True)
         a.update(kw)
         out, err = io.StringIO(), io.StringIO()
         with mock.patch.object(cli.konfiguracja, "wczytaj", return_value=SimpleNamespace()), \
@@ -75,6 +75,12 @@ class TestZgodyZaloz(unittest.TestCase):
         kod, out, _ = self.wolaj(kl)
         self.assertEqual((kod, kl.wolania), (0, [("wlacz", "s-cel")]))
         self.assertIn("domyślna SF", out)
+
+    def test_bez_tak_nic_nie_wola(self):
+        kl = AtrapaStron()
+        kod, out, _ = self.wolaj(kl, tak=False)
+        self.assertEqual((kod, kl.wolania), (0, []))
+        self.assertIn("zmiana na żywej stronie klienta — wymaga akceptu Damiana", out)
 
     def test_kopia_bez_trasy_mowi_co_zrobic(self):
         kl = AtrapaStron(konfiguracja_pada=BrakTrasy("x", kod=404))
@@ -103,6 +109,7 @@ class TestPomoc(unittest.TestCase):
                       "**brak, także na gałęziach**", "ten serwer SF nie zna trasy"):
             self.assertIn(fraza, tekst, fraza)
         caly = " ".join(Path(cli.__file__).resolve().parent.parent.joinpath("AGENT.md").read_text().split())
+        self.assertIn("**To zmiana na żywej stronie klienta: wymaga akceptu Damiana (wpis na sprawie).**", caly)
         for fraza in ("trasy `/organizacja/organizator*` nie są jeszcze na PROD", "`borys/sf670-pomiar-zachowanie`",
                       "trasy nie ma na PROD — działa droga zapasowa", "`borys/sf633-poczta-konto-dla-prod`"):
             self.assertIn(fraza, caly, fraza)
