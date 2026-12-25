@@ -3,7 +3,7 @@ name: "sf-publish"
 description: "Opublikuj szkic sprawy (wymaga wpisu ze zgodą ownera/admina)"
 disable-model-invocation: true
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.24; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.25; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit publikuj $ARGUMENTS`
 

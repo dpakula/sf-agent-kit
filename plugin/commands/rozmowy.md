@@ -4,7 +4,7 @@ argument-hint: "[--stan otwarte|trwa|czeka|zakonczona] [--limit N] [--offset N] 
 allowed-tools: "Bash(sf-kit:*), PowerShell(sf-kit *)"
 disable-model-invocation: true
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.24; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.25; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit rozmowy $ARGUMENTS`
 

@@ -2,6 +2,12 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.25 (wydanie, data = dzień tagu) — jaśniejszy komunikat przy zamykaniu zadania bez czasu pracy
+
+- `sf-kit zadanie … --status completed` i `sf-kit odbierz` bez czasu pracy mówią wprost: znasz czas — `--godziny H`;
+  czasu nie da się ustalić — `--bez-godzin "czas nieznany: …"`. Do tego podpowiedź, ile godzin minęło od wzięcia
+  zadania (czas na zegarze, z przerwami). Kit niczego sam nie zapisuje; reguła „czas albo świadomy wyjątek” zostaje.
+
 ## 0.25.24 (wydanie, data = dzień tagu) — decyzje jako zadania
 
 - **Decyzja to zadanie typu „decyzja”** na tej samej tablicy co praca (tor SF-7).
