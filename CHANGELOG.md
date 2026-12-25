@@ -8,8 +8,8 @@ Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z
   - `sf-kit zadania --kind decide [--kto human|agent]`: lista decyzji Organizacji albo sprawy, z pytaniem
     i odpowiedzią.
   - `sf-kit zlec --decyzja --do EMAIL --opcja A=… --opcja B=…`: prośba o decyzję z opcjami i terminem.
-  - Wpis zaczynający się od nagłówka „Decyzja …” zostawia zadanie-decyzję przypisane do piszącego (wyłącznik:
-    `--bez-decyzji`).
+  - `sf-kit wpis … --decyzja`: wpis, który jest Twoją decyzją, zostawia zadanie-decyzję przypisane do Ciebie. Bez flagi
+    Kit niczego nie zapisuje z samej treści; przy nagłówku „Decyzja koordynatora” tylko podpowiada.
 - `sf-kit termin … dziś` daje dzisiejszą datę, a `szukaj --wektorowo` domyślnie szuka też w ustaleniach (testy).
 
 ## 0.25.23 (wydanie, data = dzień tagu) — szukanie w SF i terminy spraw
