@@ -2,7 +2,7 @@
 name: "sf-pojazdy"
 description: "Stok aut z CRM dealera serwisu (od ręki, w drodze, rezerwacje): filtry i agregaty, bez VIN i danych klientów — to samo co $sf-vehicle-stock"
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.26; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.27; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit pojazdy …` (argumenty z prośby człowieka; składnia: `<serwis> [--status od_reki|w_drodze|rezerwacja|wszystkie] [--model M] [--salon S] [--rocznik R] [--paliwo P] [--cena-do C] [--limit N] [--strona N] [--agregaty] [--json]`)
 

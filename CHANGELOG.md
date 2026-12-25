@@ -2,6 +2,13 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.27 (wydanie, data = dzień tagu) — termin zadania i strefa Organizacji (z przeglądu gałęzi ignacego)
+
+- `sf-kit termin` nadaje termin także zadaniu (id albo `external_id`), nie tylko sprawie; godzinę liczy w strefie
+  Organizacji z ustawień kalendarza SF.
+- `sf-kit szukaj --wektorowo` pokazuje „Pewność SF”; `--zrodla` przyjmuje też nazwy API (`ticket`, `wpis`, `ustalenie`).
+- Zmiany przeniesione z gałęzi ignacego (P7, ADVERTPR-1775).
+
 ## 0.25.26 (wydanie, data = dzień tagu) — pomoc zgodna z trasami SF; „SF nie zna tej trasy”
 
 - Gdy serwer SF nie zna trasy (funkcja jeszcze niewgrana), Kit mówi to wprost zamiast „nie ma takiego obiektu”.
