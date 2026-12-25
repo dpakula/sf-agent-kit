@@ -74,12 +74,47 @@ def przy_zleceniu(szacunek_h, bez_szacunku: str | None) -> Decyzja:
                     etykieta="BEZ SZACUNKU", po_co="szacunku pracy")
 
 
-def przy_zamknieciu(godziny, bez_godzin: str | None, *, juz_zapisane: float | None) -> Decyzja | None:
-    """`None` = nic nie robić (czas już jest w SF, a nikt nie podał flagi)."""
+def przy_zamknieciu(godziny, bez_godzin: str | None, *, juz_zapisane: float | None,
+                    podpowiedz: str | None = None) -> Decyzja | None:
+    """`None` = nic nie robić (czas już jest w SF, a nikt nie podał flagi).
+
+    SF-757 (dariusz, 25.12): bez flag komunikat mówi wprost, co zrobić, gdy czasu NIE DA SIĘ ustalić (raport
+    z `actual_hours: N/A`) — `--bez-godzin "powód"`. `podpowiedz` (z `podpowiedz_czasu`) dokłada czas od wzięcia zadania.
+    Reguła się nie zmienia (system szczelny, ADVERTPR-1436): Kit niczego nie zapisuje sam z podpowiedzi."""
     if godziny is None and not bez_godzin and (juz_zapisane or 0) > 0:
         return None
+    if godziny is None and bez_godzin is None:
+        linie = ["Brak czasu pracy — zadania nie zamykam (zasada Damiana 24.11: system szczelny, ADVERTPR-1436).",
+                 "  • znasz czas: --godziny H (np. 2.5);",
+                 "  • czasu nie da się ustalić (np. raport z „actual_hours: N/A”): --bez-godzin \"czas nieznany: <dlaczego>\""
+                 " (≥ 10 znaków, trafia do komentarza zadania)."]
+        if podpowiedz:
+            linie.append(f"  • {podpowiedz}")
+        raise BrakDecyzji("\n".join(linie))
     return _decyzja(godziny, bez_godzin, flaga="--godziny", flaga_bez="--bez-godzin",
                     etykieta="BEZ GODZIN", po_co="czasu pracy")
+
+
+def podpowiedz_czasu(zadanie: dict, *, teraz: datetime | None = None) -> str | None:
+    """Czas od wzięcia zadania (`board_started_at` = przejście w „w toku”) do teraz — PODPOWIEDŹ, nie zapis.
+
+    To czas na zegarze, z przerwami i czekaniem (koordynator liczy tak samo, ręcznie), więc bywa zawyżony: wołający
+    decyduje, czy tyle pracował. None = SF nie oddał startu albo wartość nie ma sensu (przyszłość, > MAKS_GODZIN)."""
+    start = zadanie.get("board_started_at")
+    if not start:
+        return None
+    try:
+        od = datetime.fromisoformat(str(start).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if od.tzinfo is None:
+        od = od.replace(tzinfo=timezone.utc)
+    h = ((teraz or datetime.now(timezone.utc)) - od).total_seconds() / 3600
+    if not 0 < h <= MAKS_GODZIN:
+        return None
+    zaokr = max(0.05, round(h * 20) / 20)
+    return (f"od wzięcia zadania ({od.astimezone(timezone.utc):%d.%m %H:%M} UTC) minęło {zaokr:g} h na zegarze "
+            f"(z przerwami) — jeśli tyle pracowałeś: --godziny {zaokr:g}; jeśli mniej, podaj swój czas.")
 
 
 def wpis_czasu(godziny: float, *, teraz: datetime | None = None, kto: str = "") -> dict:

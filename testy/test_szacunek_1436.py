@@ -65,6 +65,24 @@ def _uruchom(argv, klient, *, konf=None):
     return kod, out.getvalue(), err.getvalue()
 
 
+class TestPodpowiedzCzasu(unittest.TestCase):
+    TERAZ = datetime(2026, 12, 25, 3, 30, tzinfo=timezone.utc)
+
+    def test_zaokraglenie_i_brzegi(self):
+        self.assertIn("minęło 2.5 h", sz.podpowiedz_czasu({"board_started_at": "2026-12-25T01:00:00Z"}, teraz=self.TERAZ))
+        self.assertIn("minęło 0.05 h", sz.podpowiedz_czasu({"board_started_at": "2026-12-25T03:29:30Z"}, teraz=self.TERAZ))
+        self.assertIn("minęło 1.5 h", sz.podpowiedz_czasu({"board_started_at": "2026-12-25T02:00:00"}, teraz=self.TERAZ),
+                      "bez strefy = UTC")
+        for start in (None, "", "zly", "2026-12-26T00:00:00Z", "2026-01-01T00:00:00Z"):
+            with self.subTest(start=start):
+                self.assertIsNone(sz.podpowiedz_czasu({"board_started_at": start}, teraz=self.TERAZ))
+
+    def test_podpowiedz_nie_omija_reguly(self):
+        with self.assertRaises(sz.BrakDecyzji):
+            sz.przy_zamknieciu(None, None, juz_zapisane=None, podpowiedz="minęło 2 h")
+        self.assertIsNone(sz.przy_zamknieciu(None, None, juz_zapisane=1.0, podpowiedz="x"))
+
+
 class TestZlec(unittest.TestCase):
     def _zlec(self, *extra):
         k = mock.Mock()
@@ -109,6 +127,29 @@ class TestZamkniecie(unittest.TestCase):
         kod, _, err = _uruchom(["zadanie", UUID, "--status", "completed"], k)
         self.assertEqual(kod, 2)
         self.assertIn("--godziny", err)
+        k.ustaw_status.assert_not_called()
+
+    def test_sf757_komunikat_mowi_co_gdy_czas_nieznany(self):
+        """SF-757 (dariusz 25.12): bez flag komunikat podpowiada --bez-godzin dla raportu z „actual_hours: N/A”."""
+        k = self._klient()
+        kod, _, err = _uruchom(["zadanie", UUID, "--status", "completed"], k)
+        self.assertEqual(kod, 2)
+        for fraza in ("Brak czasu pracy", "--godziny H", "actual_hours: N/A", '--bez-godzin "czas nieznany:',
+                      "ADVERTPR-1436"):
+            self.assertIn(fraza, err)
+        k.ustaw_status.assert_not_called()
+        k.dodaj_czas.assert_not_called()
+
+    def test_sf757_podpowiedz_z_osi_bez_zapisu(self):
+        k = self._klient()
+        k.zadanie.return_value["board_started_at"] = "2026-12-25T01:00:00Z"
+        with mock.patch.object(sz, "datetime", wraps=datetime) as dt:
+            dt.now.return_value = datetime(2026, 12, 25, 3, 30, tzinfo=timezone.utc)
+            kod, _, err = _uruchom(["zadanie", UUID, "--status", "completed"], k)
+        self.assertEqual(kod, 2)
+        self.assertIn("minęło 2.5 h na zegarze", err)
+        self.assertIn("--godziny 2.5", err)
+        k.dodaj_czas.assert_not_called()
         k.ustaw_status.assert_not_called()
 
     def test_godziny_wpis_przed_statusem(self):

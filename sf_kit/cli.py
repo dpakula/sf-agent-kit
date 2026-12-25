@@ -1183,7 +1183,7 @@ def _czas_przy_zamknieciu(klient, z: dict, args, *, kto: str = "") -> str | None
     `sz.BrakDecyzji` / `BladAPI` lecą wyżej: bez czasu (albo decyzji) zadanie NIE jest zamykane."""
     from . import szacunek as sz
     decyzja = sz.przy_zamknieciu(getattr(args, "godziny", None), getattr(args, "bez_godzin", None),
-                                 juz_zapisane=sz.zapisane_godziny(z))
+                                 juz_zapisane=sz.zapisane_godziny(z), podpowiedz=sz.podpowiedz_czasu(z))
     if decyzja is None:
         return f"czas już w SF: {sz.zapisane_godziny(z):g} h"
     if decyzja.godziny is not None:
