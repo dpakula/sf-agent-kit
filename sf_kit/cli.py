@@ -5461,7 +5461,15 @@ def _cel_terminu(klient, wskazanie: str) -> tuple[str, str, str]:
         except BladAPI as blad:
             if blad.kod != 404:
                 raise
-        return "ticket", wskazanie, wskazanie
+        # Bramka 0.25.27 (fefd7ffd): `POST /calendar/terminy` nie sprawdza, czy encja istnieje — literówka w uuid
+        # zostawiłaby termin nieistniejącej sprawie. Jedno GET sprawy przed zapisem.
+        try:
+            sprawa = klient.sprawa(wskazanie)
+        except BladAPI as blad:
+            if blad.kod == 404:
+                raise ValueError(f"„{wskazanie}” to ani zadanie, ani sprawa w tej Organizacji (404) — sprawdź id") from None
+            raise
+        return "ticket", wskazanie, asystent.numer_sprawy(sprawa) or wskazanie
     z, _, _ = koordynator.po_external_id(klient, wskazanie, statusy=STATUSY_ZADAN_SF)
     if not z:
         raise ValueError(f"nie znalazłem sprawy ani zadania „{wskazanie}” — podaj numer sprawy (np. ADVERTPR-1775), "

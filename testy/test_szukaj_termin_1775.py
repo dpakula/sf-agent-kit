@@ -178,8 +178,29 @@ class TestPrzeniesioneZP7(ZAtrapa):
         def brak(i):
             raise BladAPI("404", kod=404)
         self.kl.zadanie = brak
-        self.termin(uid)
+        self.kl.sprawa = lambda i: {"id": i, "ticket_prefix": "ADVERTPR", "ticket_number": 7}
+        kod, out, _ = self.termin(uid)
         self.assertEqual(self.kl.wolania[-1][1]["entity_type"], "ticket")
+        self.assertIn("ADVERTPR-7", out)
+
+    def test_uuid_ani_zadanie_ani_sprawa_kod_1_bez_zapisu(self):
+        """Bramka 0.25.27 (fefd7ffd): SF nie sprawdza istnienia encji — Kit sprawdza sprawę przed zapisem."""
+        uid = "11111111-2222-4333-8444-555555555555"
+        def brak(i):
+            raise BladAPI("404", kod=404)
+        self.kl.zadanie = brak
+        self.kl.sprawa = brak
+        kod, _, err = self.termin(uid)
+        self.assertEqual(kod, 1)
+        self.assertFalse(any(w[0] == "termin" for w in self.kl.wolania))
+        self.assertIn("ani zadanie, ani sprawa", err)
+
+    def test_link_do_sprawy_to_sprawa(self):
+        """Mutant Q5: link `…/tickets/<uuid>` to sprawa, nie zadanie."""
+        uid = "11111111-2222-4333-8444-555555555555"
+        self.kl.zadanie = lambda i: {"id": i, "external_id": "nie-to"}
+        self.termin(f"https://sales-forge.pl/tickets/{uid}?org=advertpro-co")
+        self.assertEqual((self.kl.wolania[-1][1]["entity_type"], self.kl.wolania[-1][1]["entity_id"]), ("ticket", uid))
 
     def test_external_id_zadania(self):
         from unittest import mock
@@ -198,6 +219,18 @@ class TestPrzeniesioneZP7(ZAtrapa):
         linie = szukanie.linie_wektorowe({"zapytanie": "x", "model": "m", "czas_ms": 1, "wyniki": [],
                                           "pewnosc": {"poziom": "niska", "najlepszy": 0.88, "margines": 0.01}})
         self.assertIn("Pewność SF: niska (najlepszy 0.88, margines 0.01)", "\n".join(linie))
+
+
+class TestDzisWStrefie(unittest.TestCase):
+    def test_dzis_liczone_w_strefie_organizacji(self):
+        """Mutant Q3: „dziś” w strefie Organizacji, nie Warszawy. Kiritimati (UTC+14) i Pago Pago (UTC−11) mają zawsze
+        różne daty, więc co najmniej jedna różni się od Warszawy — mutant odpada o każdej porze."""
+        from zoneinfo import ZoneInfo
+        for nazwa in ("Pacific/Kiritimati", "Pacific/Pago_Pago"):
+            with self.subTest(strefa=nazwa):
+                tz = ZoneInfo(nazwa)
+                iso, _ = szukanie.due_at("dziś", strefa=tz)
+                self.assertTrue(iso.startswith(dt.datetime.now(tz).date().isoformat()), iso)
 
 
 class TestCzyste(unittest.TestCase):
