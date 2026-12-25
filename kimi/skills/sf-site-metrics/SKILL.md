@@ -3,7 +3,7 @@ name: "sf-site-metrics"
 description: "Pomiar stron: dzienny szereg, kampanie, dziennik zmian i statystyki zgód (kształt pomiar-DATA.json)"
 disable-model-invocation: true
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.23; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.24; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit pomiar-stron $ARGUMENTS`
 

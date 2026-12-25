@@ -2,6 +2,16 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.24 (wydanie, data = dzień tagu) — decyzje jako zadania
+
+- **Decyzja to zadanie typu „decyzja”** na tej samej tablicy co praca (tor SF-7).
+  - `sf-kit zadania --kind decide [--kto human|agent]`: lista decyzji Organizacji albo sprawy, z pytaniem
+    i odpowiedzią.
+  - `sf-kit zlec --decyzja --do EMAIL --opcja A=… --opcja B=…`: prośba o decyzję z opcjami i terminem.
+  - Wpis zaczynający się od nagłówka „Decyzja …” zostawia zadanie-decyzję przypisane do piszącego (wyłącznik:
+    `--bez-decyzji`).
+- `sf-kit termin … dziś` daje dzisiejszą datę, a `szukaj --wektorowo` domyślnie szuka też w ustaleniach (testy).
+
 ## 0.25.23 (wydanie, data = dzień tagu) — szukanie w SF i terminy spraw
 
 - **`sf-kit szukaj FRAZA`** szuka w sprawach, wpisach i Bazie wiedzy. Domyślnie po słowach; z `--wektorowo` po
