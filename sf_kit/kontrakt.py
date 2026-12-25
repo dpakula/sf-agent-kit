@@ -304,12 +304,16 @@ KATALOG: tuple[Operacja, ...] = (
 #: bez powodu wraca następnego dnia jako to samo pytanie, a wpisane do sprawy jest fałszywą
 #: diagnozą do prostowania. Trzy pierwsze pozycje to wykluczenia z zakresu Kimiego (18.09).
 CZEGO_NIE_MA: dict[str, str] = {
-    "opinie": "opinie i rozliczenia są wyłącznie w panelu — API ich nie wystawia. "
-              "To nie jest brak uprawnienia, więc nadanie niczego nie zmieni.",
-    "rozliczenia": "patrz `opinie` — wyłącznie panel.",
-    "leady": "moduł przed startem; trasy istnieją, ale kontraktu jeszcze nie ma "
-             "i kształt może się zmienić bez zapowiedzi.",
-    "kursy": "patrz `leady` — moduł przed startem.",
+    # Audyt ignacego P9 + sonda kluczem API (25.12, advertpro-co): poprzednie „API nie wystawia” było nieaktualne.
+    "opinie": "trasy SĄ (`/reviews*`: lista, karta, zaproszenia, statystyki, ustawienia, moduł Opinie); Kit ich jeszcze "
+              "nie obsługuje. W Organizacji bez modułu Opinie SF odpowiada 404 (advertpro-co 25.12) — wtedy decyduje "
+              "właściciel Organizacji, nie uprawnienie klucza.",
+    "rozliczenia": "trasy SĄ (`/billing/*`, w tym `invoice-obligations`); Kit ich nie obsługuje, a klucz agenta dostaje "
+                   "403 (uprawnienia rozliczeń mają ludzie: owner/admin).",
+    "leady": "zakładka Leady jest w Kicie: `sf-kit leady` (lista i karta leada ze stanem przekazania do CRM). Moduł "
+             "leadów `/api/v3/leads/*` ma trasy, ale Kit go nie obsługuje.",
+    "kursy": "trasy SĄ (`/admin/training/*`, `/delegacje/radziborz/kursy/*`); Kit ich nie obsługuje, a klucz agenta "
+             "dostaje 403 na trasach administracyjnych.",
     "niezobaczone": "trasa niezobaczonych spraw jest CELOWO sesyjna (liczy się na sesję "
                     "człowieka). Klucz API dostanie 403 i to jest zachowanie zamierzone, "
                     "nie usterka do zgłoszenia.",
@@ -318,7 +322,9 @@ CZEGO_NIE_MA: dict[str, str] = {
                "świadomie, ADVERTPR-879.",
     "plany": "plany i cele: trasy istnieją, Kit ich jeszcze nie obsługuje — "
              "świadomie, ADVERTPR-879.",
-    "wiedza": "moduł Wiedza: brak źródeł kontraktu. Nie zgadujemy kształtu.",
+    "wiedza": "odczyt Bazy wiedzy: `sf-kit szukaj FRAZA --zrodla kb` (po słowach) albo `--wektorowo` (po znaczeniu); "
+              "trasy `/knowledge/documents*` SĄ i klucz API je czyta. Zapisu dokumentów (`POST/PATCH`) Kit jeszcze "
+              "nie obsługuje.",
 }
 
 

@@ -525,10 +525,10 @@ trzeba wskazać krok, na którym stanęło.
   5. Zamknij zadanie     PATCH /api/v1/tasks/{id}    {"status": "completed"}
 ```
 
-**Krok 1 działa inaczej, niż mogłoby się wydawać.** SalesForge nie ma filtru „zadania agenta
-o slugu X" — parametr `assignee` przyjmuje wewnętrzny numer konta, którego posiadacz klucza
-nie zna. Kit pobiera więc zadania agentów **stronami po 200** i odsiewa je u siebie po polu
-`assigned_agent_slug`, aż przejrzy całą kolejkę albo znajdzie pierwsze swoje zadanie.
+**Krok 1 działa inaczej, niż mogłoby się wydawać.** Od SF-71 `GET /tasks` filtruje po stronie SF po
+`assigned_agent_slug` (oraz `assignee_kind`, `bez_wykonawcy`) i Kit z tego korzysta (od 0.25.3). Pobiera zadania
+**stronami po 200** i dodatkowo odsiewa je u siebie po `assigned_agent_slug` — bezpiecznik na serwer, który parametru
+nie zna i odda całą kolejkę (wynik dalej poprawny, tylko wolniejszy).
 
 Ma to znaczenie praktyczne: przy kolejce liczonej w setkach zadań pytanie o samą pierwszą
 stronę pokazywałoby „brak zadań" komuś, kto zadanie ma. Braki tego rodzaju są opisane
@@ -1120,7 +1120,8 @@ jest droższy od odmowy, bo przyczyny szuka się potem w zupełnie innym miejscu
 #### Czego Kit świadomie nie obsługuje — i jak to sprawdzić
 
 ```bash
-sf-kit kontrakt opinie          # → „wyłącznie panel, API tego nie wystawia"
+sf-kit kontrakt opinie          # → „trasy są, Kit ich nie obsługuje; bez modułu Opinie SF daje 404"
+sf-kit kontrakt wiedza          # → „czytaj: sf-kit szukaj --zrodla kb; zapisu Kit nie obsługuje"
 sf-kit kontrakt niezobaczone    # → „403 dla klucza jest zamierzone, nie usterka"
 sf-kit kontrakt plany           # → „trasy istnieją, Kit ich jeszcze nie obsługuje"
 ```

@@ -137,7 +137,19 @@ class CzegoNieMa(unittest.TestCase):
     def test_opinie_maja_powod_a_nie_samo_nie_znam(self):
         powod = kontrakt.podpowiedz_nie_ma("opinie")
         self.assertIsNotNone(powod)
-        self.assertIn("panel", powod)
+        # Audyt ignacego P9 (25.12): „API nie wystawia” było nieaktualne — trasy /reviews są.
+        self.assertIn("/reviews", powod)
+        self.assertNotIn("nie wystawia", powod)
+
+    def test_p9_nieaktualne_nie_ma_poprawione(self):
+        for nazwa, musi, nie_moze in (("rozliczenia", "/billing", "wyłącznie panel"),
+                                      ("leady", "sf-kit leady", "przed startem"),
+                                      ("kursy", "/admin/training", "przed startem"),
+                                      ("wiedza", "sf-kit szukaj", "brak źródeł kontraktu")):
+            with self.subTest(nazwa=nazwa):
+                powod = kontrakt.podpowiedz_nie_ma(nazwa)
+                self.assertIn(musi, powod)
+                self.assertNotIn(nie_moze, powod)
 
     def test_niezobaczone_mowia_ze_403_jest_zamierzone(self):
         """Bo inaczej koordynatorka zgłosi to jako usterkę — i będzie to trzecia fałszywa diagnoza."""
