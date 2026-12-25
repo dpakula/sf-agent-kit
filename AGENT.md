@@ -40,7 +40,7 @@ Instrukcja dla ludzi (instalacja, pierwsze kroki) jest w [README.md](README.md).
 
 **Poczta sprawy (odpowiedź e-mailem w wątku).** `sf-kit poczta wiadomosci <sprawa>` pokazuje wiadomości e-mail sprawy (najnowsze pierwsze, z id). `sf-kit poczta odpowiedz <sprawa> --opis odp.md` zapisuje SZKIC odpowiedzi na ostatnią przychodzącą wiadomość (albo wskazaną: `--na <id>`): skrzynka „Z” to skrzynka tej wiadomości, Do = nadawca, DW = pozostali adresaci bez Twoich skrzynek, temat „Re: …”, a odpowiedź wpina się w wątek u odbiorcy (In-Reply-To/References). Bez flag nic nie wychodzi — człowiek widzi szkic w edytorze sprawy. `--do-akceptu [--akceptujacy <uuid>]` prosi o akcept (blok w konsoli), `--wyslij` wysyła od razu (skrzynka wymagająca akceptu odmówi). Ponowione `--wyslij` tej samej wersji nie wyśle drugi raz. Klucz osobisty widzi tylko Twoje skrzynki osobiste. To inne polecenie niż `sf-kit odpowiedz`, które dopisuje wpis na osi sprawy.
 
-**Skrzynka dla członka Organizacji (SF-633).** `sf-kit poczta konto jan@firma.pl --dla jan@firma.pl --haslo-z-pliku haslo.txt` podpina skrzynkę, której właścicielem zostaje wskazany członek Organizacji. Może to owner albo admin Organizacji, ale tylko człowiek (klucz agenta dostaje 403). SF najpierw loguje się do IMAP i SMTP, a zapisuje dopiero po udanym logowaniu. Właściciel dostaje mail i to on potem zmienia hasło albo odłącza skrzynkę. Hasła nie podawaj w argumencie: daj plik (pierwsza linia), `-` (standardowe wejście) albo nic (Kit zapyta bez echa). Superadmin: `--super-admin --organizacja-id <uuid> --dla <uuid>`.
+**Skrzynka dla członka Organizacji (SF-633).** `sf-kit poczta konto jan@firma.pl --dla jan@firma.pl --haslo-z-pliku haslo.txt` podpina skrzynkę, której właścicielem zostaje wskazany członek Organizacji. Może to owner albo admin Organizacji, ale tylko człowiek (klucz agenta dostaje 403). SF najpierw loguje się do IMAP i SMTP, a zapisuje dopiero po udanym logowaniu. Właściciel dostaje mail i to on potem zmienia hasło albo odłącza skrzynkę. Hasła nie podawaj w argumencie: daj plik (pierwsza linia), `-` (standardowe wejście) albo nic (Kit zapyta bez echa). Superadmin: `--super-admin --organizacja-id <uuid> --dla <uuid>` (stan 25.12.2026: trasa `POST /super-admin/poczta/konta` jeszcze nie na PROD, gałąź SF `borys/sf633-poczta-konto-dla-prod`; zwykłe `POST /poczta/konta` działa).
 
 **Kategoria nowej sprawy.** `--tag` przyjmuje tag z taksonomii (`sf-kit tag lista`) albo kategorię sprawy tej Organizacji (domyślnie bug, feature, question, feedback, other; wielkość liter i polskie nazwy bez znaczenia, np. `--tag Błąd` = `bug`). Nieznaną wartość Kit odrzuca z listą dozwolonych, zanim cokolwiek wyśle.
 
@@ -965,7 +965,8 @@ i 1–3 podpowiedzi „co zrobić”. Kit niczego tu nie liczy: dane, rozbicia i
 `scripts/lib/wskazniki.py --json` z repo AProAgents (jeden manifest wskaźników). Kit szuka go w górę od katalogu
 domowego (`$HOME`), **nie od bieżącego** — znaleziony plik jest uruchamiany, a cudze repo nie może go podsunąć; inaczej `--wskazniki <ścieżka>` albo env `SF_KIT_WSKAZNIKI`. `--krotko` = same paski,
 `--kolor nigdy` = bez kodów ANSI (tak woła go /mood). Bez `wskazniki.py` Kit mówi, czego brakuje; panel w SF — SF-289.
-**Od 0.25.4 (ADVERTPR-1506):** PRESJĘ Kit bierze z `GET /api/v1/presja` (jedno liczenie floty; znacznik „· SF” przy
+**Od 0.25.4 (ADVERTPR-1506):** PRESJĘ Kit bierze z `GET /api/v1/presja` (stan 25.12.2026: trasy nie ma na PROD — działa
+droga zapasowa niżej; § 10m) (jedno liczenie floty; znacznik „· SF” przy
 pasku), także dla agentów spoza Damiana i Agaty. SF bez tej trasy, osoba ukryta albo brak odpowiedzi = presja z
 `wskazniki.py` jak dotąd. Tendencję (strzałka) liczy dalej `wskazniki.py`.
 
@@ -2162,6 +2163,9 @@ Ten rozdział zostanie wtedy uzupełniony.
 
 ### 10d. Organizator ruchu: kto przyjmuje nową sprawę (SF-674, 0.25.2)
 
+> **Stan 25.12.2026:** trasy `/organizacja/organizator*` nie są jeszcze na PROD (gałąź SF `borys/sf674-organizator-etap1`);
+> polecenie odpowiada „ten serwer SF nie zna trasy”. Zob. § 10m.
+
 `sf-kit pomoc organizator`. W każdej Organizacji obowiązuje jedna reguła przyjęcia spraw. Każda nowa sprawa założona
 przez kogoś spoza floty (klient, jego asystent, formularz, mail) dostaje w chwili utworzenia:
 - opiekuna;
@@ -2219,7 +2223,8 @@ sf-kit --org fixforum pomiar-stron baic-lublin.pl --od 2026-12-16             # 
 sf-kit --org fixforum pomiar-stron baic-lublin.pl --od 2026-12-16 --zachowanie # pełne tabele: ekrany, elementy,
                                                                                # ścieżki, odsyłacze, urządzenia
 ```
-Trasa: `GET /api/v1/pomiar-stron/{id}/zachowanie?od&do`, a w `--json` część `zachowanie`. Odsłony, czas i ścieżki
+Trasa: `GET /api/v1/pomiar-stron/{id}/zachowanie?od&do` (stan 25.12.2026: jeszcze nie na PROD, gałąź SF
+`borys/sf670-pomiar-zachowanie`; § 10m), a w `--json` część `zachowanie`. Odsłony, czas i ścieżki
 liczą się tylko u osób ze zgodą, więc są mniejsze od „wejść”. `udzial_ze_zgoda` mówi, jaką część wejść widać.
 Średni czas to suma sekund podzielona przez odsłony ekranu. SF bez tej trasy odpowiada 404: Kit dopisuje uwagę
 i kończy kodem 0.
@@ -2817,6 +2822,29 @@ zadanie decide przypisane do Ciebie. Bez flagi nic się nie zapisuje samo z tre�
   „dodaj --decyzja”.
 - Porażka to ostrzeżenie z poleceniem ręcznym; wpis zostaje. Jeśli blok powstał, ale zamknięcie się nie udało, Kit mówi
   wprost: blok jest otwarty, zadanie decide czeka, z poleceniem `sf-kit konsola zamknij #N --status closed`.
+
+### 10m. Stan tras SF dla poleceń Kita (przegląd 25.12.2026, ADVERTPR-1601)
+
+`sf-kit pomoc stan tras`. Przegląd porównał wszystkie trasy, które Kit woła albo opisuje w tej instrukcji (194), z listą
+tras SF z linii PROD (1350, zrzut aplikacji) i sondą PROD bez logowania (404 = trasy nie ma). Poniżej to, czego PROD dziś
+nie ma. Gdy SF odpowiada 404 `Not Found` na nieznaną trasę, Kit mówi „ten serwer SF nie zna trasy” (od 0.25.26), a nie
+„nie ma takiego obiektu”.
+
+| polecenie Kita | trasa SF | stan na PROD 25.12 | gałąź SF z kodem |
+|---|---|---|---|
+| `organizator` | `GET/PUT /organizacja/organizator`, `…/bez-opiekuna` | brak | `borys/sf674-organizator-etap1` |
+| `zlec --statek`, `statek`, `tory`, `nastepne` (zgłoszenie do floty), `flota ja/decyzje/rozstrzygnij/wysiadam` | `/flota/statki*`, `/flota/tory`, `/flota/ja`, `/flota/zgloszenia`, `/flota/decyzje*`, `/flota/loty/biezacy/koniec` | brak (Kit ma drogi zapasowe tam, gdzie opisano) | `borys/adv1506-e2-flota` |
+| `dziennik` | `GET /flota/dziennik` | brak (czytnik lokalny, § 10f) | `arek/1768-rewizja` |
+| `pomiar-stron --zachowanie` | `GET /pomiar-stron/{id}/zachowanie` | brak | `borys/sf670-pomiar-zachowanie` |
+| `alert` / czujki | `/czujki/*` | brak (§ 10b) | `borys/sf607-e5-uptimerobot` |
+| `poczta konto --super-admin` | `POST /super-admin/poczta/konta` | brak (zwykłe `POST /poczta/konta` jest) | `borys/sf633-poczta-konto-dla-prod` |
+| `status` (presja) | `GET /presja` | brak (droga zapasowa `wskazniki.py`) | — |
+| `zgody-zaloz --z WZÓR` (kopia) | `POST /sites/{id}/zgody/konfiguracja` | **brak, także na gałęziach** | — (zgłoszone `sf-kit uwaga`) |
+
+- `zgody-zaloz` bez `--z` używa od 0.25.26 trasy z PROD `POST /sites/{id}/zgody` (konfiguracja domyślna SF).
+- Opisane w § 10h jako nieistniejące `POST /auth/2fa/setup` i `DELETE /auth/2fa/disable` to luki panelu SF, nie Kita.
+- Trasy z gałęzi wchodzą na PROD razem z ich scaleniem. Ta tabela jest stanem na dzień przeglądu; po wgraniu skreśla się
+  wiersz (test pilnuje tabeli).
 
 ### 11. Ograniczenia wersji 0.11
 

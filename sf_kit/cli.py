@@ -50,7 +50,7 @@ from . import statki_floty
 from . import rotacja as mod_rotacja
 from . import tozsamosc
 from . import uwagi
-from .api import BladAPI, BrakOdpowiedzi, BrakUprawnienia, Klient, PublikacjaWToku, ZlyKlucz
+from .api import BladAPI, BrakOdpowiedzi, BrakTrasy, BrakUprawnienia, Klient, PublikacjaWToku, ZlyKlucz
 
 
 def _klient_bez_organizacji(konf: konfiguracja.Konfiguracja) -> Klient:
@@ -6736,8 +6736,9 @@ def _jedna_strona(strony: list[dict], wskazanie: str, org_slug: str) -> dict | N
 
 
 def polecenie_zgody_zaloz(args) -> int:
-    """ADVERTPR-1429: pierwsza konfiguracja widgetu zgód serwisu — pusta albo kopia ustawień z innego serwisu tej
-    Organizacji (`POST /sites/{id}/zgody/konfiguracja`). Dotąd zakładał ją SQL, a każde `PUT /zgody/*` dawało 409.
+    """ADVERTPR-1429: pierwsza konfiguracja widgetu zgód serwisu. Bez `--z`: `POST /sites/{id}/zgody` (PROD, konfiguracja
+    domyślna SF). Z `--z` (kopia z innego serwisu): `POST /sites/{id}/zgody/konfiguracja` — tej trasy SF jeszcze NIE MA
+    (przegląd tras 25.12); Kit mówi wtedy, jak przenieść ustawienia ręcznie.
 
     ZAPIS — dlatego polecenie NIE jest w `pakiet/komendy.json` (narzędzia MCP z `readOnlyHint`). Kopia nie przenosi
     narzędzi wzoru (GTM, GA4, Ads, piksele), chyba że `--z-narzedziami`; Consent Mode zawsze podstawowy, wersja tekstu
@@ -6760,8 +6761,19 @@ def polecenie_zgody_zaloz(args) -> int:
         print("Serwis-wzór musi być innym serwisem niż ten, który konfigurujesz.", file=sys.stderr)
         return 2
     try:
-        stan = klient.zaloz_konfiguracje_zgod(str(cel.get("id")), z_serwisu=str(wzor.get("id")) if wzor else None,
-                                              z_narzedziami=args.z_narzedziami)
+        if wzor is None:
+            # Przegląd tras 25.12: `POST …/zgody/konfiguracja` (ADVERTPR-1429) nie istnieje w SF; PROD ma
+            # `POST /sites/{id}/zgody` — włączenie z konfiguracją domyślną. Pusta konfiguracja = ta trasa.
+            stan = klient.wlacz_zgody(str(cel.get("id")))
+        else:
+            stan = klient.zaloz_konfiguracje_zgod(str(cel.get("id")), z_serwisu=str(wzor.get("id")),
+                                                  z_narzedziami=args.z_narzedziami)
+    except BrakTrasy:
+        print(f"Kopii konfiguracji zgód z innego serwisu SF jeszcze nie umie (brak trasy …/zgody/konfiguracja). "
+              f"Włącz domyślną: sf-kit zgody-zaloz {args.serwis} (bez --z), a ustawienia wzoru przenieś poleceniami "
+              f"`sf-kit strony {args.serwis} zgody-ui|zgody-teksty|zgody-kategorie|zgody-narzedzia --z plik.json "
+              f"--sprawa NR` (plik z `sf-kit strony <wzór> zgody --json`).", file=sys.stderr)
+        return 1
     except BladAPI as blad:
         if blad.kod == 409:
             print(f"{cel.get('nazwa')} ma już konfigurację zgód — zmieniaj ją w panelu (Strony → Zgody).", file=sys.stderr)
@@ -6775,7 +6787,7 @@ def polecenie_zgody_zaloz(args) -> int:
         print(json.dumps(stan, ensure_ascii=False, indent=2, default=str))
         return 0
     skad = (f"kopia z {wzor.get('nazwa')}" + (" razem z narzędziami" if args.z_narzedziami else " bez narzędzi")
-            if wzor else "pusta")
+            if wzor else "domyślna SF: Consent Mode podstawowy, kategorie analityka i marketing; gdy już była — bez zmian")
     print(f"Założono konfigurację zgód: {cel.get('nazwa')} ({skad}).")
     print("Consent Mode: podstawowy" + (" · widget działa" if stan.get("kompletna") else
                                          " · widget włączy się po zapisie kategorii w panelu (Strony → Zgody)"))

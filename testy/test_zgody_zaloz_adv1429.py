@@ -41,7 +41,8 @@ def klient_z(wywolania: list, *, blad: BladAPI | None = None, kompletna: bool = 
         wywolania.append((metoda, sciezka, cialo))
         if sciezka == "sites":
             return STRONY
-        if sciezka.endswith("/zgody/konfiguracja") and metoda == "POST":
+        # 0.25.26 (przegląd tras 25.12): pusta konfiguracja idzie na trasę z PROD `POST /sites/{id}/zgody`.
+        if (sciezka.endswith("/zgody/konfiguracja") or sciezka.endswith("/zgody")) and metoda == "POST":
             if blad:
                 raise blad
             return {"skonfigurowany": True, "kompletna": kompletna}
@@ -71,8 +72,8 @@ class TestZgodyZaloz(unittest.TestCase):
         w = []
         kod, out, _ = uruchom(["zgody-zaloz", "mgplazawarszawa.pl"], klient_z(w, kompletna=False))
         self.assertEqual(kod, 0)
-        self.assertEqual(zapisy(w), [("POST", f"sites/{WAW}/zgody/konfiguracja", {})])
-        self.assertIn("(pusta)", out)
+        self.assertEqual(zapisy(w), [("POST", f"sites/{WAW}/zgody", None)])
+        self.assertIn("(domyślna SF", out)
         self.assertIn("po zapisie kategorii", out)
 
     def test_kopia_domyslnie_bez_narzedzi(self):

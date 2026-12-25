@@ -139,6 +139,14 @@ def bledy_raportu(blad) -> list[dict]:
     return [b for b in bledy if isinstance(b, dict)] if isinstance(bledy, list) else []
 
 
+def _detail(tresc: str | None):
+    """`detail` z JSON-owej odpowiedzi błędu SF albo None."""
+    try:
+        return json.loads(tresc or "{}").get("detail")
+    except (ValueError, AttributeError):
+        return None
+
+
 class BladAPI(RuntimeError):
     """Błąd rozmowy z SF, z komunikatem pisanym do człowieka."""
 
@@ -146,6 +154,15 @@ class BladAPI(RuntimeError):
         super().__init__(wiadomosc)
         self.kod = kod
         self.szczegoly = szczegoly
+
+
+class BrakTrasy(BladAPI):
+    """404 `{"detail": "Not Found"}` — SF NIE ZNA tej trasy (FastAPI bez dopasowania), a nie „brak obiektu”.
+
+    Przegląd tras 25.12 (ADVERTPR-1601): kilkanaście poleceń Kita woła trasy zbudowane na gałęziach SF, ale jeszcze
+    niewgrane na PROD (organizator, flota/statki, dziennik floty, czujki, pomiar zachowania…). Zwykłe 404 mówiło
+    wtedy „nie ma takiego obiektu albo nie masz dostępu”, co prowadziło w złą stronę. Kod zostaje 404, więc dotychczasowa
+    obsługa `blad.kod == 404` działa bez zmian."""
 
 
 class BrakUprawnienia(BladAPI):
@@ -316,6 +333,11 @@ class Klient:
                               "albo to zadanie nie jest przypisane do ciebie.")
             return BrakUprawnienia(
                 f"nie wolno ci tej operacji ({gdzie}, 403).{podpowiedz}", kod=kod, szczegoly=tresc)
+        if kod == 404 and _detail(tresc) == "Not Found":
+            return BrakTrasy(
+                f"ten serwer SF nie zna trasy {gdzie} (404 Not Found) — funkcja Kita czeka na wgranie po stronie SF "
+                f"albo Kit woła złą trasę. Stan tras: `sf-kit pomoc stan tras`; zgłoś: sf-kit uwaga.",
+                kod=kod, szczegoly=tresc)
         if kod == 404:
             return BladAPI(
                 f"nie ma takiego obiektu albo nie masz do niego dostępu ({gdzie}, 404). "
@@ -813,6 +835,11 @@ class Klient:
         if podsciezka:
             sciezka += "/" + podsciezka.lstrip("/")
         return self._wywolaj("GET", sciezka)
+
+    def wlacz_zgody(self, site_id: str) -> dict:
+        """`POST /sites/{id}/zgody` (GARAZSPA-2, PROD) — włącz okno zgód z konfiguracją domyślną SF; drugi raz = bez zmian."""
+        odp = self._wywolaj("POST", f"sites/{urllib.parse.quote(site_id, safe='')}/zgody")
+        return odp if isinstance(odp, dict) else {}
 
     def zaloz_konfiguracje_zgod(self, site_id: str, *, z_serwisu: str | None = None,
                                 z_narzedziami: bool = False) -> dict:
