@@ -25,6 +25,9 @@ STREFA = ZoneInfo("Europe/Warsaw")
 ZRODLA_DOSLOWNE = ("sprawy", "wpisy", "kb")
 ZRODLA_WEKTOROWE = {"sprawy": "ticket", "wpisy": "entry", "kb": "kb_document", "ustalenia": "ustalenie"}
 RODZAJE_TERMINU = ("due", "reminder", "start")
+#: Aliasy źródeł (z P7 ignacego, przegląd 25.12): nazwy API i liczba pojedyncza też przechodzą.
+ALIASY_ZRODEL = {"ticket": "sprawy", "tickets": "sprawy", "sprawa": "sprawy", "entry": "wpisy", "wpis": "wpisy",
+                 "kb_document": "kb", "baza": "kb", "wiedza": "kb", "ustalenie": "ustalenia"}
 
 
 class ZleWejscie(ValueError):
@@ -33,7 +36,8 @@ class ZleWejscie(ValueError):
 
 def zrodla(wartosc: str | None, *, wektorowo: bool) -> list[str]:
     """`--zrodla sprawy,wpisy` → lista dla danej trasy. Pusto = wszystkie (dosłownie bez `ustalenia`)."""
-    nazwy = [z.strip().lower() for z in (wartosc or "").split(",") if z.strip()]
+    nazwy = list(dict.fromkeys(ALIASY_ZRODEL.get(z.strip().lower(), z.strip().lower())
+                               for z in (wartosc or "").split(",") if z.strip()))
     if not nazwy:
         return list(ZRODLA_WEKTOROWE.values()) if wektorowo else list(ZRODLA_DOSLOWNE)
     dozwolone = list(ZRODLA_WEKTOROWE) if wektorowo else list(ZRODLA_DOSLOWNE)
@@ -78,6 +82,11 @@ def linie_wektorowe(odp: dict) -> list[str]:
              f"{odp.get('czas_ms', '?')} ms): {len(wyniki)} fragmentów."]
     if odp.get("uwaga"):
         linie.append(f"UWAGA SF: {odp['uwaga']}")
+    pewnosc = odp.get("pewnosc") or {}
+    if pewnosc.get("poziom"):
+        # Kontrakt retrieval 1.2.0: podpowiedź tonu, nie bramka (wyniki bywają wysokie mimo braku trafienia).
+        linie.append(f"Pewność SF: {pewnosc['poziom']} (najlepszy {pewnosc.get('najlepszy', '?')}, "
+                     f"margines {pewnosc.get('margines', '?')})")
     for w in wyniki:
         z, s = w.get("zrodlo") or {}, w.get("sprawa") or {}
         gdzie = s.get("numer") or z.get("tytul") or z.get("rodzaj")
@@ -92,13 +101,13 @@ def linie_wektorowe(odp: dict) -> list[str]:
     return linie
 
 
-def due_at(wartosc: str, *, dzis: _dt.date | None = None) -> tuple[str, bool]:
+def due_at(wartosc: str, *, dzis: _dt.date | None = None, strefa: ZoneInfo = STREFA) -> tuple[str, bool]:
     """`2026-10-02` / `2026-10-02 14:00` / `dziś` / `jutro` → (ISO z czasem i strefą, cały_dzien).
 
     Dzień bez godziny idzie jako 12:00 czasu polskiego z `all_day=True`. Północ w jednej strefie bywa poprzednim
     dniem w drugiej, a południe zostaje tym samym dniem w każdej strefie Europy.
     """
-    dzis = dzis or _dt.datetime.now(STREFA).date()
+    dzis = dzis or _dt.datetime.now(strefa).date()
     w = wartosc.strip().lower()
     godzina: _dt.time | None = None
     if w in ("dziś", "dzis", "dzisiaj"):
@@ -117,5 +126,5 @@ def due_at(wartosc: str, *, dzis: _dt.date | None = None) -> tuple[str, bool]:
                              f"„dziś” albo „jutro”.") from None
     if data < dzis:
         raise ZleWejscie(f"Termin {data.isoformat()} jest w przeszłości.")
-    chwila = _dt.datetime.combine(data, godzina or _dt.time(12, 0), STREFA)
+    chwila = _dt.datetime.combine(data, godzina or _dt.time(12, 0), strefa)
     return chwila.isoformat(timespec="minutes"), godzina is None

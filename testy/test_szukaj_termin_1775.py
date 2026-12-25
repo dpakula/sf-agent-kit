@@ -156,6 +156,50 @@ class TestTermin(ZAtrapa):
         self.assertIn("Terminu NIE nadałem", err)
 
 
+class TestPrzeniesioneZP7(ZAtrapa):
+    """Przegląd P7 ignacego (25.12): termin zadania, strefa Organizacji, aliasy źródeł, pewność SF."""
+
+    def termin(self, cel, data="2099-03-04 09:30", **kw):
+        a = dict(sprawa=cel, data=data, rodzaj="due", etykieta=None, json=False)
+        a.update(kw)
+        return self.wolaj(cli.polecenie_termin, **a)
+
+    def test_uuid_zadania_to_termin_zadania(self):
+        uid = "11111111-2222-4333-8444-555555555555"
+        self.kl.zadanie = lambda i: {"id": i, "external_id": "zad-x"}
+        kod, out, _ = self.termin(uid)
+        self.assertEqual(kod, 0)
+        _, kw = self.kl.wolania[-1]
+        self.assertEqual((kw["entity_type"], kw["entity_id"]), ("task", uid))
+        self.assertIn("zad-x (zadanie)", out)
+
+    def test_uuid_bez_zadania_to_sprawa(self):
+        uid = "11111111-2222-4333-8444-555555555555"
+        def brak(i):
+            raise BladAPI("404", kod=404)
+        self.kl.zadanie = brak
+        self.termin(uid)
+        self.assertEqual(self.kl.wolania[-1][1]["entity_type"], "ticket")
+
+    def test_external_id_zadania(self):
+        from unittest import mock
+        with mock.patch.object(cli.koordynator, "po_external_id", return_value=({"id": "z-9", "external_id": "e-9"}, None, None)):
+            self.termin("kit-cos-20261225")
+        self.assertEqual((self.kl.wolania[-1][1]["entity_type"], self.kl.wolania[-1][1]["entity_id"]), ("task", "z-9"))
+
+    def test_strefa_z_ustawien_kalendarza(self):
+        self.kl.kalendarz_ustawienia = lambda: {"domyslna_strefa": "America/New_York"}
+        self.termin("ADVERTPR-9", data="2099-03-04 09:30")
+        self.assertTrue(self.kl.wolania[-1][1]["due_at"].startswith("2099-03-04T09:30-05:00"))
+
+    def test_aliasy_i_pewnosc(self):
+        self.assertEqual(szukanie.zrodla("ticket,wpis,ustalenie", wektorowo=True), ["ticket", "entry", "ustalenie"])
+        self.assertEqual(szukanie.zrodla("sprawa,sprawy", wektorowo=False), ["sprawy"])
+        linie = szukanie.linie_wektorowe({"zapytanie": "x", "model": "m", "czas_ms": 1, "wyniki": [],
+                                          "pewnosc": {"poziom": "niska", "najlepszy": 0.88, "margines": 0.01}})
+        self.assertIn("Pewność SF: niska (najlepszy 0.88, margines 0.01)", "\n".join(linie))
+
+
 class TestCzyste(unittest.TestCase):
     def test_due_at_dzien_poludnie_w_strefie(self):
         iso, caly = szukanie.due_at("jutro", dzis=dt.date(2026, 12, 25))

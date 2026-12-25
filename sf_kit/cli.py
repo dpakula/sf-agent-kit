@@ -5442,20 +5442,56 @@ def polecenie_szukaj(args) -> int:
     return 0
 
 
+def _cel_terminu(klient, wskazanie: str) -> tuple[str, str, str]:
+    """Z P7 ignacego (przegląd 25.12): numer sprawy → sprawa; uuid → zadanie, a gdy go nie ma — sprawa; inne →
+    zadanie po `external_id`. → (`entity_type`, `entity_id`, nazwa do wydruku); `ValueError`, gdy nic nie pasuje."""
+    wskazanie = (wskazanie or "").strip()
+    link = flow.sprawa_z_linku(wskazanie)
+    if link:
+        return "ticket", link, wskazanie
+    trafienie = asystent.WZORZEC_NUMERU.match(wskazanie)
+    if trafienie and trafienie.group(1):
+        sprawa = asystent.znajdz_sprawe(klient, wskazanie)
+        return "ticket", str(sprawa["id"]), asystent.numer_sprawy(sprawa) or wskazanie
+    if asystent.WZORZEC_UUID.match(wskazanie):
+        try:
+            z = klient.zadanie(wskazanie)
+            if isinstance(z, dict) and z.get("id"):
+                return "task", str(z["id"]), z.get("external_id") or wskazanie
+        except BladAPI as blad:
+            if blad.kod != 404:
+                raise
+        return "ticket", wskazanie, wskazanie
+    z, _, _ = koordynator.po_external_id(klient, wskazanie, statusy=STATUSY_ZADAN_SF)
+    if not z:
+        raise ValueError(f"nie znalazłem sprawy ani zadania „{wskazanie}” — podaj numer sprawy (np. ADVERTPR-1775), "
+                         f"id zadania albo jego external_id")
+    return "task", str(z["id"]), z.get("external_id") or wskazanie
+
+
 def polecenie_termin(args) -> int:
-    """`sf-kit termin <sprawa> DATA` (audyt ignacego, ADVERTPR-1775): termin sprawy w kalendarzu SF
-    (`POST /calendar/terminy`, idempotentnie po rodzaju — drugi raz = przesunięcie). Kody: 0, 1 (SF), 2 (argumenty)."""
+    """`sf-kit termin <sprawa|zadanie> DATA` (audyt ignacego, ADVERTPR-1775): termin sprawy albo zadania w kalendarzu SF
+    (`POST /calendar/terminy`, idempotentnie po rodzaju — drugi raz = przesunięcie). Godzina w strefie Organizacji
+    (ustawienia kalendarza SF; bez nich Europe/Warsaw). Kody: 0, 1 (SF), 2 (argumenty)."""
     try:
-        kiedy, caly = szukanie.due_at(args.data)
+        szukanie.due_at(args.data)                       # walidacja przed jakimkolwiek zapytaniem
     except szukanie.ZleWejscie as blad:
         print(str(blad), file=sys.stderr)
         return 2
     konf = konfiguracja.wczytaj()
     klient = _klient(konf, args)
     try:
-        sprawa = _sprawa_dla_zapisu(klient, args.sprawa)[0]
-        odp = klient.nadaj_termin(entity_type="ticket", entity_id=str(sprawa["id"]), due_at=kiedy,
+        strefa = _strefa_kalendarza(klient)
+    except (BladAPI, AttributeError):
+        strefa = szukanie.STREFA
+    try:
+        kiedy, caly = szukanie.due_at(args.data, strefa=strefa)
+        typ, cel_id, nazwa = _cel_terminu(klient, args.sprawa)
+        odp = klient.nadaj_termin(entity_type=typ, entity_id=cel_id, due_at=kiedy,
                                   kind=args.rodzaj, all_day=caly, label=args.etykieta)
+    except szukanie.ZleWejscie as blad:
+        print(str(blad), file=sys.stderr)
+        return 2
     except (BladAPI, ValueError) as blad:
         print(f"Terminu NIE nadałem: {blad}", file=sys.stderr)
         return 1
@@ -5463,7 +5499,7 @@ def polecenie_termin(args) -> int:
         print(json.dumps(odp, ensure_ascii=False, indent=2, default=str))
         return 0
     rodzaj = {"due": "termin", "reminder": "przypomnienie", "start": "start"}[args.rodzaj]
-    print(f"✓ {args.sprawa}: {rodzaj} {_termin_po_ludzku(args.data)}"
+    print(f"✓ {nazwa}{' (zadanie)' if typ == 'task' else ''}: {rodzaj} {_termin_po_ludzku(args.data)}"
           + (f" („{args.etykieta}”)" if args.etykieta else "")
           + ". Widać go w kalendarzu SF; zdjąć albo przesunąć można też w panelu.")
     return 0
@@ -7889,8 +7925,9 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     sz.add_argument("--json", action="store_true", help="odpowiedź SF jako JSON")
     sz.set_defaults(funkcja=polecenie_szukaj)
 
-    tm = pod.add_parser("termin", help="[wszyscy] termin sprawy w kalendarzu SF: nadaj albo przesuń")
-    tm.add_argument("sprawa", help="numer sprawy albo link")
+    tm = pod.add_parser("termin", help="[wszyscy] termin sprawy albo zadania w kalendarzu SF: nadaj albo przesuń")
+    tm.add_argument("sprawa", metavar="SPRAWA|ZADANIE",
+                    help="numer sprawy albo link; id zadania albo jego external_id = termin zadania")
     tm.add_argument("data", help="2026-10-02, „2026-10-02 14:00”, „dziś”, „jutro” (dzień bez godziny = cały dzień)")
     tm.add_argument("--rodzaj", default="due", choices=list(szukanie.RODZAJE_TERMINU),
                     help="due = termin (domyślnie), reminder = przypomnienie, start = rozpoczęcie")

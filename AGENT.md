@@ -2769,13 +2769,17 @@ i ustalenia na razie tylko opisane (bez polecenia).
   sprawach, wpisach i Bazie wiedzy. `--zrodla sprawy,wpisy,kb` zawęża.
 - `--wektorowo` szuka **po znaczeniu** (`POST /api/v1/retrieval/szukaj {zapytanie, limit, zrodla, sprawa_id}`): całe
   pytanie zamiast słów, źródła `sprawy`, `wpisy`, `kb`, `ustalenia`. POST celowo, żeby pytanie nie trafiało do logów
-  adresów. Wynik ma ocenę dopasowania; „pominięte bez dostępu” mówi, ile odpadło na uprawnieniach i dlaczego.
+  adresów. Wynik ma ocenę dopasowania i „Pewność SF” (podpowiedź tonu, nie bramka); „pominięte bez dostępu” mówi, ile
+  odpadło na uprawnieniach i dlaczego. Źródła Kit podaje zawsze jawnie: klucz API bez nich szuka tylko w Bazie wiedzy.
+  `--zrodla` przyjmuje też nazwy API i liczbę pojedynczą (`ticket`, `wpis`, `ustalenie`).
 - `--sprawa NR`: przy `--wektorowo` SF zawęża sam, przy szukaniu dosłownym Kit filtruje pobrane wyniki.
 - Widać tylko to, co widzi klucz. Limit: 30 zapytań na minutę i 1000 na dobę na klucz (429 = spróbuj za chwilę).
   Do spraw i wpisów klucz potrzebuje `tickets:read`.
 
-**`sf-kit termin <sprawa> DATA [--rodzaj due|reminder|start] [--etykieta TEKST]`**
-- `POST /api/v1/calendar/terminy {entity_type: "ticket", entity_id, due_at, kind, all_day, label}`.
+**`sf-kit termin <sprawa|zadanie> DATA [--rodzaj due|reminder|start] [--etykieta TEKST]`**
+- `POST /api/v1/calendar/terminy {entity_type: "ticket"|"task", entity_id, due_at, kind, all_day, label}`. Numer sprawy
+  albo link = termin sprawy; id zadania albo jego `external_id` = termin zadania (od 0.25.27, z gałęzi ignacego P7).
+- Godzina liczy się w strefie Organizacji z ustawień kalendarza SF (bez nich Europe/Warsaw).
 - Ponowne wywołanie z tym samym rodzajem **przesuwa** termin, nie dokłada drugiego.
 - DATA: `2026-10-02`, `2026-10-02 14:00`, `dziś`, `jutro`. Dzień bez godziny to termin całodniowy.
 - Termin widać w kalendarzu SF i w rejestrze terminów (`sf-kit kalendarz terminy`). Zdjąć termin można w panelu.
