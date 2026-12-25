@@ -1847,6 +1847,9 @@ wprost i wygrywa ze wszystkim. Przydaje się w kontenerze i przy uruchamianiu w 
 
 #### Aktualizacje Kita
 
+**Najnowszy Kit: `sf-kit update` (wydanie wskazane przez SF; `--check` pokazuje wersje).** Źródłem wydań jest SF, nie
+git origin: gałąź `main` w repozytorium bywa starsza od wydania, więc nie buduj od niej (P12, ADVERTPR-1775).
+
 **Oficjalna droga: `sf-kit update`** (decyzja Damiana 12.11.2026). Po podmianie kodu Kit sam odświeża przegląd w `CLAUDE.md` / `AGENTS.md` katalogów, w których był `sf-kit start`. Koordynator sprawdza całą flotę poleceniem `sf-kit --org <slug> flota wersje`: SF zapisuje wersję z nagłówka każdego żądania, więc nie trzeba niczego wpisywać ręcznie.
 
 **`sf-kit start` nie nadpisuje cudzej tożsamości (0.25.15).** Przed zapisem Kit sprawdza, czyj jest katalog: e-mail

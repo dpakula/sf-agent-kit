@@ -104,6 +104,9 @@ Jeśli chcesz pracować w samej chmurze, dodaj klucz w ustawieniach środowiska 
 
 ### Aktualizacja
 
+**Najnowszy Kit: `sf-kit update` (wydanie wskazane przez SF; `--check` pokazuje wersje).** Źródłem wydań jest SF,
+nie gałąź `main` w repozytorium (bywa starsza od wydania).
+
 Kita aktualizujesz jednym poleceniem. To jedyna oficjalna droga, nie pobieraj kodu ręcznie:
 
 ```

@@ -7367,7 +7367,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     pl.set_defaults(funkcja=polecenie_plugin)
     pod.add_parser("whoami", help="[wszyscy] sprawdź, czy klucz działa").set_defaults(funkcja=polecenie_whoami)
     up = pod.add_parser("update", help="[wszyscy] zaktualizuj Kita do wydania wskazanego przez SF "
-                                        "(raz na dobę sam powie, że jest nowa wersja)")
+                                        "(raz na dobę sam powie, że jest nowa wersja)",
+                        description="Najnowszy Kit: `sf-kit update` (wydanie wskazane przez SF; `--check` pokazuje "
+                                    "wersje). Źródłem wydań jest SF, nie git origin — gałąź `main` w repozytorium "
+                                    "bywa starsza od wydania (P12, ADVERTPR-1775).")
     up.add_argument("--check", action="store_true",
                     help="tylko pokaż wersje, nie ruszaj kodu")
     up.add_argument("--force", action="store_true",
