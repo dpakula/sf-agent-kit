@@ -162,6 +162,17 @@ class TestCzyste(unittest.TestCase):
         self.assertEqual((iso, caly), ("2026-12-26T12:00+01:00", True))
         self.assertEqual(szukanie.due_at("2026-07-01 08:00", dzis=dt.date(2026, 6, 1)), ("2026-07-01T08:00+02:00", False))
 
+    def test_dzis_to_dzis(self):
+        """Bramka 0.25.23 (eb95df7d), mutant S11: „dziś” nie może zostać jutrem."""
+        for slowo in ("dziś", "dzis", "dzisiaj"):
+            self.assertEqual(szukanie.due_at(slowo, dzis=dt.date(2026, 12, 25)), ("2026-12-25T12:00+01:00", True))
+
+    def test_wektorowo_domyslnie_wszystkie_zrodla_z_ustaleniami(self):
+        """Mutant S12: pomoc obiecuje, że --wektorowo bez --zrodla szuka też w ustaleniach."""
+        self.assertEqual(sorted(szukanie.zrodla(None, wektorowo=True)),
+                         sorted(["ticket", "entry", "kb_document", "ustalenie"]))
+        self.assertEqual(szukanie.zrodla(None, wektorowo=False), ["sprawy", "wpisy", "kb"])
+
 
 class TestKlient(unittest.TestCase):
     def test_trasy(self):
