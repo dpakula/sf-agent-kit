@@ -8,6 +8,8 @@ Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z
   Organizacji z ustawień kalendarza SF.
 - `sf-kit szukaj --wektorowo` pokazuje „Pewność SF”; `--zrodla` przyjmuje też nazwy API (`ticket`, `wpis`, `ustalenie`).
 - Zmiany przeniesione z gałęzi ignacego (P7, ADVERTPR-1775).
+- `sf-kit zgody-zaloz` wykonuje dopiero z `--tak`: włączenie okna zgód to zmiana na żywej stronie klienta, wymaga
+  akceptu Damiana. Bez `--tak` Kit pokazuje tylko plan.
 
 ## 0.25.26 (wydanie, data = dzień tagu) — pomoc zgodna z trasami SF; „SF nie zna tej trasy”
 
