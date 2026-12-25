@@ -30,6 +30,7 @@ class TestBrakTrasy(unittest.TestCase):
         self.assertEqual(b.kod, 404)
         self.assertIn("nie zna trasy", str(b))
         self.assertIn("sf-kit uwaga", str(b))
+        self.assertIn("`sf-kit pomoc stan tras`", str(b), "mutant R6 bramki 0.25.26 (424923ce): odesłanie do tabeli")
 
     def test_inny_404_to_brak_obiektu(self):
         for tresc in ('{"detail":"Nie znaleziono"}', '{"detail":"Not found"}', "", "<html>"):
