@@ -2,7 +2,7 @@
 name: "sf-zrodla"
 description: "Źródła danych (reklamy): kampanie z leadami SF, dane dzienne, podział kampania→zestaw→reklama, przebiegi — to samo co $sf-data-sources"
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.22; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.23; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit zrodla …` (argumenty z prośby człowieka; składnia: `[id|nazwa ...] [--provider meta] [--wszystkie] [--dni N] [--czesci LISTA] [--json] [--zapisz PLIK]`)
 

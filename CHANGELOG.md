@@ -2,6 +2,16 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.23 (wydanie, data = dzień tagu) — szukanie w SF i terminy spraw
+
+- **`sf-kit szukaj FRAZA`** szuka w sprawach, wpisach i Bazie wiedzy. Domyślnie po słowach; z `--wektorowo` po
+  znaczeniu (całe pytanie, także ustalenia). `--zrodla` zawęża, `--sprawa` ogranicza do jednej sprawy.
+- **`sf-kit termin <sprawa> DATA`** nadaje albo przesuwa termin sprawy w kalendarzu SF (także przypomnienie
+  i start). `zglos --termin` nadaje termin tak samo, a nie tylko wpisuje go do opisu.
+- Pomoc: sprawa w SF ma termin (wcześniej pomoc twierdziła, że nie ma). Nowy temat o szukaniu, terminach, kontekście
+  kilku spraw i rejestrze ustaleń.
+- Testy pilnują sedna tematu „Pliki w wydaniu” (dwa zdania z bramki 0.25.22).
+
 ## 0.25.22 (wydanie, data = dzień tagu) — Strony: co dzieje się z plikami w wydaniu
 
 - **`sf-kit pomoc strony`, temat „Pliki w wydaniu”**, teraz z odpowiedzią z kodu SF:
