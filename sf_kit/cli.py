@@ -38,6 +38,7 @@ from . import koordynator
 from . import kontrakt
 from . import katalog_sklepu
 from . import szukanie
+from . import decyzje
 from . import konsola
 from . import koordynacja
 from . import nawyki
@@ -1601,8 +1602,60 @@ def _priorytet_i_tryb_zadania(priorytet: str, tryb: str | None) -> tuple[str, st
                                        + "; na przyszłość: `--tryb instant` albo `--tryb instant-urgent`")
 
 
+def _zlec_decyzje(args) -> int:
+    """`zlec --decyzja` (tor SF-7): decyzja = zadanie `decide`. SF zakłada je tylko z bloku ACTION, więc Kit zakłada blok
+    (adresat `--do` człowiek albo `--agent-slug` agent-decydent, opcje, rekomendacja), a termin kładzie na zadaniu bloku.
+    Kody: 0 = blok i zadanie są, 1 = SF odmówił, 2 = złe argumenty, 3 = decyzja jest, ale terminu NIE nadałem."""
+    pytanie = _opis_z_wejscia(args) or args.tytul
+    konf = konfiguracja.wczytaj()
+    klient, _ = _klient_dla_zapisu(konf, args)
+    try:
+        opcje = konsola.opcje_z_argumentow(getattr(args, "opcja", None) or [], getattr(args, "rekomendowana", None)) or None
+        termin = None
+        if args.termin:
+            try:
+                termin = szukanie.due_at(args.termin)[0]
+            except szukanie.ZleWejscie:
+                termin = args.termin                     # ISO z dotychczasowej składni `zlec --termin` — sprawdzi SF
+        if getattr(args, "do", None):
+            adresat = _adresat_bloku(klient, konf, args.do)
+        elif args.agent_slug:
+            adresat = str(getattr(koordynator.znajdz_agenta(koordynator.flota(klient), args.agent_slug), "user_id", "")
+                          or "") or None
+        else:
+            return nawyki.blad(args, "Decyzja musi mieć decydenta: --do EMAIL (człowiek) albo --agent-slug SLUG (agent).", 2)
+        toz = _tozsamosc(klient)
+        blok, nowy = konsola.zaloz_blok(klient, toz, rodzaj="action", tresc=pytanie, sprawa=args.sprawa,
+                                        priorytet={"low": "low", "high": "high", "urgent": "high"}.get(args.priorytet, "med"),
+                                        adresat_id=adresat, tytul=args.tytul, opcje=opcje, effort="decyzja")
+    except ValueError as blad:
+        return nawyki.blad(args, f"decyzja nie powstała: {blad}", 2)
+    except BladAPI as blad:
+        return nawyki.blad(args, f"decyzja nie powstała: {blad}", 1)
+    zadanie = blok.get("converted_task_id")
+    kod, uwaga = 0, None
+    if termin and zadanie:
+        try:
+            klient.termin_zadania(str(zadanie), termin)
+        except BladAPI as blad:
+            kod, uwaga = 3, f"decyzja jest, ale terminu NIE nadałem: {blad}"
+    elif termin:
+        kod, uwaga = 3, "decyzja jest, ale SF nie oddał id zadania decide — terminu NIE nadałem"
+    if uwaga:
+        print(f"UWAGA: {uwaga}", file=sys.stderr)
+    if getattr(args, "json", False):
+        print(nawyki.wynik_json({"blok": blok.get("numer"), "blok_id": blok.get("id"), "task_id": zadanie,
+                                 "kind": "decide", "termin": termin, "nowy": nowy, "uwaga": uwaga}))
+    else:
+        print(f"✓ decyzja {blok.get('numer')} ({'nowa' if nowy else 'istniejąca — dubel'}) → zadanie decide "
+              f"{zadanie or '(SF nie oddał id)'}" + (f", termin {termin}" if termin and kod == 0 else ""))
+    return kod
+
+
 def polecenie_zlec(args) -> int:
     """Zadanie dla agenta albo statku (`--statek`, 0.25.9) — ZAWSZE na sprawie. `--json` (0.22) oddaje `task_id` założonego zadania."""
+    if getattr(args, "decyzja", False):
+        return _zlec_decyzje(args)
     jako_json = getattr(args, "json", False)
     konf = konfiguracja.wczytaj()
     klient, org = _koordynator(konf, args)
@@ -2044,6 +2097,36 @@ def _lista_z_przecinkow(wartosci) -> set[str]:
     return {s.strip() for w in wartosci or [] for s in str(w).split(",") if s.strip()}
 
 
+def _zadania_organizacji(args, statusy: set) -> int:
+    """`sf-kit zadania [--kind decide] [--kto human|agent]` bez sprawy — `GET /tasks` po Organizacji (tor SF-7)."""
+    klient = _klient(konfiguracja.wczytaj(), args)
+    try:
+        odp = klient.zadania_organizacji(kind=getattr(args, "kind", None), kto=getattr(args, "kto", None),
+                                         statusy=sorted(statusy), limit=getattr(args, "limit", 50))
+    except BladAPI as blad:
+        return nawyki.blad(args, f"Nie udało się pobrać zadań Organizacji: {blad}")
+    lista = odp.get("items") or []
+    agenci = _lista_z_przecinkow(getattr(args, "agent_slug", None))
+    if agenci:
+        lista = [z for z in lista if z.get("assigned_agent_slug") in agenci]
+    if args.json:
+        print(json.dumps({"ok": True, "razem": odp.get("total", len(lista)), "pokazano": len(lista),
+                          "kind": getattr(args, "kind", None), "kto": getattr(args, "kto", None),
+                          "zadania": lista if args.pelne else
+                          [{**{nasze: z.get(ich) for nasze, ich in _POLA_ZADANIA}, "kind": z.get("kind"),
+                            "assignee_kind": z.get("assignee_kind"), "decyzja": z.get("decyzja")} for z in lista]},
+                         ensure_ascii=False, indent=2, default=str))
+        return 0
+    co = {"decide": "Decyzje", "do": "Zadania (praca)"}.get(getattr(args, "kind", None) or "", "Zadania")
+    kto = {"human": " ludzi", "agent": " agentów"}.get(getattr(args, "kto", None) or "", "")
+    print(f"{co}{kto} w Organizacji: {odp.get('total', len(lista))} (pokazano {len(lista)})")
+    print("\n".join(decyzje.linie_zadan_decyzji(lista)))
+    if getattr(args, "kind", None) == "decide" and not lista:
+        print("Brak decyzji dla tych filtrów. Decyzje powstają z bloków ACTION (`sf-kit zlec --decyzja`, "
+              "`sf-kit konsola blok --rodzaj action`).")
+    return 0
+
+
 def polecenie_zadania(args) -> int:
     """`sf-kit zadania <sprawa>` — WSZYSTKIE zadania sprawy ze statusem (0.22, ADVERTPR-1420).
 
@@ -2057,6 +2140,8 @@ def polecenie_zadania(args) -> int:
     if nieznane:
         return nawyki.blad(args, f"nieznany status: {', '.join(sorted(nieznane))} — "
                                  f"dozwolone: {', '.join(STATUSY_ZADAN_SF)}", 2)
+    if not args.sprawa:
+        return _zadania_organizacji(args, statusy)
     if flow.sprawa_z_linku(args.sprawa) and not getattr(args, "org", None):
         args.org = flow.organizacja_z_linku(args.sprawa) or None
     klient = _klient(konfiguracja.wczytaj(), args)
@@ -2074,8 +2159,11 @@ def polecenie_zadania(args) -> int:
         st = str(z.get("status"))
         liczby[st] = liczby.get(st, 0) + 1
     agenci = _lista_z_przecinkow(getattr(args, "agent_slug", None))
+    kind, kto = getattr(args, "kind", None), getattr(args, "kto", None)
     lista = [z for z in wszystkie if (not statusy or z.get("status") in statusy)
-             and (not agenci or z.get("assigned_agent_slug") in agenci)]
+             and (not agenci or z.get("assigned_agent_slug") in agenci)
+             and (not kind or (z.get("kind") or "do") == kind)
+             and (not kto or z.get("assignee_kind") == kto)]
     kod = 0 if wynik["kompletne"] else 3
     if not wynik["kompletne"]:
         print(f"UWAGA: lista może być niepełna — mam {len(wszystkie)} z {wynik['razem']} zadań (zmieniały się "
@@ -2091,7 +2179,7 @@ def polecenie_zadania(args) -> int:
     rozbicie = " · ".join(f"{s} {liczby[s]}" for s in (*STATUSY_ZADAN_SF, *sorted(set(liczby) - set(STATUSY_ZADAN_SF)))
                           if liczby.get(s))
     print(f"Zadania sprawy {numer or ticket_id}: {wynik['razem']}{f' ({rozbicie})' if rozbicie else ''}")
-    if statusy or agenci:
+    if statusy or agenci or kind or kto:
         print(f"po zawężeniu: {len(lista)}")
     for z in lista:
         print(f"\n  [{z.get('status')}] {z.get('title')}")
@@ -4035,6 +4123,10 @@ def polecenie_wpis(args) -> int:
         rozjazd = rozjazd_poziomu(args.widocznosc, wynik)
         if rozjazd:
             print(f"UWAGA: {rozjazd}", file=sys.stderr)
+    tytul_decyzji = None if getattr(args, "bez_decyzji", False) else decyzje.naglowek_decyzji(tresc)
+    if tytul_decyzji:
+        _decyzja_z_wpisu(klient, sprawa, sprawa_id, (wynik or {}).get("id") if isinstance(wynik, dict) else None,
+                         tytul_decyzji, tresc)
     if getattr(args, "json", False):
         if adresaci:
             _wyslij_wiadomosci(klient, adresaci, tresc or "(wpis z załącznikami)")
@@ -4050,6 +4142,30 @@ def polecenie_wpis(args) -> int:
     _pokaz_sprawe(konf, sprawa_id, asystent.numer_sprawy(sprawa), org=_org_sprawy(sprawa, klient),
                   co_dalej="Wpis dodany.")
     return 0
+
+
+def _decyzja_z_wpisu(klient: Klient, sprawa: dict, sprawa_id: str, wpis_id: str | None, tytul: str, tresc: str) -> None:
+    """Tor SF-7 (dosyłka 2 Damiana): wpis „Decyzja …” zostawia zadanie `decide` przypisane do piszącego.
+
+    SF zakłada `decide` tylko z bloku ACTION, więc: blok ACTION do siebie (kotwica = sprawa wpisu) → SF zakłada zadanie
+    decide → zamykamy blok (`closed`), więc zadanie = completed (decyzja zapadła). Wpis JEST zapisany: porażka to
+    ostrzeżenie z poleceniem ręcznym, nigdy błąd wpisu. Wyłącznik: `--bez-decyzji`."""
+    numer = asystent.numer_sprawy(sprawa) or sprawa_id
+    try:
+        toz = _tozsamosc(klient)
+        ja = toz.konto_id or (str(klient.czlonek(toz.konto_email)["user_id"]) if toz.konto_email else None)
+        blok, nowy = konsola.zaloz_blok(
+            klient, toz, rodzaj="action", sprawa=sprawa_id, adresat_id=ja, tytul=tytul, priorytet="low",
+            tresc=decyzje.tresc_bloku_z_wpisu(tytul=tytul, wpis_id=wpis_id, sprawa=numer, tresc=tresc,
+                                              autor=toz.konto_email or toz.konto_nazwa or "?"),
+            bez_dedupu=True, log=lambda s: None)
+        klient.zmien_blok(str(blok["id"]), {"status": "closed"})
+        zadanie = blok.get("converted_task_id")
+        print(f"✓ decyzja zapisana jako zadanie decide (blok {blok.get('numer')}"
+              + (f", zadanie {zadanie}" if zadanie else "") + "); wyłącznik: --bez-decyzji", file=sys.stderr)
+    except (ValueError, BladAPI, KeyError, SystemExit) as blad:
+        print(f"UWAGA: wpis jest, ale zadania decide z nagłówka „{tytul}” NIE założyłem: {blad}. Ręcznie: "
+              f"sf-kit konsola blok --rodzaj action --sprawa {numer} --tytul \"{tytul}\" --tresc …", file=sys.stderr)
 
 
 def _opis_przypisanych(lista: list[dict]) -> str:
@@ -7212,8 +7328,13 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     tk.add_argument("--status", choices=list(STATUSY_MOICH_ZADAN), default=None,
                     help="tylko ten status (domyślnie: w kolejce, w toku i wstrzymane)")
     tk.set_defaults(funkcja=polecenie_tasks)
-    zs = pod.add_parser("zadania", help="[wykonawca] WSZYSTKIE zadania sprawy ze statusem (moje zadania: `tasks`)")
-    zs.add_argument("sprawa", help="numer (ADVERTPR-927), identyfikator albo link do sprawy z ?org=…")
+    zs = pod.add_parser("zadania", help="[wykonawca] WSZYSTKIE zadania sprawy ze statusem; bez sprawy = Organizacja "
+                                        "(z --kind decide: decyzje ludzi i agentów)")
+    zs.add_argument("sprawa", nargs="?", default=None,
+                    help="numer (ADVERTPR-927), identyfikator albo link do sprawy z ?org=…; bez = cała Organizacja")
+    zs.add_argument("--kind", default=None, choices=["do", "decide"], help="do = praca, decide = decyzja (SF-363)")
+    zs.add_argument("--kto", default=None, choices=["human", "agent"], help="wykonawca: człowiek albo agent")
+    zs.add_argument("--limit", type=int, default=50, help="bez sprawy: ile zadań (≤ 200)")
     zs.add_argument("--status", action="append", default=None, metavar="STATUS[,STATUS]",
                     help=f"tylko te statusy: {', '.join(STATUSY_ZADAN_SF)} (można powtórzyć)")
     zs.add_argument("--agent-slug", action="append", default=None, dest="agent_slug", metavar="SLUG[,SLUG]",
@@ -7488,6 +7609,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                     help="treść wprost (krótki wpis; zła ścieżka = błąd, nie wpis z nazwą pliku)")
     wp.add_argument("--zalacz", nargs="*", default=[], metavar="PLIK")
     wp.add_argument("--json", action="store_true", help="wynik jako JSON (id wpisu, sprawa)")
+    wp.add_argument("--bez-decyzji", dest="bez_decyzji", action="store_true",
+                    help="nie zakładaj zadania decide, choć wpis zaczyna się od „Decyzja …” (tor SF-7)")
     wp.add_argument("--widocznosc", choices=["internal", "external", "konsola", "team"], default="internal",
                     help="internal = widzi zespół (domyślnie), external = widzi też klient, "
                          "konsola = notatka floty u klienta (SF-449), team = zespół Organizacji")
@@ -8053,6 +8176,13 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     zl.add_argument("--po", action="append", default=None, metavar="ID_ZADANIA",
                     help="zadanie czeka, aż to się skończy (relacja „blokuje”; można kilka razy)")
     zl.add_argument("--json", action="store_true", help="wynik jako JSON: task_id, external_id, sprawa, doreczone, uwagi")
+    zl.add_argument("--decyzja", action="store_true",
+                    help="DECYZJA zamiast pracy (tor SF-7): blok ACTION → zadanie kind=decide; decydent --do EMAIL "
+                         "albo --agent-slug; --tytul = sedno, --tresc = pytanie; --termin na zadaniu decyzji")
+    zl.add_argument("--opcja", action="append", default=None, metavar="KLUCZ=ETYKIETA",
+                    help="z --decyzja: opcja do wyboru (2–6, powtarzalne)")
+    zl.add_argument("--rekomendowana", default=None, metavar="KLUCZ", help="z --decyzja: opcja rekomendowana")
+    zl.add_argument("--do", default=None, metavar="EMAIL|ID", help="z --decyzja: decydent-człowiek (członek Organizacji)")
     zl.set_defaults(funkcja=polecenie_zlec)
 
     ko = pod.add_parser("kolejka", help="[wykonawca] co flota ma w toku — odczyt (sprzątanie: odbierz --hurt, koordynator)")

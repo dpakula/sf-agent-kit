@@ -2790,6 +2790,30 @@ Dla jednej sprawy wystarcza `sf-kit sprawa NR --wszystkie`.
 - unieważnienie `ustalenia:revoke`: `POST …/{id}/uniewaznij` z powodem; usunąć może tylko człowiek w panelu;
 - bez migracji rejestru wszystkie trasy dają 503.
 
+### 10l. Decyzje jako zadania `kind=decide` (tor SF-7, ADVERTPR-1775, 0.25.24)
+
+Decyzja to zadanie typu `decide` na tej samej tablicy co praca (`do`). Nie ma osobnej encji (Damian 25.12). W SF
+zadanie `decide` powstaje **tylko z bloku ACTION konsoli**: wykonawca = adresat bloku (człowiek albo agent), sprawa =
+kotwica bloku. Odpowiedź albo zamknięcie bloku = zadanie `completed` (decyzja zapadła), a wygaśnięcie = `on_hold`.
+
+**Lista decyzji:** `sf-kit zadania --kind decide [--kto human|agent] [--status …] [--limit N]`.
+- Bez sprawy czyta całą Organizację (`GET /tasks?kind=decide&assignee_kind=…`).
+- Ze sprawą: `sf-kit zadania NR --kind decide`.
+- Pole `decyzja` w zadaniu: numer i status bloku, pytanie, odpowiedź, kto i kiedy odpowiedział. Opcji, wybranej opcji,
+  skutku i terminu SF jeszcze nie oddaje (schemat uzupełnia zespół SF).
+
+**Nowa decyzja do podjęcia:** `sf-kit zlec --decyzja --sprawa NR --tytul "Sedno" --tresc "Pytanie…" --do EMAIL
+--opcja A="…" --opcja B="…" [--rekomendowana A] [--termin DATA]`.
+- Kit zakłada blok ACTION, a SF sam zakłada zadanie decide.
+- `--agent-slug SLUG` zamiast `--do` = decydentem jest agent.
+- `--termin` trafia na zadanie decyzji (`PATCH /tasks/{id}` `deadline`); kod 3 = decyzja jest, terminu nie ma.
+
+**Decyzja już podjęta (wpis):** wpis, którego pierwsza linia to nagłówek „Decyzja …” (np. `## Decyzja koordynatora:
+…`), po zapisie zostawia zadanie decide przypisane do piszącego.
+- Kit zakłada blok ACTION do siebie ze źródłem (id wpisu) i od razu go zamyka, więc zadanie jest `completed`.
+- Porażka to ostrzeżenie z poleceniem ręcznym; wpis zostaje.
+- Wyłącznik: `sf-kit wpis … --bez-decyzji`. Pytanie („Decyzja?”) i cytat (`>`) haka nie uruchamiają.
+
 ### 11. Ograniczenia wersji 0.11
 
 Najpierw to, co **przestało** być ograniczeniem w tej wersji — bo poprzednie wydanie mówiło

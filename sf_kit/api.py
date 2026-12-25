@@ -1408,6 +1408,27 @@ class Klient:
         """WSZYSTKIE zadania sprawy, bez zawężenia do agentów (od 0.22 stronami — dotąd tylko pierwsze 200)."""
         return self.zadania_sprawy_stronami(ticket_id)["zadania"]
 
+    def zadania_organizacji(self, *, kind: str | None = None, kto: str | None = None,
+                            statusy: list[str] | None = None, limit: int = 50, offset: int = 0) -> dict:
+        """`GET /tasks` po Organizacji klucza (SF-363): `kind=do|decide`, `assignee_kind=human|agent`, statusy (wiele).
+        Strona `{items, total, …}` — jedna, bez sklejania (do przeglądu decyzji wystarczy; `--limit` do 200)."""
+        parametry: list = [("limit", max(1, min(int(limit), 200))), ("offset", max(0, int(offset)))]
+        if kind:
+            parametry.append(("kind", kind))
+        if kto:
+            parametry.append(("assignee_kind", kto))
+        for s in statusy or []:
+            parametry.append(("status", s))
+        odp = self._wywolaj("GET", "tasks?" + urllib.parse.urlencode(parametry))
+        if isinstance(odp, list):
+            return {"items": odp, "total": len(odp)}
+        return odp if isinstance(odp, dict) else {"items": [], "total": 0}
+
+    def termin_zadania(self, task_id: str, deadline: str) -> dict:
+        """`PATCH /tasks/{id}` `{deadline}` — termin zadania (także decyzji z bloku ACTION, tor SF-7)."""
+        wynik = self._wywolaj("PATCH", f"tasks/{task_id}", cialo={"deadline": deadline})
+        return wynik if isinstance(wynik, dict) else {}
+
     def zadania_sprawy_stronami(self, ticket_id: str) -> dict:
         """`{zadania, razem, kompletne}` — wszystkie strony `GET /tasks?ticket_id=` (ADVERTPR-1420).
 
