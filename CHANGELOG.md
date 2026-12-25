@@ -2,6 +2,14 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## 0.25.28 (wydanie, data = dzień tagu) — koniec nieaktualnych „SF tego nie ma”
+
+- `sf-kit kontrakt opinie|rozliczenia|leady|kursy|wiedza` nie twierdzi już, że SF tego nie ma: mówi, które trasy są,
+  czego Kit nie obsługuje i co zrobić (np. Bazę wiedzy czytasz przez `sf-kit szukaj --zrodla kb`, leady przez
+  `sf-kit leady`). Poprawione też zdanie o filtrze zadań po agencie. Źródło: audyt ignacego.
+- `sf-kit termin` z id, które nie jest zadaniem, sprawdza najpierw, czy taka sprawa istnieje (SF tego nie robi);
+  literówka w id kończy się błędem zamiast terminem dla nieistniejącej sprawy.
+
 ## 0.25.27 (wydanie, data = dzień tagu) — termin zadania i strefa Organizacji (z przeglądu gałęzi ignacego)
 
 - `sf-kit termin` nadaje termin także zadaniu (id albo `external_id`), nie tylko sprawie; godzinę liczy w strefie
