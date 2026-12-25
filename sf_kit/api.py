@@ -809,6 +809,24 @@ class Klient:
         odp = self._wywolaj("POST", "calendar/wydarzenia", cialo=cialo)
         return odp if isinstance(odp, dict) else {}
 
+    def nadaj_termin(self, cialo: dict) -> dict:
+        """`POST /calendar/terminy` — termin sprawy albo zadania (`entity_deadlines`). Idempotentny po (encja, `kind`):
+        drugi raz ta sama encja i rodzaj = przesunięcie, nie drugi termin (ADVERTPR-1775, P7)."""
+        odp = self._wywolaj("POST", "calendar/terminy", cialo=cialo)
+        return odp if isinstance(odp, dict) else {}
+
+    def szukaj_doslownie(self, fraza: str, *, zakres: list[str], limit: int = 20, offset: int = 0) -> dict:
+        """`GET /szukaj` — każde słowo musi wystąpić (rdzeń 5 zn.); sprawy, wpisy, KB. Klucz API: `tickets:read`,
+        limit 30/min i 1000/dobę po stronie SF (ADVERTPR-1775, P7)."""
+        parametry = {"q": fraza, "zakres": ",".join(zakres), "limit": limit, "offset": offset}
+        odp = self._wywolaj("GET", f"szukaj?{urllib.parse.urlencode(parametry)}")
+        return odp if isinstance(odp, dict) else {}
+
+    def szukaj_wektorowo(self, cialo: dict) -> dict:
+        """`POST /retrieval/szukaj` — po znaczeniu. `zrodla` zawsze jawnie: klucz API bez nich szuka tylko w KB."""
+        odp = self._wywolaj("POST", "retrieval/szukaj", cialo=cialo)
+        return odp if isinstance(odp, dict) else {}
+
     def kalendarz_ustawienia(self) -> dict:
         """`GET /calendar/ustawienia` — strefa Organizacji (Kit liczy w niej „RRRR-MM-DD HH:MM”)."""
         odp = self._wywolaj("GET", "calendar/ustawienia")

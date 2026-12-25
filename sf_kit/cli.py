@@ -40,7 +40,7 @@ from . import konsola
 from . import koordynacja
 from . import nawyki
 from . import kolejka
-from . import kalendarz, organizator, pojazdy_stok, pomiar_stron, rozmowy_czatu
+from . import kalendarz, organizator, pojazdy_stok, pomiar_stron, rozmowy_czatu, szukanie
 from . import zrodla_danych
 from . import poczta as mod_poczta
 from . import statki_floty
@@ -3649,8 +3649,9 @@ def _nowa_sprawa(args) -> tuple[int, dict]:
             return 1, dane
 
     if termin:
-        print("Termin wpisany na górę opisu — sprawa w SalesForge nie ma dziś osobnego pola terminu, "
-              "więc nie przypomni o nim sama.")
+        # ADVERTPR-1775 (P7): SF MA rejestr terminów (`entity_deadlines`) — opis go nie zasila, więc podpowiadamy drogę.
+        print("Termin wpisany na górę opisu. Żeby SF pilnował go w rejestrze terminów (kalendarz, przypomnienia): "
+              f"sf-kit termin {numer or sprawa_id} DATA")
     if not obserwujacy and not konf.obserwatorzy_domyslni:
         print(f"Obserwujący: poza autorem nikt nie dostanie powiadomienia o tej sprawie. Dodaj: "
               f"sf-kit obserwujacy {numer or sprawa_id} --dodaj adres@…")
@@ -5871,6 +5872,129 @@ def polecenie_kalendarz_wydarzenie(args) -> int:
     return 0
 
 
+def polecenie_szukaj(args) -> int:
+    """ADVERTPR-1775 (P7): szukanie w sprawach, wpisach i KB — dosłowne (`/szukaj`) albo po znaczeniu (`--wektorowo`)."""
+    fraza = " ".join(args.fraza).strip()
+    try:
+        zrodla_api = szukanie.zrodla(args.zrodla, wektorowo=args.wektorowo)
+        if not fraza:
+            raise kalendarz.ZleWejscie("podaj frazę do szukania")
+    except kalendarz.ZleWejscie as blad:
+        print(str(blad), file=sys.stderr)
+        return 2
+    konf = konfiguracja.wczytaj()
+    klient, org = _klient_i_organizacja(konf, args)
+    sprawa_id = numer = None
+    if args.sprawa:
+        try:
+            sprawa = asystent.znajdz_sprawe(klient, args.sprawa)
+        except (ValueError, BladAPI) as blad:
+            print(f"Nie znalazłem sprawy „{args.sprawa}”: {blad}", file=sys.stderr)
+            return 2
+        sprawa_id = sprawa.get("id")
+        numer = asystent.numer_sprawy(sprawa) or (args.sprawa if not asystent.WZORZEC_UUID.match(args.sprawa) else None)
+        if not args.wektorowo and not numer:
+            print("--sprawa przy szukaniu dosłownym: podaj numer sprawy (np. ADVERTPR-1775) — trasa dosłowna "
+                  "nie zawęża po sprawie, Kit filtruje po numerze.", file=sys.stderr)
+            return 2
+    try:
+        if args.wektorowo:
+            cialo = szukanie.cialo_wektorowe(fraza, zrodla_api=zrodla_api, limit=args.limit, sprawa_id=sprawa_id,
+                                             min_wynik=args.min_wynik)
+            odp = klient.szukaj_wektorowo(cialo)
+        else:
+            if not 1 <= args.limit <= 100:
+                raise kalendarz.ZleWejscie("--limit: od 1 do 100 przy szukaniu dosłownym")
+            odp = klient.szukaj_doslownie(fraza, zakres=zrodla_api, limit=args.limit)
+    except kalendarz.ZleWejscie as blad:
+        print(str(blad), file=sys.stderr)
+        return 2
+    except BladAPI as blad:
+        print(f"Nie udało się przeszukać Organizacji {org.slug}: {blad}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(odp, ensure_ascii=False, indent=2))
+        return 0
+    if args.wektorowo:
+        linie = szukanie.linie_wektorowe(odp)
+        print(f"Szukanie po znaczeniu · Organizacja {org.slug} · źródła: {', '.join(zrodla_api)} · „{fraza}”")
+    else:
+        linie = szukanie.linie_doslowne(odp, numer_sprawy=numer)
+        print(f"Szukanie dosłowne · Organizacja {org.slug} · zakres: {', '.join(zrodla_api)} · „{fraza}” · "
+              f"razem: {odp.get('razem', '?')}")
+    print("\n".join(linie) if linie else "(nic nie znalazłem)")
+    if args.wektorowo:
+        for linia in szukanie.stopka_wektorowa(odp):
+            print(linia)
+    elif not linie:
+        print("Szukanie dosłowne wymaga KAŻDEGO słowa. Inne słowa niż w sprawie? Spróbuj --wektorowo.")
+    return 0
+
+
+def _cel_terminu(klient, wskazanie: str) -> tuple[str, str, str]:
+    """`ADVERTPR-1775` → sprawa; uuid → zadanie, a gdy go nie ma — sprawa; inne → zadanie po `external_id`.
+
+    Zwraca (`entity_type`, `entity_id`, nazwa do wydruku). Rzuca `ValueError`, gdy nic nie pasuje."""
+    wskazanie = (wskazanie or "").strip()
+    trafienie = asystent.WZORZEC_NUMERU.match(wskazanie)
+    if trafienie and trafienie.group(1):
+        sprawa = asystent.znajdz_sprawe(klient, wskazanie)
+        return "ticket", sprawa["id"], asystent.numer_sprawy(sprawa) or wskazanie
+    if asystent.WZORZEC_UUID.match(wskazanie):
+        try:
+            z = klient.zadanie(wskazanie)
+            if isinstance(z, dict) and z.get("id"):
+                return "task", z["id"], z.get("external_id") or wskazanie
+        except BladAPI as blad:
+            if blad.kod != 404:
+                raise
+        return "ticket", wskazanie, wskazanie
+    z, _, _ = koordynator.po_external_id(klient, wskazanie, statusy=STATUSY_ZADAN_SF)
+    if not z:
+        raise ValueError(f"nie znalazłem sprawy ani zadania „{wskazanie}” — podaj numer sprawy (np. ADVERTPR-1775), "
+                         f"id zadania albo jego external_id")
+    return "task", z["id"], z.get("external_id") or wskazanie
+
+
+def polecenie_termin(args) -> int:
+    """ADVERTPR-1775 (P7): termin sprawy albo zadania w rejestrze terminów SF (`POST /calendar/terminy`).
+
+    Zastępuje „termin na górze opisu” z `zglos --termin`: termin w rejestrze widzą kalendarz, skaner progów
+    (`deadline.approaching` / `deadline.passed`) i bramka toru SF-7. Ten sam cel i rodzaj drugi raz = przesunięcie."""
+    konf = konfiguracja.wczytaj()
+    klient, org = _klient_i_organizacja(konf, args)
+    try:
+        tz = kalendarz.strefa(klient.kalendarz_ustawienia().get("domyslna_strefa"))
+    except BladAPI as blad:
+        print(f"Nie udało się odczytać strefy kalendarza Organizacji {org.slug}: {blad}", file=sys.stderr)
+        return 1
+    try:
+        typ, ident, nazwa = _cel_terminu(klient, args.cel)
+        cialo = szukanie.cialo_terminu(entity_type=typ, entity_id=ident, data=args.data, rodzaj=args.rodzaj,
+                                       etykieta=args.etykieta, tz=tz)
+    except (ValueError, kalendarz.ZleWejscie) as blad:
+        print(str(blad), file=sys.stderr)
+        return 2
+    except BladAPI as blad:
+        print(f"Nie udało się ustalić celu terminu: {blad}", file=sys.stderr)
+        return 1
+    try:
+        t = klient.nadaj_termin(cialo)
+    except BladAPI as blad:
+        print(f"Nie udało się nadać terminu ({nazwa}): {blad}", file=sys.stderr)
+        return 1
+    if not t.get("id"):
+        print("SF nie potwierdził zapisu (brak id w odpowiedzi) — sprawdź `sf-kit kalendarz terminy`.",
+              file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(t, ensure_ascii=False, indent=2))
+        return 0
+    print(f"Zapisano w Organizacji {org.slug}: {szukanie.linia_terminu(t, tz, nazwa=nazwa)}")
+    print(f"id: {t['id']}")
+    return 0
+
+
 def polecenie_kalendarz_subskrypcje(args) -> int:
     """SF-628: adresy feedu ICS (SF → Apple/Google). `--nowa` zapisuje adres z tokenem do pliku 600, nie na ekran."""
     klient, org = _kalendarz_klient(args)
@@ -7061,8 +7185,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                        help="przypisz sprawę członkowi tej Organizacji (adres e-mail)")
         p.add_argument("--json", action="store_true", help="wynik jako JSON (ticket_id, numer, url, co weszło)")
         p.add_argument("--termin", default=None, metavar="DATA",
-                       help="np. 2026-10-02, „2026-10-02 14:00”, „dziś”, „jutro” — trafia na górę opisu "
-                            "(sprawa w SF nie ma dziś pola terminu)")
+                       help="np. 2026-10-02, „2026-10-02 14:00”, „dziś”, „jutro” — trafia na górę opisu; "
+                            "do rejestru terminów SF: `sf-kit termin`")
         p.add_argument("--rodzaj", default=None, help="rodzaj pracy (tag „Rodzaj pracy”: Rdzeń, Rozwojowe…)")
         p.add_argument("--obserwujacy", nargs="+", default=[], metavar="EMAIL",
                        help="kto ma dostawać powiadomienia o tej sprawie (adresy e-mail; spacje albo a,b)")
@@ -7556,6 +7680,30 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     kp.add_argument("--szukaj", default=None, metavar="TEKST", help="w kodzie, nazwie, module, opisie")
     kp.add_argument("--json", action="store_true")
     kp.set_defaults(funkcja=polecenie_komponenty)
+    sz = pod.add_parser("szukaj", help="[wykonawca] szukaj w sprawach, wpisach i KB: dosłownie albo po znaczeniu "
+                                       "(--wektorowo)")
+    sz.add_argument("fraza", nargs="+", help="czego szukasz (słowa albo pytanie)")
+    sz.add_argument("--wektorowo", action="store_true",
+                    help="po znaczeniu (`/retrieval/szukaj`) zamiast dosłownie (każde słowo musi wystąpić)")
+    sz.add_argument("--zrodla", default=None, metavar="LISTA",
+                    help="sprawy,wpisy,kb (+ ustalenia przy --wektorowo); domyślnie sprawy,wpisy")
+    sz.add_argument("--sprawa", default=None, metavar="NUMER", help="tylko ta sprawa (np. ADVERTPR-1775)")
+    sz.add_argument("--limit", type=int, default=10, help="ile wyników (dosłownie do 100, po znaczeniu do 50)")
+    sz.add_argument("--min-wynik", dest="min_wynik", type=float, default=None,
+                    help="przy --wektorowo: odetnij słabsze dopasowania (0–1)")
+    sz.add_argument("--json", action="store_true")
+    sz.set_defaults(funkcja=polecenie_szukaj)
+
+    te = pod.add_parser("termin", help="[wykonawca] termin sprawy albo zadania w rejestrze terminów SF "
+                                       "(nadaj albo przesuń)")
+    te.add_argument("cel", metavar="SPRAWA|ZADANIE", help="numer sprawy (ADVERTPR-1775), id zadania albo external_id")
+    te.add_argument("data", metavar="DATA", help="RRRR-MM-DD (cały dzień) albo \"RRRR-MM-DD HH:MM\" (strefa Organizacji)")
+    te.add_argument("--rodzaj", default="due", choices=szukanie.RODZAJE_TERMINU,
+                    help="due = termin (domyślnie), reminder = przypomnienie, start = początek")
+    te.add_argument("--etykieta", default=None, help="co ma być zrobione (np. treść obietnicy)")
+    te.add_argument("--json", action="store_true")
+    te.set_defaults(funkcja=polecenie_termin)
+
     ka = pod.add_parser("kalendarz", help="[wykonawca] kalendarz SF: siatka (sprawy, zadania, kamienie, wydarzenia), "
                                           "nadchodzące, terminy, nowe wydarzenie, subskrypcje ICS, moje kalendarze")
     ka.add_argument("--od", default=None, metavar="RRRR-MM-DD", help="początek okna (domyślnie dziś)")

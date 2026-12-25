@@ -80,7 +80,7 @@ class TestZglos(unittest.TestCase):
             kod, a, out, _ = _zglos(["--termin", "jutro"])
         self.assertEqual(kod, 0)
         self.assertTrue(a.zalozona["opis"].startswith("**Termin:** czwartek, 1 października 2026\n\nOpis sprawy"))
-        self.assertIn("nie ma dziś osobnego pola terminu", out)
+        self.assertIn("sf-kit termin", out)
 
     def test_zly_termin_nie_zaklada_sprawy(self):
         kod, a, _, err = _zglos(["--termin", "2020-01-01"])

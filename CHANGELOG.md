@@ -2,6 +2,14 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## Niewydane (gałąź `ignacy/kit-szukaj-termin-1775`, do przeglądu ireneusza) — szukanie i termin (ADVERTPR-1775, P7)
+
+- **`sf-kit szukaj FRAZA [--wektorowo] [--zrodla …] [--sprawa NR]`** — szukanie w sprawach, wpisach i KB: dosłownie
+  (`/szukaj`) albo po znaczeniu (`/retrieval/szukaj`, źródła zawsze jawne). Pewność, pominięte i `uwaga` SF pod wynikami.
+- **`sf-kit termin SPRAWA|ZADANIE DATA [--rodzaj due|reminder|start] [--etykieta]`** — termin w rejestrze terminów SF
+  (`POST /calendar/terminy`); dzień albo godzina w strefie Organizacji; drugi raz = przesunięcie.
+- `zglos --termin` nie twierdzi już, że „sprawa nie ma pola terminu”, i podpowiada `sf-kit termin`.
+
 ## 0.25.14 (wydanie, data = dzień tagu) — wydanie strony: publikacja w toku i klucz idempotencji; pomoc po przeglądzie
 
 - **`sf-kit strony … wydaj`:** gdy serwis właśnie się publikuje (SF-716), Kit mówi to wprost: podaje, które wydanie

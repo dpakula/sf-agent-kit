@@ -16,7 +16,7 @@ Instrukcja dla ludzi (instalacja, pierwsze kroki) jest w [README.md](README.md).
 
 **Zadanie czytasz w całości.** `sf-kit zadanie <id>` pokazuje treść, status, termin i sprawę (`sf-kit tasks --pelne` — wszystkie naraz). Nie zgadujesz zadania z tytułu; gdy treści brak, pytasz zlecającego wpisem na sprawie.
 
-**Ważność i termin.** `zglos … --priorytet low|medium|high|urgent --termin 2026-10-02` (także „dziś”, „jutro”, „2026-10-02 14:00”). Termin trafia na górę opisu — sprawa w SalesForge nie ma dziś osobnego pola terminu i sama o nim nie przypomni.
+**Ważność i termin.** `zglos … --priorytet low|medium|high|urgent --termin 2026-10-02` (także „dziś”, „jutro”, „2026-10-02 14:00”). Termin trafia na górę opisu. Żeby SF pilnował go w rejestrze terminów (kalendarz, przypomnienia, bramka toru SF-7), nadaj go osobno: `sf-kit termin NUMER DATA` (0.25.15, ADVERTPR-1775).
 
 **Obserwujący.** Kto ma dostawać powiadomienia o sprawie, dodajesz po **adresie e-mail**: `sf-kit --org <slug> obserwujacy <sprawa> --dodaj anna@firma.pl` (lista bez `--dodaj`, usunięcie: `--usun`), a przy zakładaniu: `zglos … --obserwujacy anna@firma.pl`. Brak uprawnienia `tickets:watchers` Kit powie wprost; sprawa i tak powstaje.
 
@@ -1939,6 +1939,43 @@ stronie z głowy** (reguły w HTML, `terminy.js`): wolne terminy daje SF — `GE
 Kody: 0 ok · 1 SF odmówił albo nie potwierdził zapisu · 2 złe dane (nic nie wysłano) · 3 odświeżenie kalendarza
 zewnętrznego zakończone błędem pobrania albo (rezerwacja) status zmieniony, ale ślad na sprawie się nie zapisał. Pełne trasy API: `API-KALENDARZ-V2-589.md`,
 `API-KALENDARZE-ZEWNETRZNE-589.md` w repo SF.
+
+#### `sf-kit szukaj` i `sf-kit termin` — szukanie w SF i termin w rejestrze terminów (ADVERTPR-1775, niewydane)
+
+**`szukaj`** przeszukuje sprawy, wpisy na osi i bazę wiedzy w Organizacji z `--org`. Ma dwa tryby:
+
+```bash
+sf-kit --org advertpro-co szukaj bramka termin                         # dosłownie: KAŻDE słowo musi wystąpić
+sf-kit --org advertpro-co szukaj bramka termin --sprawa ADVERTPR-1775  # tylko ta sprawa (Kit filtruje po numerze)
+sf-kit --org advertpro-co szukaj "co obiecaliśmy klientowi" --wektorowo # po znaczeniu, inne słowa niż w sprawie
+sf-kit --org advertpro-co szukaj "zasady publikacji" --wektorowo --zrodla kb,ustalenia --limit 5
+```
+
+- **Dosłownie** (`GET /szukaj`): rdzeń słowa 5 znaków, bez ogonków. Pusty wynik zwykle znaczy „inne słowa niż w sprawie”,
+  więc Kit podpowiada `--wektorowo`. Limit SF dla klucza API: 30 zapytań na minutę, 1000 na dobę.
+- **Po znaczeniu** (`POST /retrieval/szukaj`, model lokalny): Kit **zawsze podaje źródła jawnie** (domyślnie sprawy
+  i wpisy), bo klucz API bez nich szuka wyłącznie w bazie wiedzy. Pod wynikami drukuje pewność, liczbę pominiętych bez
+  dostępu i `uwaga SF`. Uwaga „indeks spraw i wpisów jest w tyle” znaczy, że wyniki mogą nie obejmować najnowszych
+  spraw. Nie traktuj wtedy ciszy jako „nie ma”, tylko sprawdź dosłownie.
+- `--zrodla`: `sprawy`, `wpisy`, `kb`, a przy `--wektorowo` także `ustalenia`. Kody: 0 wynik (także pusty) ·
+  1 SF odmówił albo nie odpowiedział · 2 złe dane (nic nie poszło do SF).
+
+**`termin`** nadaje albo przesuwa termin sprawy lub zadania w rejestrze terminów SF (`POST /calendar/terminy`). Termin
+widzą kalendarz (`sf-kit kalendarz terminy`), przypomnienia i skaner „zbliża się / minął”. Ten sam cel i ten sam
+`--rodzaj` drugi raz = przesunięcie, nie drugi termin.
+
+```bash
+sf-kit --org advertpro-co termin ADVERTPR-1775 2026-12-28 --etykieta "wycena dla klienta"   # cały dzień
+sf-kit --org advertpro-co termin ADVERTPR-1775 "2026-12-28 09:30" --rodzaj reminder        # strefa Organizacji
+sf-kit --org advertpro-co termin kickoff:2026-12-25-ignacy-p7.md 2026-12-29                 # zadanie (external_id)
+```
+
+- Cel: numer sprawy (`ADVERTPR-1775`), id zadania albo jego `external_id`. Data: `RRRR-MM-DD` (cały dzień) albo
+  `"RRRR-MM-DD HH:MM"` w strefie Organizacji. `--rodzaj`: `due` (domyślnie), `reminder`, `start`.
+- `zglos --termin` dalej wpisuje datę na górę opisu (czytelną dla człowieka) i podpowiada `sf-kit termin` z numerem
+  nowej sprawy. Termin w opisie nie przypomni się sam, ten w rejestrze tak.
+- Kody: 0 zapisane (SF oddał id) · 1 SF odmówił albo nie potwierdził zapisu · 2 zła data, cel albo rodzaj (nic nie
+  poszło do SF).
 
 #### `sf-kit os` — oś sprawy (v0.8)
 

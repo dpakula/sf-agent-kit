@@ -1,5 +1,6 @@
 """Instrukcja dwupoziomowa Kita: krótki przegląd GENEROWANY Z PARSERA + szczegóły na żądanie (SF-486 pkt 18).
 
+v1.2.0 (25.12.2026) - APro Agents / ignacy · ADVERTPR-1775 P7: `sprawy | sprawa | szukaj` w jednej linii, `termin` obok `kalendarz` (limit 80)
 v1.1.0 (01.12.2026) - APro Agents / borys-sf · SF-491 1b: `odpowiedz | poczta` w jednej linii (limit 80)
 v1.0.0 (12.11.2026) - APro Agents / arek · Kit 0.20.2
 
@@ -57,16 +58,21 @@ LACZONE = (
     (("whoami", "samokontrola"), "sprawdź, czy klucz działa (`whoami`) / samokontrola agenta: klucz, nadania, wersja i 4 karty "
                                 "dobrych praktyk w instrukcjach — cytat albo fragment do wklejenia (`samokontrola`, SF-671)"),
     (("plugin", "codex", "kimi", "gemini"), "pakiet Kita dla Claude Code / Codex / Kimi / Gemini: stan, --zainstaluj, --odswiez"),
-    (("leady", "rozmowy", "pojazdy", "strony", "sklep-lustro", "pomiar-stron", "zrodla", "zgody-zaloz", "kalendarz", "rezerwacje",
-      "rezerwacja"),
+    (("leady", "rozmowy", "pojazdy", "strony", "sklep-lustro", "pomiar-stron", "zrodla", "zgody-zaloz", "kalendarz", "termin",
+      "rezerwacje", "rezerwacja"),
      "zakładka Leady: lista albo karta leada (`leady`) / rozmowy z czatu na stronie i stan konta czatu — nie okno "
      "koordynatora (`rozmowy`) / stok aut z CRM dealera (`pojazdy`) / moduł Stron: odczyt, zapis treści, zatwierdzenie, "
      "wydanie ze śladem w sprawie (`strony`) / lustro sklepu w SF: integracje, licznik 24 h, zdarzenia "
      "i odrzuty (`sklep-lustro`, owner/admin) / pomiar stron: szereg, kampanie, dziennik, zgody, ekrany i elementy (`pomiar-stron`) / "
      "źródła reklam: kampanie z leadami SF, dane, podział, przebiegi (`zrodla`) / konfiguracja zgód nowego serwisu, "
      "pusta albo kopia (`zgody-zaloz`, administrator stron) / kalendarz SF: siatka, nadchodzące, terminy, wydarzenie, "
-     "subskrypcje Apple/Google, moje kalendarze ICS (`kalendarz`) / rezerwacje zasobów: lista, odwołanie, "
+     "subskrypcje Apple/Google, moje kalendarze ICS (`kalendarz`) / termin sprawy albo zadania w rejestrze terminów "
+     "SF: nadaj albo przesuń (`termin <SPRAWA|ZADANIE> <DATA>`) / rezerwacje zasobów: lista, odwołanie, "
      "potwierdzenie (`rezerwacje`, `rezerwacja <id>`)"),
+    (("sprawy", "sprawa", "szukaj"),
+     "co czeka: sprawy moje i mojego człowieka, --wszystkie = cała Organizacja (`sprawy`) / karta sprawy: opis, wpisy, "
+     "załączniki (`sprawa <sprawa>`) / szukaj w sprawach, wpisach i KB: dosłownie albo po znaczeniu "
+     "(`szukaj <fraza> [--wektorowo]`)"),
     (("odpowiedz", "poczta"), "odpowiedz w ISTNIEJĄCEJ sprawie: wpis na zewnątrz / notatka --wewn (`odpowiedz`) / "
                               "e-mail w wątku: wiadomości sprawy, szkic odpowiedzi → akcept albo wysyłka (`poczta`, SF-491)"),
     (("flota", "czlonek", "komponenty", "organizator"),
