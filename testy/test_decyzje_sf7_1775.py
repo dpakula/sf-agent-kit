@@ -7,8 +7,9 @@ CZEGO PILNUJĘ
 1. `zadania` bez sprawy → `GET /tasks?kind=&assignee_kind=&status=…` (jedna strona); ze sprawą filtr `kind`/`kto` w Kicie.
 2. `zlec --decyzja` → blok ACTION (adresat: `--do` człowiek albo `--agent-slug` agent, opcje, rekomendacja), NIE
    `POST /tasks`; `--termin` → `PATCH /tasks/{id}` na zadaniu bloku; brak decydenta = kod 2; termin nieudany = kod 3.
-3. Hak `wpis`: nagłówek „Decyzja …” w pierwszej linii → blok ACTION do siebie + zamknięcie (`closed`); pytanie, cytat,
-   zwykły wpis i `--bez-decyzji` → nic; porażka haka = ostrzeżenie, wpis kod 0.
+3. `wpis --decyzja` (wariant B, bramka 0.25.24 CZERWONA dde64d28): blok ACTION do siebie + zamknięcie (`closed`); bez
+   flagi NIC się nie zapisuje (5 przypadków z tabeli seweryna), „Decyzja koordynatora/agenta”, „Moja decyzja” = tylko
+   podpowiedź; porażka = ostrzeżenie, wpis kod 0; blok jest, zamknięcie padło = prawda z numerem i poleceniem.
 4. Pomoc § 10l.
 """
 import contextlib
@@ -160,17 +161,24 @@ class TestZlecDecyzja(ZAtrapa):
         self.assertIn("terminu NIE nadałem", err)
 
 
+TABELA_SEWERYNA = (                       # bramka 0.25.24 (dde64d28): fałszywe trafienia starego haka „z treści”
+    "## Decyzja Damiana: wariant A (przekazuję)\nszczegóły",
+    "**Decyzja Agaty (25.12 00:5x): wariant A**\nszczegóły",
+    "## Decyzje do podjęcia przez Damiana\n1. …",
+    "## Decyzji brak — czekam na Damiana",
+    "## Decyzja: czekam na GO Damiana",
+)
+
+
 class TestHakWpisu(ZAtrapa):
     def hak(self, tresc):
-        out, err = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            tytul = decyzje.naglowek_decyzji(tresc)
-            if tytul:
-                cli._decyzja_z_wpisu(self.kl, dict(SPRAWA), "t-9", "e-1", tytul, tresc)
-        return tytul, err.getvalue()
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            cli._decyzja_z_wpisu(self.kl, dict(SPRAWA), "t-9", "e-1", decyzje.tytul_decyzji(tresc) or "Decyzja", tresc)
+        return err.getvalue()
 
-    def test_naglowek_zaklada_i_zamyka_blok(self):
-        tytul, err = self.hak("## Decyzja koordynatora: E144 wstrzymane\n\nUzasadnienie.")
+    def test_zaklada_i_zamyka_blok(self):
+        err = self.hak("## Decyzja koordynatora: E144 wstrzymane\n\nUzasadnienie.")
         b = self.bloki[0]
         self.assertEqual((b["rodzaj"], b["adresat_id"], b["sprawa"], b["tytul"], b["bez_dedupu"]),
                          ("action", "u-ja", "t-9", "Decyzja koordynatora: E144 wstrzymane", True))
@@ -178,53 +186,87 @@ class TestHakWpisu(ZAtrapa):
         self.assertIn(("zmien_blok", "b-1", {"status": "closed"}), self.kl.wolania)
         self.assertIn("zadanie decide", err)
 
-    def test_zwykly_wpis_i_pytanie_nic(self):
-        for t in ("## Sedno\ncoś", "Decyzja?\nCzy?"):
-            self.hak(t)
-        self.assertEqual(self.bloki, [])
+    def test_tytul_z_pierwszej_linii_bez_naglowka_decyzja(self):
+        self.hak("**Wydajemy linię 0.25.14–23 po GO**\nbo bramki zielone")
+        self.assertEqual(self.bloki[0]["tytul"], "Wydajemy linię 0.25.14–23 po GO")
 
-    def test_porazka_to_ostrzezenie(self):
+    def test_blok_nieudany_to_ostrzezenie_bez_zamykania(self):
         self.kl.blok_pada = BladAPI("403", kod=403)
-        _, err = self.hak("## Decyzja: X")
+        err = self.hak("## Decyzja: X")
         self.assertIn("NIE założyłem", err)
-        self.assertNotIn(("zmien_blok", "b-1", {"status": "closed"}), self.kl.wolania)
+        self.assertFalse(any(w[0] == "zmien_blok" for w in self.kl.wolania))
+
+    def test_zamkniecie_nieudane_mowi_prawde(self):
+        """Polecenie Agaty (k-iren-b): blok JEST, zamknięcie padło → „blok otwarty, zadanie decide oczekuje”, nie „nie założyłem”."""
+        self.kl.zmien_blok = lambda box_id, cialo: (_ for _ in ()).throw(BladAPI("500", kod=500))
+        err = self.hak("## Decyzja koordynatora: X")
+        self.assertIn("blok #77 JEST, ale go NIE zamknąłem", err)
+        self.assertIn("zadanie decide z-77 czeka jako otwarte", err)
+        self.assertIn("sf-kit konsola zamknij #77 --status closed", err)
+        self.assertNotIn("NIE założyłem", err)
+        self.assertNotIn("✓ decyzja zapisana", err, "po nieudanym zamknięciu nie ogłaszamy sukcesu")
 
 
-class TestPolecenieWpisWolaHak(unittest.TestCase):
-    """Integracja: `polecenie_wpis` po zapisie woła hak dla nagłówka „Decyzja …”, a z `--bez-decyzji` — nie."""
+class TestPolecenieWpis(unittest.TestCase):
+    """Wariant B (Agata, k-iren-b): hak TYLKO z `wpis --decyzja`; z samej treści nic się nie zapisuje (najwyżej podpowiedź)."""
 
-    def wolaj(self, tresc, bez=False):
+    def wolaj(self, tresc, decyzja=False):
         import argparse
         klient = mock.Mock()
         klient.wpis.return_value = {"id": "e9"}
         a = argparse.Namespace(sprawa="ADVERTPR-9", do=None, opis=None, tresc=tresc, zalacz=[], widocznosc="internal",
-                               json=True, bez_decyzji=bez)
+                               json=True, decyzja=decyzja)
+        err = io.StringIO()
         with mock.patch.object(cli, "_klient_dla_zapisu", return_value=(klient, "")), \
                 mock.patch.object(cli, "_sprawa_dla_zapisu", return_value=(dict(SPRAWA), "")), \
                 mock.patch.object(cli, "_ostrzez_o_szkicu"), \
                 mock.patch.object(cli, "_decyzja_z_wpisu") as hak, \
-                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
             kod = cli.polecenie_wpis(a)
-        return kod, hak
+        return kod, hak, err.getvalue()
 
-    def test_naglowek_wola_hak_z_id_wpisu(self):
-        kod, hak = self.wolaj("## Decyzja koordynatora: tak\nbo tak")
+    def test_tabela_seweryna_bez_flagi_nic_nie_zapisuje_i_nie_podpowiada(self):
+        for tresc in TABELA_SEWERYNA:
+            with self.subTest(tresc=tresc):
+                kod, hak, err = self.wolaj(tresc)
+                self.assertEqual(kod, 0)
+                self.assertFalse(hak.called)
+                self.assertNotIn("PODPOWIEDŹ", err)
+
+    def test_wlasna_decyzja_bez_flagi_tylko_podpowiedz(self):
+        for tresc in ("## Decyzja koordynatora: E144 wstrzymane", "**Moja decyzja: wariant B**", "Decyzja agenta: tak"):
+            with self.subTest(tresc=tresc):
+                _, hak, err = self.wolaj(tresc)
+                self.assertFalse(hak.called)
+                self.assertIn("dodaj --decyzja", err)
+
+    def test_wlasna_ale_czekam_bez_podpowiedzi(self):
+        _, hak, err = self.wolaj("## Decyzja koordynatora: czekam na GO Damiana")
+        self.assertFalse(hak.called)
+        self.assertNotIn("PODPOWIEDŹ", err)
+
+    def test_flaga_zapisuje_z_id_wpisu(self):
+        kod, hak, _ = self.wolaj("## Decyzja koordynatora: tak\nbo tak", decyzja=True)
         self.assertEqual(kod, 0)
-        self.assertEqual(hak.call_args.args[2:4], ("t-9", "e9"))
-        self.assertEqual(hak.call_args.args[4], "Decyzja koordynatora: tak")
+        self.assertEqual(hak.call_args.args[2:5], ("t-9", "e9", "Decyzja koordynatora: tak"))
 
-    def test_bez_decyzji_i_zwykly_wpis(self):
-        self.assertFalse(self.wolaj("## Decyzja: tak", bez=True)[1].called)
-        self.assertFalse(self.wolaj("Postęp: zrobione")[1].called)
+    def test_flaga_dziala_tez_bez_slowa_decyzja(self):
+        _, hak, _ = self.wolaj("Wydajemy po GO Damiana", decyzja=True)
+        self.assertEqual(hak.call_args.args[4], "Wydajemy po GO Damiana")
+
+    def test_zwykly_wpis_nic(self):
+        _, hak, err = self.wolaj("Postęp: zrobione")
+        self.assertFalse(hak.called)
+        self.assertNotIn("PODPOWIEDŹ", err)
 
 
 class TestParserIWpis(unittest.TestCase):
-    def test_wpis_ma_bez_decyzji_i_zlec_ma_decyzje(self):
-        p = cli._parser() if hasattr(cli, "_parser") else None
+    def test_wpis_ma_decyzje_bez_wylacznika_i_zlec_ma_decyzje(self):
         pomoc = io.StringIO()
         with contextlib.redirect_stdout(pomoc), self.assertRaises(SystemExit):
             cli.main(["wpis", "--help"])
-        self.assertIn("--bez-decyzji", pomoc.getvalue())
+        self.assertIn("--decyzja", pomoc.getvalue())
+        self.assertNotIn("--bez-decyzji", pomoc.getvalue())
         pomoc = io.StringIO()
         with contextlib.redirect_stdout(pomoc), self.assertRaises(SystemExit):
             cli.main(["zlec", "--help"])
@@ -249,7 +291,7 @@ class TestPomoc(unittest.TestCase):
         md = przeglad.czytaj_agent_md(Path(cli.__file__).resolve().parent.parent / "AGENT.md")
         tekst = " ".join("\n".join(tr for _, tr in przeglad.temat(md, "10l. Decyzje")).split())
         for fraza in ("**tylko z bloku ACTION konsoli**", "sf-kit zadania --kind decide", "sf-kit zlec --decyzja",
-                      "`sf-kit wpis … --bez-decyzji`", "Nie ma osobnej encji"):
+                      "`sf-kit wpis NR --opis decyzja.md --decyzja`", "Nie ma osobnej encji", "Bez flagi nic się nie zapisuje samo z treści"):
             self.assertIn(fraza, tekst, fraza)
 
 

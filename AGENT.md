@@ -2808,11 +2808,15 @@ kotwica bloku. Odpowiedź albo zamknięcie bloku = zadanie `completed` (decyzja 
 - `--agent-slug SLUG` zamiast `--do` = decydentem jest agent.
 - `--termin` trafia na zadanie decyzji (`PATCH /tasks/{id}` `deadline`); kod 3 = decyzja jest, terminu nie ma.
 
-**Decyzja już podjęta (wpis):** wpis, którego pierwsza linia to nagłówek „Decyzja …” (np. `## Decyzja koordynatora:
-…`), po zapisie zostawia zadanie decide przypisane do piszącego.
-- Kit zakłada blok ACTION do siebie ze źródłem (id wpisu) i od razu go zamyka, więc zadanie jest `completed`.
-- Porażka to ostrzeżenie z poleceniem ręcznym; wpis zostaje.
-- Wyłącznik: `sf-kit wpis … --bez-decyzji`. Pytanie („Decyzja?”) i cytat (`>`) haka nie uruchamiają.
+**Decyzja już podjęta (wpis):** `sf-kit wpis NR --opis decyzja.md --decyzja`. Wpis, który JEST Twoją decyzją, zostawia
+zadanie decide przypisane do Ciebie. Bez flagi nic się nie zapisuje samo z treści: nagłówki typu „Decyzja Damiana
+(przekazuję)”, „Decyzje do podjęcia”, „Decyzja: czekam na GO” to nie są decyzje piszącego.
+- Kit zakłada blok ACTION do siebie ze źródłem (id wpisu) i od razu go zamyka, więc zadanie jest `completed`. Tytuł bloku:
+  nagłówek „Decyzja …” albo pierwsza linia wpisu.
+- Bez flagi, gdy pierwsza linia to „Decyzja koordynatora”, „Decyzja agenta” albo „Moja decyzja”, Kit tylko podpowiada:
+  „dodaj --decyzja”.
+- Porażka to ostrzeżenie z poleceniem ręcznym; wpis zostaje. Jeśli blok powstał, ale zamknięcie się nie udało, Kit mówi
+  wprost: blok jest otwarty, zadanie decide czeka, z poleceniem `sf-kit konsola zamknij #N --status closed`.
 
 ### 11. Ograniczenia wersji 0.11
 

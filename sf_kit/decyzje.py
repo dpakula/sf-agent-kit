@@ -13,9 +13,11 @@ Stąd w Kicie:
 - `sf-kit zadania [SPRAWA] --kind decide [--kto human|agent]` — lista decyzji (sprawy albo Organizacji);
 - `sf-kit zlec --decyzja --sprawa NR --do EMAIL --opcja A=… --opcja B=… [--rekomendowana A] [--termin DATA]` — blok
   ACTION (SF sam zakłada zadanie decide) + termin na zadaniu (`PATCH /tasks/{id}` `deadline`);
-- hak w `sf-kit wpis`: wpis, którego pierwsza linia to nagłówek „Decyzja …” (np. „## Decyzja koordynatora: …”), po
-  zapisie zostawia zadanie decide przypisane do PISZĄCEGO (agent-decydent): blok ACTION do siebie + zamknięcie bloku
-  (zadanie = completed, decyzja zapadła). Porażka = ostrzeżenie; wpis już jest.
+- `sf-kit wpis --decyzja`: wpis, który JEST decyzją piszącego, zostawia po zapisie zadanie decide przypisane do
+  piszącego (agent-decydent): blok ACTION do siebie + zamknięcie bloku (zadanie = completed, decyzja zapadła).
+  Tylko z jawną flagą: bramka seweryna (dde64d28) pokazała, że nagłówki „Decyzja Damiana (przekazuję)”, „Decyzje do
+  podjęcia”, „Decyzja: czekam na GO” dawały fałszywy ślad „agent podjął decyzję”. Bez flagi Kit najwyżej PODPOWIADA
+  (`wyglada_na_wlasna_decyzje`) i niczego nie zapisuje. Porażka = ostrzeżenie; wpis już jest.
 """
 from __future__ import annotations
 
@@ -36,6 +38,31 @@ def naglowek_decyzji(tresc: str | None) -> str | None:
             return None
         tytul = re.sub(r"[*_`]+", "", m.group(1)).strip(" ·:—-")
         return tytul[:TYTUL_MAX] if len(tytul) > len("Decyzja") else None
+    return None
+
+
+#: Podpowiedź (bez zapisu): nagłówek JAWNIE własnej decyzji — wariant A seweryna. Imię („Decyzja Damiana”), liczba
+#: mnoga i dopełniacz („Decyzje…”, „Decyzji…”) i oczekiwanie („czekam”) celowo nie pasują.
+_WLASNA = re.compile(r"^\s*(?:#{1,4}\s*|\*\*)?\s*(Decyzja (?:koordynatora|agenta)|Moja decyzja)\b(?![^\n]*\b(?:czekam|czeka)\b)"
+                     r"[^\n?]*$", re.I)
+
+
+def wyglada_na_wlasna_decyzje(tresc: str | None) -> bool:
+    for linia in (tresc or "").splitlines():
+        if linia.strip():
+            return bool(_WLASNA.match(linia))
+    return False
+
+
+def tytul_decyzji(tresc: str | None) -> str | None:
+    """Tytuł bloku przy `wpis --decyzja`: nagłówek „Decyzja …” albo pierwsza niepusta linia bez znaczników Markdown."""
+    tytul = naglowek_decyzji(tresc)
+    if tytul:
+        return tytul
+    for linia in (tresc or "").splitlines():
+        czysta = re.sub(r"^[#>*\s-]+|[*_`]+", "", linia).strip()
+        if czysta:
+            return czysta[:TYTUL_MAX]
     return None
 
 

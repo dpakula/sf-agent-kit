@@ -4123,10 +4123,12 @@ def polecenie_wpis(args) -> int:
         rozjazd = rozjazd_poziomu(args.widocznosc, wynik)
         if rozjazd:
             print(f"UWAGA: {rozjazd}", file=sys.stderr)
-    tytul_decyzji = None if getattr(args, "bez_decyzji", False) else decyzje.naglowek_decyzji(tresc)
-    if tytul_decyzji:
+    if getattr(args, "decyzja", False):
         _decyzja_z_wpisu(klient, sprawa, sprawa_id, (wynik or {}).get("id") if isinstance(wynik, dict) else None,
-                         tytul_decyzji, tresc)
+                         decyzje.tytul_decyzji(tresc) or "Decyzja", tresc)
+    elif decyzje.wyglada_na_wlasna_decyzje(tresc):
+        print("PODPOWIEDŹ: wpis wygląda na Twoją decyzję. Jeśli nią jest, zapisz ją też jako zadanie decide: "
+              "dodaj --decyzja (bez flagi nic nie zapisuję).", file=sys.stderr)
     if getattr(args, "json", False):
         if adresaci:
             _wyslij_wiadomosci(klient, adresaci, tresc or "(wpis z załącznikami)")
@@ -4145,11 +4147,12 @@ def polecenie_wpis(args) -> int:
 
 
 def _decyzja_z_wpisu(klient: Klient, sprawa: dict, sprawa_id: str, wpis_id: str | None, tytul: str, tresc: str) -> None:
-    """Tor SF-7 (dosyłka 2 Damiana): wpis „Decyzja …” zostawia zadanie `decide` przypisane do piszącego.
+    """Tor SF-7 (dosyłka 2 Damiana): `wpis --decyzja` zostawia zadanie `decide` przypisane do piszącego.
 
     SF zakłada `decide` tylko z bloku ACTION, więc: blok ACTION do siebie (kotwica = sprawa wpisu) → SF zakłada zadanie
     decide → zamykamy blok (`closed`), więc zadanie = completed (decyzja zapadła). Wpis JEST zapisany: porażka to
-    ostrzeżenie z poleceniem ręcznym, nigdy błąd wpisu. Wyłącznik: `--bez-decyzji`."""
+    ostrzeżenie z poleceniem ręcznym, nigdy błąd wpisu. Blok założony, a zamknięcie nieudane = blok OTWARTY i zadanie
+    czeka — mówimy to wprost z numerem i poleceniem zamknięcia (bramka seweryna dde64d28)."""
     numer = asystent.numer_sprawy(sprawa) or sprawa_id
     try:
         toz = _tozsamosc(klient)
@@ -4159,13 +4162,20 @@ def _decyzja_z_wpisu(klient: Klient, sprawa: dict, sprawa_id: str, wpis_id: str 
             tresc=decyzje.tresc_bloku_z_wpisu(tytul=tytul, wpis_id=wpis_id, sprawa=numer, tresc=tresc,
                                               autor=toz.konto_email or toz.konto_nazwa or "?"),
             bez_dedupu=True, log=lambda s: None)
-        klient.zmien_blok(str(blok["id"]), {"status": "closed"})
-        zadanie = blok.get("converted_task_id")
-        print(f"✓ decyzja zapisana jako zadanie decide (blok {blok.get('numer')}"
-              + (f", zadanie {zadanie}" if zadanie else "") + "); wyłącznik: --bez-decyzji", file=sys.stderr)
     except (ValueError, BladAPI, KeyError, SystemExit) as blad:
-        print(f"UWAGA: wpis jest, ale zadania decide z nagłówka „{tytul}” NIE założyłem: {blad}. Ręcznie: "
+        print(f"UWAGA: wpis jest, ale zadania decide („{tytul}”) NIE założyłem: {blad}. Ręcznie: "
               f"sf-kit konsola blok --rodzaj action --sprawa {numer} --tytul \"{tytul}\" --tresc …", file=sys.stderr)
+        return
+    zadanie = blok.get("converted_task_id")
+    try:
+        klient.zmien_blok(str(blok["id"]), {"status": "closed"})
+    except (BladAPI, KeyError) as blad:
+        print(f"UWAGA: blok {blok.get('numer')} JEST, ale go NIE zamknąłem ({blad}) — zadanie decide "
+              f"{zadanie or ''} czeka jako otwarte i blok może wrócić do Ciebie w konsoli. Zamknij: "
+              f"sf-kit konsola zamknij {blok.get('numer')} --status closed", file=sys.stderr)
+        return
+    print(f"✓ decyzja zapisana jako zadanie decide (blok {blok.get('numer')}"
+          + (f", zadanie {zadanie}" if zadanie else "") + ")", file=sys.stderr)
 
 
 def _opis_przypisanych(lista: list[dict]) -> str:
@@ -7609,8 +7619,9 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                     help="treść wprost (krótki wpis; zła ścieżka = błąd, nie wpis z nazwą pliku)")
     wp.add_argument("--zalacz", nargs="*", default=[], metavar="PLIK")
     wp.add_argument("--json", action="store_true", help="wynik jako JSON (id wpisu, sprawa)")
-    wp.add_argument("--bez-decyzji", dest="bez_decyzji", action="store_true",
-                    help="nie zakładaj zadania decide, choć wpis zaczyna się od „Decyzja …” (tor SF-7)")
+    wp.add_argument("--decyzja", action="store_true",
+                    help="ten wpis JEST Twoją decyzją: zapisz ją też jako zadanie decide przypisane do Ciebie (tor SF-7); "
+                         "bez flagi Kit niczego nie zapisuje z samej treści")
     wp.add_argument("--widocznosc", choices=["internal", "external", "konsola", "team"], default="internal",
                     help="internal = widzi zespół (domyślnie), external = widzi też klient, "
                          "konsola = notatka floty u klienta (SF-449), team = zespół Organizacji")
