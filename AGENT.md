@@ -16,7 +16,7 @@ Instrukcja dla ludzi (instalacja, pierwsze kroki) jest w [README.md](README.md).
 
 **Zadanie czytasz w całości.** `sf-kit zadanie <id>` pokazuje treść, status, termin i sprawę (`sf-kit tasks --pelne` — wszystkie naraz). Nie zgadujesz zadania z tytułu; gdy treści brak, pytasz zlecającego wpisem na sprawie.
 
-**Ważność i termin.** `zglos … --priorytet low|medium|high|urgent --termin 2026-10-02` (także „dziś”, „jutro”, „2026-10-02 14:00”). Termin trafia na górę opisu — sprawa w SalesForge nie ma dziś osobnego pola terminu i sama o nim nie przypomni.
+**Ważność i termin.** `zglos … --priorytet low|medium|high|urgent --termin 2026-10-02` (także „dziś”, „jutro”, „2026-10-02 14:00”). Kit nadaje sprawie termin w kalendarzu SF (`POST /calendar/terminy`, tabela `entity_deadlines`) i dopisuje go też na górę opisu. Termin istniejącej sprawy nadaje albo przesuwa `sf-kit termin <sprawa> DATA` (sekcja 10k).
 
 **Obserwujący.** Kto ma dostawać powiadomienia o sprawie, dodajesz po **adresie e-mail**: `sf-kit --org <slug> obserwujacy <sprawa> --dodaj anna@firma.pl` (lista bez `--dodaj`, usunięcie: `--usun`), a przy zakładaniu: `zglos … --obserwujacy anna@firma.pl`. Brak uprawnienia `tickets:watchers` Kit powie wprost; sprawa i tak powstaje.
 
@@ -2753,6 +2753,42 @@ Organizacji ze sklepem. Wystarczy członkostwo w Organizacji z włączonym modu�
 - **Czego SF nie udostępnia:** opcji i konfiguracji konfiguratora jako osobnych bytów ani dat i liczb poszczególnych importów.
   Luka jest zapisana na ADVERTPR-1772; do czasu nowej trasy w SF Kit tego nie pokazuje.
 - Kody: 0 odczyt, 1 SF odmówił albo nie znalazł (404 = brak w tej Organizacji albo brak modułu `shop`), 2 złe argumenty.
+
+### 10k. Szukanie, terminy spraw, kontekst i ustalenia (audyt ADVERTPR-1775, 0.25.23)
+
+Trasy SF z linii PROD (po SF-751), sprawdzone w kodzie 25.12.2026. Polecenia Kita: `szukaj` i `termin`; kontekst
+i ustalenia na razie tylko opisane (bez polecenia).
+
+**`sf-kit szukaj FRAZA`**
+- Domyślnie **dosłownie** (`GET /api/v1/szukaj?q=&zakres=&limit=&offset=`): każde słowo, rdzeń 5 znaków, po
+  sprawach, wpisach i Bazie wiedzy. `--zrodla sprawy,wpisy,kb` zawęża.
+- `--wektorowo` szuka **po znaczeniu** (`POST /api/v1/retrieval/szukaj {zapytanie, limit, zrodla, sprawa_id}`): całe
+  pytanie zamiast słów, źródła `sprawy`, `wpisy`, `kb`, `ustalenia`. POST celowo, żeby pytanie nie trafiało do logów
+  adresów. Wynik ma ocenę dopasowania; „pominięte bez dostępu” mówi, ile odpadło na uprawnieniach i dlaczego.
+- `--sprawa NR`: przy `--wektorowo` SF zawęża sam, przy szukaniu dosłownym Kit filtruje pobrane wyniki.
+- Widać tylko to, co widzi klucz. Limit: 30 zapytań na minutę i 1000 na dobę na klucz (429 = spróbuj za chwilę).
+  Do spraw i wpisów klucz potrzebuje `tickets:read`.
+
+**`sf-kit termin <sprawa> DATA [--rodzaj due|reminder|start] [--etykieta TEKST]`**
+- `POST /api/v1/calendar/terminy {entity_type: "ticket", entity_id, due_at, kind, all_day, label}`.
+- Ponowne wywołanie z tym samym rodzajem **przesuwa** termin, nie dokłada drugiego.
+- DATA: `2026-10-02`, `2026-10-02 14:00`, `dziś`, `jutro`. Dzień bez godziny to termin całodniowy.
+- Termin widać w kalendarzu SF i w rejestrze terminów (`sf-kit kalendarz terminy`). Zdjąć termin można w panelu.
+- `zglos/nowa-sprawa --termin` nadaje termin tą samą trasą.
+
+**Kontekst kilku spraw naraz** (bez polecenia Kita): `GET /api/v1/kontekst?sprawy=NR1,NR2&wpisy=3` albo `?temat=…&ile=5`
+(serwer sam dobiera sprawy), `&ustalenia=N` (aktualne ustalenia dla tematu), `&strona=<site_id>` (dokumenty Bazy
+wiedzy serwisu). Zwraca w jednym zapytaniu opis, ostatnie wpisy, załączniki i powiązania. Ten sam limit co `szukaj`.
+Dla jednej sprawy wystarcza `sf-kit sprawa NR --wszystkie`.
+
+**Rejestr ustaleń** (bez polecenia Kita; moduł `ustalenia`, w ADVERTpro.co wyłączony, więc SF odpowiada 404
+„Moduł … nie jest włączony w tej Organizacji”):
+- odczyt bez osobnego uprawnienia: `GET /api/v1/ustalenia?temat=&dotyczy=typ:id&stan=`, `GET …/dopasuj?tekst=`,
+  `GET …/{id|numer}` (treść, „dotyczy”, dowód, łańcuch);
+- zapis `ustalenia:write`: `POST /ustalenia` (z dowodem od decydenta), `POST …/{id}/zastap`,
+  `PATCH …/{id}` (tylko `wazne_do` i `dotyczy`);
+- unieważnienie `ustalenia:revoke`: `POST …/{id}/uniewaznij` z powodem; usunąć może tylko człowiek w panelu;
+- bez migracji rejestru wszystkie trasy dają 503.
 
 ### 11. Ograniczenia wersji 0.11
 

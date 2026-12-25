@@ -45,14 +45,22 @@ class TestTermin(unittest.TestCase):
 class Atrapa:
     def __init__(self):
         self.zalozona = None
+        self.terminy = []
+        self.termin_pada = None
+
+    def nadaj_termin(self, **kw):
+        if self.termin_pada:
+            raise self.termin_pada
+        self.terminy.append(kw)
+        return {"id": "d-1", **kw}
 
     def zaloz_sprawe(self, **kw):
         self.zalozona = kw
         return {"ticket_id": "t-1", "ticket_prefix": "JULIAPAK", "ticket_number": 12}
 
 
-def _zglos(argv, *, obserwatorzy_domyslni=()):
-    a = Atrapa()
+def _zglos(argv, *, obserwatorzy_domyslni=(), atrapa=None):
+    a = atrapa or Atrapa()
     konf = mock.Mock(obserwatorzy_domyslni=list(obserwatorzy_domyslni), adres="https://sf")
     with mock.patch.object(cli.konfiguracja, "wczytaj", return_value=konf), \
             mock.patch.object(cli.konfiguracja, "wczytaj_jesli_jest", return_value=None), \
@@ -75,12 +83,25 @@ class TestZglos(unittest.TestCase):
         _, a, _, _ = _zglos([])
         self.assertEqual(a.zalozona["priorytet"], "medium")
 
-    def test_termin_na_gorze_opisu_i_uczciwa_uwaga(self):
+    def test_termin_na_gorze_opisu_i_w_kalendarzu_sf(self):
+        """0.25.23 (audyt ignacego, 1775): sprawa MA termin w kalendarzu SF — `POST /calendar/terminy`."""
         with mock.patch.object(cli, "_termin_po_ludzku", return_value="czwartek, 1 października 2026"):
             kod, a, out, _ = _zglos(["--termin", "jutro"])
         self.assertEqual(kod, 0)
         self.assertTrue(a.zalozona["opis"].startswith("**Termin:** czwartek, 1 października 2026\n\nOpis sprawy"))
-        self.assertIn("nie ma dziś osobnego pola terminu", out)
+        self.assertEqual(len(a.terminy), 1)
+        self.assertEqual((a.terminy[0]["entity_type"], a.terminy[0]["entity_id"], a.terminy[0]["all_day"]),
+                         ("ticket", "t-1", True))
+        self.assertIn("Termin sprawy w kalendarzu SF", out)
+        self.assertNotIn("nie ma dziś osobnego pola terminu", out)
+
+    def test_termin_kalendarza_nieudany_to_ostrzezenie(self):
+        from sf_kit.api import BladAPI
+        a = Atrapa()
+        a.termin_pada = BladAPI("422", kod=422)
+        kod, a, _, err = _zglos(["--termin", "jutro"], atrapa=a)
+        self.assertEqual(kod, 0, "sprawa jest — brak terminu w kalendarzu nie cofa zgłoszenia")
+        self.assertIn("sf-kit termin JULIAPAK-12", err)
 
     def test_zly_termin_nie_zaklada_sprawy(self):
         kod, a, _, err = _zglos(["--termin", "2020-01-01"])

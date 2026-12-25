@@ -37,6 +37,7 @@ from . import os_czasu
 from . import koordynator
 from . import kontrakt
 from . import katalog_sklepu
+from . import szukanie
 from . import konsola
 from . import koordynacja
 from . import nawyki
@@ -3674,8 +3675,17 @@ def _nowa_sprawa(args) -> tuple[int, dict]:
             return 1, dane
 
     if termin:
-        print("Termin wpisany na górę opisu — sprawa w SalesForge nie ma dziś osobnego pola terminu, "
-              "więc nie przypomni o nim sama.")
+        # 0.25.23 (audyt ignacego, 1775): sprawa MA termin w kalendarzu SF (`entity_deadlines`, `POST /calendar/terminy`).
+        # Linia na górze opisu zostaje dla czytelnika; prawdziwy termin nadajemy osobno — porażka to ostrzeżenie.
+        try:
+            kiedy, caly = szukanie.due_at(termin)
+            klient.nadaj_termin(entity_type="ticket", entity_id=sprawa_id, due_at=kiedy, all_day=caly)
+            print(f"✓ Termin sprawy w kalendarzu SF: {_termin_po_ludzku(termin)}")
+            dane["termin"] = kiedy
+        except (szukanie.ZleWejscie, BladAPI) as blad:
+            print(f"Sprawa powstała, termin jest na górze opisu, ale w kalendarzu SF go NIE nadałem: {blad}. "
+                  f"Dołóż: sf-kit termin {numer or sprawa_id} {termin}", file=sys.stderr)
+            dane["ostrzezenia"].append(f"termin: {blad}")
     if not obserwujacy and not konf.obserwatorzy_domyslni:
         print(f"Obserwujący: poza autorem nikt nie dostanie powiadomienia o tej sprawie. Dodaj: "
               f"sf-kit obserwujacy {numer or sprawa_id} --dodaj adres@…")
@@ -5269,6 +5279,67 @@ def _sklep_katalog(args, klient) -> int:
         print(json.dumps(strona, ensure_ascii=False, indent=2, default=str))
         return 0
     print("\n".join(katalog_sklepu.linie_strony(strona, warianty=args.warianty, offset=args.offset)))
+    return 0
+
+
+def polecenie_szukaj(args) -> int:
+    """`sf-kit szukaj FRAZA` (audyt ignacego, ADVERTPR-1775): dosłownie `GET /szukaj`, po znaczeniu `--wektorowo`
+    (`POST /retrieval/szukaj`). Kody: 0 = odczyt (także zero trafień), 1 = SF odmówił, 2 = złe argumenty."""
+    fraza = " ".join(args.fraza).strip()
+    if len(fraza) < (3 if args.wektorowo else 2):
+        print("Fraza za krótka (dosłownie ≥ 2 znaki, --wektorowo ≥ 3).", file=sys.stderr)
+        return 2
+    try:
+        zrodla = szukanie.zrodla(args.zrodla, wektorowo=args.wektorowo)
+    except szukanie.ZleWejscie as blad:
+        print(str(blad), file=sys.stderr)
+        return 2
+    konf = konfiguracja.wczytaj()
+    klient = _klient(konf, args)
+    try:
+        sprawa_id = str(_sprawa_dla_zapisu(klient, args.sprawa)[0]["id"]) if args.sprawa else None
+        if args.wektorowo:
+            odp = klient.szukaj_wektorowo(fraza, zrodla=zrodla, sprawa_id=sprawa_id, limit=args.limit)
+        else:
+            odp = klient.szukaj_doslownie(fraza, zakres=zrodla, limit=100 if sprawa_id else args.limit)
+    except (BladAPI, ValueError) as blad:
+        kod = getattr(blad, "kod", None)
+        powod = {429: "limit szukania klucza (30/min, 1000/dobę) — spróbuj za chwilę.",
+                 403: "klucz nie ma `tickets:read` w tej Organizacji."}.get(kod, str(blad))
+        print(f"Nie udało się szukać: {powod}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(odp, ensure_ascii=False, indent=2, default=str))
+        return 0
+    print("\n".join(szukanie.linie_wektorowe(odp) if args.wektorowo
+                    else szukanie.linie_doslowne(odp, sprawa_id=sprawa_id)))
+    return 0
+
+
+def polecenie_termin(args) -> int:
+    """`sf-kit termin <sprawa> DATA` (audyt ignacego, ADVERTPR-1775): termin sprawy w kalendarzu SF
+    (`POST /calendar/terminy`, idempotentnie po rodzaju — drugi raz = przesunięcie). Kody: 0, 1 (SF), 2 (argumenty)."""
+    try:
+        kiedy, caly = szukanie.due_at(args.data)
+    except szukanie.ZleWejscie as blad:
+        print(str(blad), file=sys.stderr)
+        return 2
+    konf = konfiguracja.wczytaj()
+    klient = _klient(konf, args)
+    try:
+        sprawa = _sprawa_dla_zapisu(klient, args.sprawa)[0]
+        odp = klient.nadaj_termin(entity_type="ticket", entity_id=str(sprawa["id"]), due_at=kiedy,
+                                  kind=args.rodzaj, all_day=caly, label=args.etykieta)
+    except (BladAPI, ValueError) as blad:
+        print(f"Terminu NIE nadałem: {blad}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(odp, ensure_ascii=False, indent=2, default=str))
+        return 0
+    rodzaj = {"due": "termin", "reminder": "przypomnienie", "start": "start"}[args.rodzaj]
+    print(f"✓ {args.sprawa}: {rodzaj} {_termin_po_ludzku(args.data)}"
+          + (f" („{args.etykieta}”)" if args.etykieta else "")
+          + ". Widać go w kalendarzu SF; zdjąć albo przesunąć można też w panelu.")
     return 0
 
 
@@ -7244,8 +7315,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                        help="przypisz sprawę członkowi tej Organizacji (adres e-mail)")
         p.add_argument("--json", action="store_true", help="wynik jako JSON (ticket_id, numer, url, co weszło)")
         p.add_argument("--termin", default=None, metavar="DATA",
-                       help="np. 2026-10-02, „2026-10-02 14:00”, „dziś”, „jutro” — trafia na górę opisu "
-                            "(sprawa w SF nie ma dziś pola terminu)")
+                       help="np. 2026-10-02, „2026-10-02 14:00”, „dziś”, „jutro” — termin sprawy w kalendarzu SF "
+                            "(jak `sf-kit termin`) i linia na górze opisu")
         p.add_argument("--rodzaj", default=None, help="rodzaj pracy (tag „Rodzaj pracy”: Rdzeń, Rozwojowe…)")
         p.add_argument("--obserwujacy", nargs="+", default=[], metavar="EMAIL",
                        help="kto ma dostawać powiadomienia o tej sprawie (adresy e-mail; spacje albo a,b)")
@@ -7660,6 +7731,27 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     sl.add_argument("--offset", type=int, default=0, help="przy --katalog: od której pozycji (stronicowanie)")
     sl.add_argument("--json", action="store_true")
     sl.set_defaults(funkcja=polecenie_sklep_lustro)
+    sz = pod.add_parser("szukaj", help="[wszyscy] szukaj w SF: dosłownie po sprawach, wpisach i Bazie wiedzy; "
+                                        "--wektorowo = po znaczeniu (także ustalenia)")
+    sz.add_argument("fraza", nargs="+", help="czego szukasz (słowa albo całe pytanie przy --wektorowo)")
+    sz.add_argument("--wektorowo", action="store_true",
+                    help="szukanie po znaczeniu (`POST /retrieval/szukaj`) zamiast dosłownego (`GET /szukaj`)")
+    sz.add_argument("--zrodla", default=None, metavar="LISTA",
+                    help="po przecinku: sprawy, wpisy, kb; z --wektorowo także ustalenia (domyślnie wszystkie)")
+    sz.add_argument("--sprawa", default=None, metavar="SPRAWA", help="tylko w tej sprawie (numer albo link)")
+    sz.add_argument("--limit", type=int, default=20, help="ile wyników (dosłownie ≤ 100, wektorowo ≤ 50)")
+    sz.add_argument("--json", action="store_true", help="odpowiedź SF jako JSON")
+    sz.set_defaults(funkcja=polecenie_szukaj)
+
+    tm = pod.add_parser("termin", help="[wszyscy] termin sprawy w kalendarzu SF: nadaj albo przesuń")
+    tm.add_argument("sprawa", help="numer sprawy albo link")
+    tm.add_argument("data", help="2026-10-02, „2026-10-02 14:00”, „dziś”, „jutro” (dzień bez godziny = cały dzień)")
+    tm.add_argument("--rodzaj", default="due", choices=list(szukanie.RODZAJE_TERMINU),
+                    help="due = termin (domyślnie), reminder = przypomnienie, start = rozpoczęcie")
+    tm.add_argument("--etykieta", default=None, metavar="TEKST", help="podpis w kalendarzu (≤ 120 znaków)")
+    tm.add_argument("--json", action="store_true", help="odpowiedź SF jako JSON")
+    tm.set_defaults(funkcja=polecenie_termin)
+
     rc = pod.add_parser("rozmowy", help="[wszyscy] rozmowy z czatu Radziborza na stronie i stan konta czatu "
                                         "(nie okno koordynatora)")
     rc.add_argument("--stan", default=None, metavar="STAN",

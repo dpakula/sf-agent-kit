@@ -677,6 +677,34 @@ class Klient:
         odp = self._wywolaj("GET", f"shop/products/variants/{urllib.parse.quote(wariant_id, safe='')}")
         return odp if isinstance(odp, dict) else {}
 
+    def szukaj_doslownie(self, q: str, *, zakres: list[str], limit: int = 20, offset: int = 0) -> dict:
+        """`GET /szukaj` (SF-349 W2) — dosłownie po sprawach, wpisach i KB; limit klucza 30/min (429)."""
+        parametry = {"q": q, "zakres": ",".join(zakres), "limit": max(1, min(int(limit), 100)),
+                     "offset": max(0, int(offset))}
+        odp = self._wywolaj("GET", f"szukaj?{urllib.parse.urlencode(parametry)}")
+        return odp if isinstance(odp, dict) else {}
+
+    def szukaj_wektorowo(self, zapytanie: str, *, zrodla: list[str] | None = None, sprawa_id: str | None = None,
+                         limit: int = 8) -> dict:
+        """`POST /retrieval/szukaj` (ADVERTPR-634) — po znaczeniu; POST, żeby pytanie nie lądowało w logach adresów."""
+        cialo: dict = {"zapytanie": zapytanie, "limit": max(1, min(int(limit), 50))}
+        if zrodla:
+            cialo["zrodla"] = zrodla
+        if sprawa_id:
+            cialo["sprawa_id"] = sprawa_id
+        odp = self._wywolaj("POST", "retrieval/szukaj", cialo=cialo)
+        return odp if isinstance(odp, dict) else {}
+
+    def nadaj_termin(self, *, entity_type: str, entity_id: str, due_at: str, kind: str = "due",
+                     all_day: bool = True, label: str | None = None) -> dict:
+        """`POST /calendar/terminy` (tabela `entity_deadlines`) — nadaj albo przesuń termin; idempotentne po (encja, kind)."""
+        cialo: dict = {"entity_type": entity_type, "entity_id": entity_id, "due_at": due_at, "kind": kind,
+                       "all_day": all_day}
+        if label:
+            cialo["label"] = label[:120]
+        odp = self._wywolaj("POST", "calendar/terminy", cialo=cialo)
+        return odp if isinstance(odp, dict) else {}
+
     def rozmowy_czatu(self, *, stan: str | None = None, limit: int = 50, offset: int = 0) -> dict:
         """`GET /rozmowy-czatu` (SF-452 E2, ADVERTPR-1754) — rozmowy z czatu Radziborza, najświeższe najpierw.
 
