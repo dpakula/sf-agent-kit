@@ -2,6 +2,17 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## Niewydane — `sf-kit dokument nowy | wersja | pokaz`: sprawa rodzaju Dokument (SF-555)
+
+- `sf-kit dokument nowy --tytul T --tresc PLIK|-|TEKST [--opis PLIK]`: sprawa rodzaju Dokument od urodzenia
+  (`POST /tickets` z `kind=document` + `tresc`, SF-492); treść = wersja 1, opis sprawy osobno.
+- `sf-kit dokument wersja <sprawa> --tresc … [--powod „…”]`: kolejna wersja (`PUT /tickets/{id}/dokument`); ta sama treść =
+  „bez zmian”, bez nowej wersji.
+- `sf-kit dokument pokaz <sprawa> [--wersja N] [--lista] [--do PLIK] [--json]`: bieżąca albo starsza treść (stdout albo plik),
+  historia wersji. 404 = zdanie „ta sprawa nie jest Dokumentem”, nie surowy błąd.
+- Uprawnienia klucza jak w SF: odczyt `tickets:read`, wersja `tickets:comment`, nowy `tickets:write`. Przegląd: jedna linia
+  z `tresc-wersja` (limit 80).
+
 ## 0.25.30 (wydanie 28.12.2026) — `sf-kit kurs`: odczyt kursu i slajdów (SF-776)
 
 - Nowe polecenie `sf-kit kurs <id|tytuł> [--slajdy 9,53,54] [--json]`: metadane kursu, spis slajdów, a dla

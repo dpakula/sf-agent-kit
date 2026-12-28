@@ -4827,6 +4827,142 @@ def polecenie_publikuj(args) -> int:
     return 0
 
 
+# ══ SPRAWA RODZAJU DOKUMENT (SF-555; trasy SF-492) ═══════════════════════════
+#
+# `dokument nowy`   — POST /tickets z kind=document + tresc: Dokument od urodzenia, treść = wersja 1.
+# `dokument wersja` — PUT  /tickets/{id}/dokument: kolejna wersja (ta sama treść = bez nowej wersji).
+# `dokument pokaz`  — GET  /tickets/{id}/dokument[/wersje/{nr}]: bieżąca albo wskazana wersja, lista wersji.
+# Organizacja jawna jak przy każdym zapisie (`--org` albo `?org=` z linku); treść plikiem/`-`/tekstem, nie w opisie sprawy.
+
+
+def _sprawa_dokumentu(args) -> tuple[Klient, str] | int:
+    konf = konfiguracja.wczytaj()
+    org_z_linku = flow.organizacja_z_linku(args.sprawa) or "" if flow.sprawa_z_linku(args.sprawa) else ""
+    klient = _klient_dla_zapisu(konf, args, org_z_linku)[0]
+    try:
+        sprawa, _ = _sprawa_dla_zapisu(klient, args.sprawa)
+    except (ValueError, BladAPI) as blad:
+        print(str(blad), file=sys.stderr)
+        return 1
+    return klient, str(sprawa["id"])
+
+
+def _blad_dokumentu(blad: BladAPI, co: str) -> int:
+    """404 z tras Dokumentu znaczy „to nie jest Dokument” (albo treść niewidoczna dla klucza) — mówimy to wprost."""
+    if isinstance(blad, BrakTrasy):
+        print(f"{co}: ten serwer SalesForge nie zna jeszcze tras Dokumentu (SF-492) — {blad}", file=sys.stderr)
+    elif blad.kod == 404:
+        print(f"{co}: SalesForge mówi, że ta sprawa nie jest Dokumentem albo jego treść jest dla Ciebie niewidoczna "
+              f"({_powod_serwera(blad) or blad}). Nowy Dokument: sf-kit dokument nowy --tytul … --tresc plik.md",
+              file=sys.stderr)
+    else:
+        print(f"{co}: {_powod_serwera(blad) or blad}", file=sys.stderr)
+    return 1
+
+
+def _tresc_dokumentu(args) -> str:
+    """Treść z `--tresc TEKST|PLIK|-` — pusta albo brakująca = błąd (kod 2), nic nie wysłane."""
+    try:
+        return nawyki.tresc(tresc_arg=getattr(args, "tresc", None), rola="z treścią dokumentu", wymagana=True) or ""
+    except nawyki.ZleWejscie as blad:
+        raise SystemExit(nawyki.blad(args, str(blad), 2)) from None
+
+
+def polecenie_dokument_nowy(args) -> int:
+    """Nowa sprawa rodzaju Dokument: tytuł + treść (Markdown) jako wersja 1."""
+    if not getattr(args, "tresc", None):
+        print("Podaj treść dokumentu: --tresc plik.md (albo `-` ze standardowego wejścia).", file=sys.stderr)
+        return 2
+    tresc = _tresc_dokumentu(args)
+    konf = konfiguracja.wczytaj()
+    klient = _klient_dla_zapisu(konf, args, "")[0]
+    opis = _opis_z_wejscia(SimpleNamespace(opis=getattr(args, "opis", None))) or ""
+    try:
+        odp = klient.zaloz_sprawe(tytul=args.tytul, opis=opis, obserwatorzy=konf.obserwatorzy_domyslni or None,
+                                  dokument=tresc)
+    except BladAPI as blad:
+        print(f"Nie udało się założyć dokumentu: {_powod_serwera(blad) or blad}", file=sys.stderr)
+        return 1
+    sprawa_id = str(odp.get("ticket_id") or odp.get("id") or "")
+    if getattr(args, "json", False):
+        print(json.dumps({"ticket_id": sprawa_id, "numer": asystent.numer_sprawy(odp) or "", "kind": odp.get("kind"),
+                          "wersja": 1, "url": asystent.adres_sprawy(sprawa_id, baza=konf.adres, org=_org_sprawy(odp, klient))},
+                         ensure_ascii=False))
+        return 0
+    if odp.get("kind") != "document":
+        print("Uwaga: SalesForge nie potwierdził rodzaju Dokument (stara wersja serwera?) — sprawdź sprawę.", file=sys.stderr)
+    _pokaz_sprawe(konf, sprawa_id, asystent.numer_sprawy(odp) or "",
+                  co_dalej="Dokument założony (wersja 1). Kolejna wersja: sf-kit dokument wersja "
+                           f"{asystent.numer_sprawy(odp) or sprawa_id} --tresc plik.md [--powod „…”]",
+                  org=_org_sprawy(odp, klient))
+    return 0
+
+
+def polecenie_dokument_wersja(args) -> int:
+    """Kolejna wersja treści Dokumentu (`PUT …/dokument`)."""
+    if not getattr(args, "tresc", None):
+        print("Podaj nową treść: --tresc plik.md (albo `-` ze standardowego wejścia).", file=sys.stderr)
+        return 2
+    tresc = _tresc_dokumentu(args)
+    wynik = _sprawa_dokumentu(args)
+    if isinstance(wynik, int):
+        return wynik
+    klient, sprawa_id = wynik
+    try:
+        odp = klient.nowa_wersja_dokumentu(sprawa_id, tresc, powod=getattr(args, "powod", None))
+    except BladAPI as blad:
+        return _blad_dokumentu(blad, "Nie zapisałem wersji")
+    if getattr(args, "json", False):
+        print(json.dumps({"ticket_id": sprawa_id, "wersja": odp.get("wersja"), "zmieniono": bool(odp.get("zmieniono"))},
+                         ensure_ascii=False))
+    elif odp.get("zmieniono"):
+        print(f"Dokument: wersja {odp.get('wersja')} zapisana.")
+    else:
+        print(f"Bez zmian: treść taka sama jak w wersji {odp.get('wersja')} — nowej wersji nie ma.")
+    return 0
+
+
+def polecenie_dokument_pokaz(args) -> int:
+    """Bieżąca treść Dokumentu (albo `--wersja N`) na stdout lub do pliku `--do`; `--lista` = historia wersji."""
+    wynik = _sprawa_dokumentu(args)
+    if isinstance(wynik, int):
+        return wynik
+    klient, sprawa_id = wynik
+    try:
+        stan = klient.dokument(sprawa_id)
+        if args.wersja is not None and args.wersja != stan.get("wersja"):
+            if not 1 <= args.wersja <= int(stan.get("wersja") or 0):
+                print(f"Wersja {args.wersja} nie istnieje — dokument ma wersje 1–{stan.get('wersja')}.", file=sys.stderr)
+                return 2
+            tresc = klient.dokument_wersja(sprawa_id, args.wersja).get("tresc") or ""
+        else:
+            tresc = stan.get("tresc") or ""
+    except BladAPI as blad:
+        return _blad_dokumentu(blad, "Nie odczytałem dokumentu")
+    if getattr(args, "json", False):
+        print(json.dumps({**stan, "tresc": tresc, "pokazana_wersja": args.wersja or stan.get("wersja")},
+                         ensure_ascii=False, default=str))
+        return 0
+    if args.lista:
+        for w in stan.get("wersje") or []:
+            print(f"v{w.get('nr')}{' (bieżąca)' if w.get('biezaca') else ''} · {str(w.get('utworzono_at') or '')[:16]} · "
+                  f"{w.get('autor') or '?'}{' · ' + w['powod'] if w.get('powod') else ''}")
+        return 0
+    if args.do:
+        cel = Path(args.do).expanduser()
+        try:
+            cel.parent.mkdir(parents=True, exist_ok=True)
+            cel.write_text(tresc, encoding="utf-8")
+        except OSError as blad:
+            print(f"Nie zapisałem {cel}: {blad.strerror or blad}", file=sys.stderr)
+            return 1
+        print(f"Zapisano {cel} (wersja {args.wersja or stan.get('wersja')}, {len(tresc)} znaków)")
+        return 0
+    print(f"[Dokument · wersja {args.wersja or stan.get('wersja')} z {stan.get('wersja')}]", file=sys.stderr)
+    sys.stdout.write(tresc if tresc.endswith("\n") else tresc + "\n")
+    return 0
+
+
 def polecenie_sprawy(args) -> int:
     """Sprawy w Organizacji tego klucza — żeby wiedzieć, do czego dopisywać."""
     konf = konfiguracja.wczytaj()
@@ -7866,6 +8002,29 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     os_.add_argument("--mimo-to", dest="mimo_to", action="store_true",
                      help="nadpisz mimo ostrzeżenia strażnika (świadoma decyzja)")
     os_.set_defaults(funkcja=polecenie_opis_sprawy)
+
+    dk = pod.add_parser("dokument", help="[asystent] sprawa rodzaju Dokument: nowy, wersja, pokaz — treść w wersjach "
+                                         "(SF-555)")
+    dk_pod = dk.add_subparsers(dest="dokument_polecenie", required=True)
+    dn = dk_pod.add_parser("nowy", help="nowy Dokument: tytuł + treść (wersja 1)")
+    dn.add_argument("--tytul", required=True, help="tytuł dokumentu")
+    dn.add_argument("--tresc", required=True, metavar="PLIK|-|TEKST", help="treść (Markdown): plik, `-` albo tekst")
+    dn.add_argument("--opis", default=None, metavar="PLIK", help="opcjonalny krótki opis sprawy (plik albo `-`)")
+    dn.add_argument("--json", action="store_true", help="wynik JSON na stdout")
+    dn.set_defaults(funkcja=polecenie_dokument_nowy)
+    dw = dk_pod.add_parser("wersja", help="kolejna wersja treści (ta sama treść = bez nowej wersji)")
+    dw.add_argument("sprawa", help="numer, identyfikator albo link do sprawy z ?org=…")
+    dw.add_argument("--tresc", required=True, metavar="PLIK|-|TEKST", help="nowa treść: plik, `-` albo tekst")
+    dw.add_argument("--powod", default=None, metavar="TEKST", help="co się zmieniło (do 500 znaków, widać w historii)")
+    dw.add_argument("--json", action="store_true", help="wynik JSON na stdout")
+    dw.set_defaults(funkcja=polecenie_dokument_wersja)
+    dp = dk_pod.add_parser("pokaz", help="treść bieżąca albo --wersja N; --lista = historia wersji; --do PLIK")
+    dp.add_argument("sprawa", help="numer, identyfikator albo link do sprawy z ?org=…")
+    dp.add_argument("--wersja", type=int, default=None, metavar="N", help="numer wersji (1 = pierwotna)")
+    dp.add_argument("--lista", action="store_true", help="historia wersji zamiast treści")
+    dp.add_argument("--do", default=None, metavar="PLIK", help="zapisz treść do pliku zamiast na ekran")
+    dp.add_argument("--json", action="store_true", help="stan dokumentu i treść jako JSON")
+    dp.set_defaults(funkcja=polecenie_dokument_pokaz)
 
     pu = pod.add_parser("publikuj", help="[asystent] opublikuj szkic ze zgodą — --zgoda to wpis "
                                          "z zgodą ownera/admina na publikację (SF-51)")

@@ -534,8 +534,12 @@ class Klient:
     def zaloz_sprawe(self, *, tytul: str, opis: str, priorytet: str = "medium",
                      kategoria: str | None = None,
                      obserwatorzy: list[str] | None = None,
-                     szkic: bool = False, przypisany: str | None = None) -> dict:
+                     szkic: bool = False, przypisany: str | None = None,
+                     dokument: str | None = None) -> dict:
         """Nowa sprawa w Organizacji klucza. Wymaga `tickets:write`.
+
+        `dokument` (SF-555): treść Markdown — sprawa powstaje jako rodzaj Dokument (`kind=document` + `tresc`,
+        SF-492); treść to wersja 1, widok główny sprawy. Bez tego zwykła sprawa, kontrakt bez zmian.
 
         `obserwatorzy` to identyfikatory KONT (nie adresy) — SalesForge sprawdza przy tym
         członkostwo w tej Organizacji. Podajemy ich jawnie, bo backend przy kluczu API
@@ -558,7 +562,30 @@ class Klient:
             cialo["szkic"] = True
         if przypisany:                   # 0.19 (SF-496 pkt 4): TicketCreateRequest.assignee_user_id
             cialo["assignee_user_id"] = przypisany
+        if dokument is not None:         # SF-555: Dokument od urodzenia (SF-492: kind=document wymaga tresc)
+            cialo["kind"] = "document"
+            cialo["tresc"] = dokument
         return self._wywolaj("POST", "tickets", cialo=cialo)
+
+    # ── sprawa rodzaju Dokument (SF-555; trasy SF-492: tickets/router_dokument.py) ───────────────────
+    # Odczyt: `tickets:read`; nowa wersja: `tickets:comment`. 404 = sprawa nie jest Dokumentem albo treść niewidoczna.
+
+    def dokument(self, ticket_id: str) -> dict:
+        """`GET /tickets/{id}/dokument` → `{wersja, tresc, autor, zmieniono_at, wersje: [{nr, autor, utworzono_at,
+        powod, biezaca}]}` (wersje od najnowszej)."""
+        return self._wywolaj("GET", f"tickets/{ticket_id}/dokument")
+
+    def dokument_wersja(self, ticket_id: str, nr: int) -> dict:
+        """`GET /tickets/{id}/dokument/wersje/{nr}` → `{nr, tresc}` (1 = treść pierwotna)."""
+        return self._wywolaj("GET", f"tickets/{ticket_id}/dokument/wersje/{int(nr)}")
+
+    def nowa_wersja_dokumentu(self, ticket_id: str, tresc: str, *, powod: str | None = None) -> dict:
+        """`PUT /tickets/{id}/dokument` `{tresc, powod?}` → stan jak `dokument()` + `zmieniono` (ta sama treść = false,
+        bez nowej wersji i bez śladu na osi)."""
+        cialo: dict = {"tresc": tresc}
+        if powod:
+            cialo["powod"] = powod
+        return self._wywolaj("PUT", f"tickets/{ticket_id}/dokument", cialo=cialo)
 
     #: Sufit strony `GET /tickets` (`per_page` ≤ 100 po stronie SF).
     SPRAW_NA_STRONE = 100
