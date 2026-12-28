@@ -2864,6 +2864,28 @@ nie ma. Gdy SF odpowiada 404 `Not Found` na nieznaną trasę, Kit mówi „ten s
 - Trasy z gałęzi wchodzą na PROD razem z ich scaleniem. Ta tabela jest stanem na dzień przeglądu; po wgraniu skreśla się
   wiersz (test pilnuje tabeli).
 
+### 10n. Kurs szkoleniowy — `sf-kit kurs` (tylko odczyt, SF-776)
+
+Kontrola treści kursu (np. kolejność punktów na slajdach, tekst lektora) bez ręcznego API i bez wchodzenia na stronę SF.
+
+```bash
+sf-kit --org ergonomica kurs "wstępne BHP"                  # metadane i spis slajdów (numer, tytuł, typ, „lektor”)
+sf-kit --org ergonomica kurs bcdc5c71 --slajdy 9,53,54       # tekst bloków i tekst lektora wskazanych slajdów
+sf-kit --org ergonomica kurs <uuid> --slajdy 1-3 --json      # to samo jako JSON (bez --slajdy: wszystkie slajdy)
+```
+
+- **Kurs:** pełny UUID idzie wprost; początek id (≥ 8 znaków) albo fragment tytułu Kit szuka na liście kursów
+  Organizacji (także szkice i archiwum). Kilka trafień = kod 2 z listą kandydatów, bez zgadywania.
+- **Slajdy:** numer 1 = pierwszy slajd w kolejności kursu; po przecinku, zakresy z myślnikiem. Numer spoza kursu
+  Kit opisuje zdaniem („NIE MA”), w JSON w `poza_zakresem`.
+- **Tekst bloków:** markdown (treść), hero (tytuł, podtytuł), obraz (alt + adres), wideo i osadzenie (tytuł,
+  adres), słowniczek (hasła). **Obrazy `data:` (base64) nigdy nie wychodzą** — także w `--json` — tylko znacznik
+  z rozmiarem, np. `<obraz data: 120 KB>`.
+- **Trasy:** `GET /admin/training/courses?status=all` i `GET /admin/training/courses/{id}`. Uprawnienie:
+  `training:manage` albo owner/admin Organizacji; bez niego 403 i zdanie, co nadać. Kit **nie** czyta
+  `/training/courses/{id}/play` — odtwarzacz zapisuje wołającego na kurs jako uczestnika.
+- Kody: 0 odczyt, 1 SF odmówił albo nie ma kursu, 2 złe argumenty albo niejednoznaczny tytuł (bez dalszych zapytań).
+
 ### 11. Ograniczenia wersji 0.11
 
 Najpierw to, co **przestało** być ograniczeniem w tej wersji — bo poprzednie wydanie mówiło

@@ -151,6 +151,11 @@ class CzegoNieMa(unittest.TestCase):
                 self.assertIn(musi, powod)
                 self.assertNotIn(nie_moze, powod)
 
+    def test_sf776_kursy_wskazuja_polecenie_kurs(self):
+        powod = kontrakt.podpowiedz_nie_ma("kursy")
+        self.assertIn("sf-kit kurs", powod)
+        self.assertIn("training:manage", powod)
+
     def test_niezobaczone_mowia_ze_403_jest_zamierzone(self):
         """Bo inaczej koordynatorka zgłosi to jako usterkę — i będzie to trzecia fałszywa diagnoza."""
         powod = kontrakt.podpowiedz_nie_ma("niezobaczone sprawy")

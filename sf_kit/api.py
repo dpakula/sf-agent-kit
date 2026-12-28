@@ -694,6 +694,18 @@ class Klient:
         odp = self._wywolaj("GET", f"shop/products/{urllib.parse.quote(produkt_id, safe='')}")
         return odp if isinstance(odp, dict) else {}
 
+    def kursy_szkolen(self) -> list:
+        """`GET /admin/training/courses?status=all` (SF-776) — lista kursów Organizacji z metadanymi, także szkice
+        i zarchiwizowane. Panel autora: `training:manage` albo owner/admin; inaczej 403."""
+        odp = self._wywolaj("GET", "admin/training/courses?status=all")
+        return odp if isinstance(odp, list) else []
+
+    def kurs_szkolenia(self, kurs_id: str) -> dict:
+        """`GET /admin/training/courses/{id}` (SF-776) — kurs ze slajdami (`blocks`, `tekst_lektora`). Tylko odczyt.
+        NIE `/training/courses/{id}/play`: odtwarzacz zapisuje wołającego na kurs."""
+        odp = self._wywolaj("GET", f"admin/training/courses/{urllib.parse.quote(kurs_id, safe='')}")
+        return odp if isinstance(odp, dict) else {}
+
     def wariant_sklepu(self, wariant_id: str) -> dict:
         """`GET /shop/products/variants/{id}` (ADVERTPR-1772) — wariant, jego produkt (jeśli przyszedł) i zamówienia."""
         odp = self._wywolaj("GET", f"shop/products/variants/{urllib.parse.quote(wariant_id, safe='')}")

@@ -37,6 +37,7 @@ from . import os_czasu
 from . import koordynator
 from . import kontrakt
 from . import katalog_sklepu
+from . import kurs_szkolenia
 from . import szukanie
 from . import decyzje
 from . import konsola
@@ -5408,6 +5409,47 @@ def _sklep_katalog(args, klient) -> int:
     return 0
 
 
+def polecenie_kurs(args) -> int:
+    """SF-776: kurs szkoleniowy — metadane, spis slajdów, a z `--slajdy` tekst bloków i lektora. Tylko odczyt, trasy
+    panelu autora (`GET /admin/training/courses[/{id}]`), nigdy `/play` (zapisuje na kurs). Bez base64 obrazów.
+
+    Kody: 0 = odczyt, 1 = SF odmówił / nie ma kursu, 2 = złe argumenty albo niejednoznaczny tytuł."""
+    try:
+        numery = kurs_szkolenia.numery_slajdow(args.slajdy)
+    except kurs_szkolenia.ZleWejscie as blad:
+        print(blad, file=sys.stderr)
+        return 2
+    klient = _klient(konfiguracja.wczytaj(), args)
+    wskazanie = args.kurs.strip()
+    try:
+        if kurs_szkolenia.WZORZEC_UUID.match(wskazanie):
+            kurs_id = wskazanie
+        else:
+            kurs_id = str(kurs_szkolenia.wybierz_kurs(klient.kursy_szkolen(), wskazanie).get("id"))
+        kurs = klient.kurs_szkolenia(kurs_id)
+    except kurs_szkolenia.ZleWejscie as blad:
+        print(blad, file=sys.stderr)
+        return 2
+    except LookupError as blad:
+        print(blad, file=sys.stderr)
+        return 1
+    except BladAPI as blad:
+        if blad.kod == 403:
+            print("SF odmówił (403): kurs czyta panel autora — potrzebne `training:manage` albo rola owner/admin "
+                  "w tej Organizacji. Sprawdź --org; nadanie daje admin Organizacji.", file=sys.stderr)
+        elif blad.kod == 404:
+            print(f"Nie ma kursu „{wskazanie}” w tej Organizacji (404) albo Organizacja nie ma modułu szkoleń. "
+                  f"Sprawdź --org.", file=sys.stderr)
+        else:
+            print(f"Nie udało się odczytać kursu: {blad}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(kurs_szkolenia.do_json(kurs, numery), ensure_ascii=False, indent=2, default=str))
+    else:
+        print("\n".join(kurs_szkolenia.linie(kurs, numery)))
+    return 0
+
+
 def polecenie_szukaj(args) -> int:
     """`sf-kit szukaj FRAZA` (audyt ignacego, ADVERTPR-1775): dosłownie `GET /szukaj`, po znaczeniu `--wektorowo`
     (`POST /retrieval/szukaj`). Kody: 0 = odczyt (także zero trafień), 1 = SF odmówił, 2 = złe argumenty."""
@@ -7943,6 +7985,13 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     sl.add_argument("--offset", type=int, default=0, help="przy --katalog: od której pozycji (stronicowanie)")
     sl.add_argument("--json", action="store_true")
     sl.set_defaults(funkcja=polecenie_sklep_lustro)
+    ku = pod.add_parser("kurs", help="[wykonawca] kurs szkoleniowy: metadane i spis slajdów, z --slajdy tekst bloków "
+                                     "i lektora (tylko odczyt, bez obrazów base64; SF-776)")
+    ku.add_argument("kurs", metavar="ID|TYTUŁ", help="id kursu (UUID albo początek ≥ 8 znaków) albo fragment tytułu")
+    ku.add_argument("--slajdy", default=None, metavar="LISTA",
+                    help="numery slajdów po przecinku, zakresy z myślnikiem (np. 9,53,54 albo 1-3); bez — spis slajdów")
+    ku.add_argument("--json", action="store_true", help="kurs jako JSON (bez base64; bez --slajdy — wszystkie slajdy)")
+    ku.set_defaults(funkcja=polecenie_kurs)
     sz = pod.add_parser("szukaj", help="[wszyscy] szukaj w SF: dosłownie po sprawach, wpisach i Bazie wiedzy; "
                                         "--wektorowo = po znaczeniu (także ustalenia)")
     sz.add_argument("fraza", nargs="+", help="czego szukasz (słowa albo całe pytanie przy --wektorowo)")
