@@ -69,8 +69,9 @@ LACZONE = (
      "potwierdzenie (`rezerwacje`, `rezerwacja <id>`) / szukanie w SF, dosłownie albo po znaczeniu "
      "(`szukaj FRAZA [--wektorowo]`) / termin sprawy w kalendarzu SF (`termin <sprawa> DATA`) / kurs szkoleniowy: "
      "spis slajdów, tekst i lektor wskazanych, tylko odczyt (`kurs <id|tytuł> --slajdy 9,53`)"),
-    (("tresc-wersja", "dokument"), "kolejna wersja treści: załącznik nazwa-vN.md + wpis „co się zmieniło” (`tresc-wersja`) / "
-                                  "sprawa rodzaju Dokument: nowy, kolejna wersja, pokaż bieżącą albo starszą (`dokument`, SF-555)"),
+    (("tresc-wersja", "dokument", "kb"), "kolejna wersja treści: załącznik nazwa-vN.md + wpis „co się zmieniło” (`tresc-wersja`) / "
+                                        "sprawa rodzaju Dokument: nowy, kolejna wersja, pokaż bieżącą albo starszą (`dokument`, SF-555) / "
+                                        "Baza wiedzy: lista i karta dokumentu, tylko odczyt (`kb`, SF-557)"),
     (("odpowiedz", "poczta"), "odpowiedz w ISTNIEJĄCEJ sprawie: wpis na zewnątrz / notatka --wewn (`odpowiedz`) / "
                               "e-mail w wątku: wiadomości sprawy, szkic odpowiedzi → akcept albo wysyłka (`poczta`, SF-491)"),
     (("flota", "czlonek", "komponenty", "organizator"),

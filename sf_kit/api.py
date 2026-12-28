@@ -579,6 +579,22 @@ class Klient:
         """`GET /tickets/{id}/dokument/wersje/{nr}` → `{nr, tresc}` (1 = treść pierwotna)."""
         return self._wywolaj("GET", f"tickets/{ticket_id}/dokument/wersje/{int(nr)}")
 
+    # ── Baza wiedzy (SF-557; knowledge/router.py) — odczyt: członkostwo + tag-ACL (`can_read`) ─────────
+
+    def kb_lista(self, *, q: str | None = None, rodzaj: str | None = None, status: str | None = None,
+                 slug: str | None = None, limit: int = 50, offset: int = 0) -> list[dict]:
+        """`GET /knowledge/documents` → dokumenty widoczne dla klucza (filtr ACL przed `limit`/`offset`, SF-348)."""
+        par = {"limit": int(limit), "offset": int(offset)}
+        for k, v in (("q", q), ("kind", rodzaj), ("status", status), ("slug", slug)):
+            if v:
+                par[k] = v
+        odp = self._wywolaj("GET", "knowledge/documents?" + urllib.parse.urlencode(par))
+        return odp if isinstance(odp, list) else []
+
+    def kb_dokument(self, doc_id: str) -> dict:
+        """`GET /knowledge/documents/{id}` → pełny dokument (`body`, `blocks`, `kind`, `status`…); 404 = brak albo ACL."""
+        return self._wywolaj("GET", f"knowledge/documents/{doc_id}")
+
     def nowa_wersja_dokumentu(self, ticket_id: str, tresc: str, *, powod: str | None = None) -> dict:
         """`PUT /tickets/{id}/dokument` `{tresc, powod?}` → stan jak `dokument()` + `zmieniono` (ta sama treść = false,
         bez nowej wersji i bez śladu na osi)."""

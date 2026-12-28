@@ -2,7 +2,7 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
-## Niewydane — `sf-kit dokument nowy | wersja | pokaz`: sprawa rodzaju Dokument (SF-555)
+## Niewydane — `sf-kit dokument` (SF-555) i `sf-kit kb` (SF-557)
 
 - `sf-kit dokument nowy --tytul T --tresc PLIK|-|TEKST [--opis PLIK]`: sprawa rodzaju Dokument od urodzenia
   (`POST /tickets` z `kind=document` + `tresc`, SF-492); treść = wersja 1, opis sprawy osobno.
@@ -12,6 +12,8 @@ Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z
   historia wersji. 404 = zdanie „ta sprawa nie jest Dokumentem”, nie surowy błąd.
 - Uprawnienia klucza jak w SF: odczyt `tickets:read`, wersja `tickets:comment`, nowy `tickets:write`. Przegląd: jedna linia
   z `tresc-wersja` (limit 80).
+- `sf-kit kb lista [--szukaj …] [--rodzaj] [--status] [--limit/--od] [--json]` i `sf-kit kb pokaz <id|slug> [--do PLIK] [--json]`:
+  Baza wiedzy, tylko odczyt (`GET /knowledge/documents[/{id}]`, tag-ACL serwera) — SF-557. Treść `body`, bez niego tekst bloków.
 
 ## 0.25.30 (wydanie 28.12.2026) — `sf-kit kurs`: odczyt kursu i slajdów (SF-776)
 

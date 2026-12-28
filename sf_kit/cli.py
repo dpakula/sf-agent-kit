@@ -4963,6 +4963,96 @@ def polecenie_dokument_pokaz(args) -> int:
     return 0
 
 
+# ══ BAZA WIEDZY (SF-557) ═════════════════════════════════════════════════════
+#
+# `kb lista` — dokumenty Bazy wiedzy widoczne dla klucza (szukanie, rodzaj, status, stronicowanie).
+# `kb pokaz` — jeden dokument po id (uuid) albo slugu: nagłówek + treść (`body`, a bez niego tekst bloków).
+# Tylko odczyt; Organizacja jawna (`--org`), jak przy sprawach.
+
+_UUID_KB = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+
+def _tekst_blokow(bloki) -> str:
+    """Tekst bloków dokumentu bez `body` — pola tekstowe bloku po kolei; nieznany kształt = pominięty."""
+    linie = []
+    for b in bloki or []:
+        if not isinstance(b, dict):
+            continue
+        for k in ("markdown", "text", "content", "tresc", "body"):
+            v = b.get(k)
+            if isinstance(v, str) and v.strip():
+                linie.append(v.strip())
+                break
+    return "\n\n".join(linie)
+
+
+def polecenie_kb_lista(args) -> int:
+    konf = konfiguracja.wczytaj()
+    klient = _klient_dla_zapisu(konf, args, "")[0]
+    try:
+        docs = klient.kb_lista(q=args.szukaj, rodzaj=args.rodzaj, status=args.status, limit=args.limit, offset=args.od)
+    except BladAPI as blad:
+        print(f"Nie odczytałem Bazy wiedzy: {_powod_serwera(blad) or blad}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(docs, ensure_ascii=False, default=str))
+        return 0
+    if not docs:
+        print("Brak dokumentów (dla tych filtrów albo widocznych dla Twojego klucza).")
+        return 0
+    for d in docs:
+        print(f"{d.get('id')}  [{d.get('kind') or '?'} · {d.get('status') or '?'}]  {d.get('title') or '(bez tytułu)'}"
+              f"{'  · ' + d['slug'] if d.get('slug') else ''}")
+    if len(docs) == args.limit:
+        print(f"\n… pokazano {len(docs)} — następne: --od {args.od + args.limit}", file=sys.stderr)
+    return 0
+
+
+def polecenie_kb_pokaz(args) -> int:
+    konf = konfiguracja.wczytaj()
+    klient = _klient_dla_zapisu(konf, args, "")[0]
+    ident = (args.dokument or "").strip()
+    try:
+        if _UUID_KB.match(ident):
+            d = klient.kb_dokument(ident)
+        else:
+            trafienia = klient.kb_lista(slug=ident, limit=2)
+            if not trafienia:
+                print(f"Nie ma dokumentu o slugu „{ident}” (albo nie jest dla Ciebie widoczny). Lista: sf-kit kb lista "
+                      f"--szukaj …", file=sys.stderr)
+                return 1
+            d = klient.kb_dokument(str(trafienia[0]["id"]))
+    except BladAPI as blad:
+        if blad.kod == 404:
+            print(f"Nie ma takiego dokumentu albo nie jest dla Ciebie widoczny ({ident}).", file=sys.stderr)
+            return 1
+        print(f"Nie odczytałem dokumentu: {_powod_serwera(blad) or blad}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(d, ensure_ascii=False, default=str))
+        return 0
+    tresc = d.get("body") or _tekst_blokow(d.get("blocks"))
+    if args.do:
+        cel = Path(args.do).expanduser()
+        try:
+            cel.parent.mkdir(parents=True, exist_ok=True)
+            cel.write_text(tresc, encoding="utf-8")
+        except OSError as blad:
+            print(f"Nie zapisałem {cel}: {blad.strerror or blad}", file=sys.stderr)
+            return 1
+        print(f"Zapisano {cel} ({len(tresc)} znaków)")
+        return 0
+    print(f"# {d.get('title') or '(bez tytułu)'}", file=sys.stderr)
+    print(f"[{d.get('kind') or '?'} · {d.get('status') or '?'} · zmieniony {str(d.get('updated_at') or '')[:16]}"
+          f"{' · ważny do ' + str(d['valid_until']) if d.get('valid_until') else ''}"
+          f"{' · źródło ' + d['source_url'] if d.get('source_url') else ''}]", file=sys.stderr)
+    if not tresc:
+        print("(dokument bez treści tekstowej — plik albo bloki nietekstowe; pełny kształt: --json)", file=sys.stderr)
+        return 0
+    sys.stdout.write(tresc if tresc.endswith("\n") else tresc + "\n")
+    return 0
+
+
 def polecenie_sprawy(args) -> int:
     """Sprawy w Organizacji tego klucza — żeby wiedzieć, do czego dopisywać."""
     konf = konfiguracja.wczytaj()
@@ -8025,6 +8115,22 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     dp.add_argument("--do", default=None, metavar="PLIK", help="zapisz treść do pliku zamiast na ekran")
     dp.add_argument("--json", action="store_true", help="stan dokumentu i treść jako JSON")
     dp.set_defaults(funkcja=polecenie_dokument_pokaz)
+
+    kb = pod.add_parser("kb", help="[asystent] Baza wiedzy: lista dokumentów i karta jednego (tylko odczyt, SF-557)")
+    kb_pod = kb.add_subparsers(dest="kb_polecenie", required=True)
+    kl = kb_pod.add_parser("lista", help="dokumenty widoczne dla klucza: --szukaj, --rodzaj, --status, --limit/--od")
+    kl.add_argument("--szukaj", default=None, metavar="SŁOWA", help="każde słowo w tytule albo treści")
+    kl.add_argument("--rodzaj", default=None, metavar="KIND", help="rodzaj dokumentu (kind), np. faq, procedura")
+    kl.add_argument("--status", default=None, choices=("draft", "published", "archived"), help="status dokumentu")
+    kl.add_argument("--limit", type=int, default=50, help="ile naraz (1–200, domyślnie 50)")
+    kl.add_argument("--od", type=int, default=0, metavar="N", help="przesunięcie (stronicowanie)")
+    kl.add_argument("--json", action="store_true", help="lista JSON na stdout")
+    kl.set_defaults(funkcja=polecenie_kb_lista)
+    kp = kb_pod.add_parser("pokaz", help="karta dokumentu po id albo slugu: treść na stdout albo --do PLIK")
+    kp.add_argument("dokument", help="id (uuid) albo slug dokumentu")
+    kp.add_argument("--do", default=None, metavar="PLIK", help="zapisz treść do pliku")
+    kp.add_argument("--json", action="store_true", help="pełny dokument JSON")
+    kp.set_defaults(funkcja=polecenie_kb_pokaz)
 
     pu = pod.add_parser("publikuj", help="[asystent] opublikuj szkic ze zgodą — --zgoda to wpis "
                                          "z zgodą ownera/admina na publikację (SF-51)")
