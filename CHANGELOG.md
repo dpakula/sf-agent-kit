@@ -15,6 +15,9 @@ Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z
 - `sf-kit kb lista [--szukaj …] [--rodzaj] [--status] [--limit/--od] [--json]` i `sf-kit kb pokaz <id|slug> [--do PLIK] [--json]`:
   Baza wiedzy, tylko odczyt (`GET /knowledge/documents[/{id}]`, tag-ACL serwera) — SF-557. Treść `body`, bez niego tekst bloków.
 
+- `konsola blok`: dubel tylko przy tej samej treści (po normalizacji odstępów) i tym samym adresacie (SF-555, pułapka z 19.11);
+  dotąd drugie, INNE pytanie na tej samej sprawie w oknie 2 h było połykane („oddaję stary, nic nie wysyłam”).
+
 ## 0.25.30 (wydanie 28.12.2026) — `sf-kit kurs`: odczyt kursu i slajdów (SF-776)
 
 - Nowe polecenie `sf-kit kurs <id|tytuł> [--slajdy 9,53,54] [--json]`: metadane kursu, spis slajdów, a dla

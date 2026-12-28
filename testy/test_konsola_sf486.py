@@ -129,6 +129,26 @@ class TestBlok(unittest.TestCase):
         self.assertTrue(nowy)
         self.assertEqual(len(k.w["posty"]), 1)
 
+    def test_sf555_inna_tresc_na_tej_samej_sprawie_to_nie_dubel(self):
+        stary = dict(_blok(2364), body="Inne pytanie: A) tak · B) nie")
+        k = AtrapaKonsoli(bloki=[stary])
+        _, nowy = _zaloz(k)
+        self.assertTrue(nowy, "drugie, inne pytanie na tej samej sprawie nie może przepaść")
+        self.assertEqual(len(k.w["posty"]), 1)
+
+    def test_sf555_ta_sama_tresc_inne_odstepy_to_dubel(self):
+        stary = dict(_blok(2364), body="Decyzja:  A) wdrażaj\n· B) czekaj")
+        k = AtrapaKonsoli(bloki=[stary])
+        blok, nowy = _zaloz(k)
+        self.assertFalse(nowy)
+        self.assertEqual(k.w["posty"], [])
+
+    def test_sf555_inny_adresat_to_nie_dubel(self):
+        stary = dict(_blok(2364), body="Decyzja: A) wdrażaj · B) czekaj", assignee_user_id="u-stary")
+        k = AtrapaKonsoli(bloki=[stary])
+        _, nowy = _zaloz(k, adresat_id="u-nowy")
+        self.assertTrue(nowy)
+
     def test_bez_dedupu_swiadomie_drugi(self):
         k = AtrapaKonsoli(bloki=[_blok(2364)])
         _, nowy = _zaloz(k, bez_dedupu=True)

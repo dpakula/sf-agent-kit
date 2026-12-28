@@ -131,14 +131,26 @@ def przytnij_zastepuje(klient: Klient, tresc: str) -> tuple[str, list[str]]:
     return re.sub(r"[ \t]{2,}", " ", nowa), ostrzezenia
 
 
+def _norm_tresci(s) -> str:
+    return " ".join(str(s or "").split()).lower()
+
+
 def dubel(klient: Klient, *, rodzaj: str, sprawa_id: str, godzin: float = DEDUP_H,
-          teraz: datetime | None = None) -> dict | None:
-    """Otwarty blok tego rodzaju z tą samą kotwicą sprzed < `godzin` h — albo None."""
+          teraz: datetime | None = None, tresc: str | None = None, adresat_id: str | None = None) -> dict | None:
+    """Otwarty blok tego rodzaju z tą samą kotwicą sprzed < `godzin` h — albo None.
+
+    SF-555 (pułapka z 19.11): sama kotwica to za mało — drugie, INNE pytanie na tej samej sprawie w oknie 2 h było
+    połykane („oddaję stary, nic nie wysyłam”). Dubel tylko przy tej samej treści (po normalizacji odstępów) i tym
+    samym adresacie, gdy oba są znane; blok z listy bez treści (starszy serwer) = jak dotąd, dubel."""
     granica = (teraz or datetime.now(timezone.utc)) - timedelta(hours=godzin)
     for b in klient.bloki(status="open", kind=rodzaj, anchor_id=sprawa_id, limit=50):
         if b.get("status") != "open" or b.get("kind") != rodzaj:
             continue
         if str((b.get("context_anchor") or {}).get("id") or "").lower() != sprawa_id.lower():
+            continue
+        if tresc is not None and b.get("body") is not None and _norm_tresci(b.get("body")) != _norm_tresci(tresc):
+            continue
+        if adresat_id and b.get("assignee_user_id") and str(b.get("assignee_user_id")) != str(adresat_id):
             continue
         t = _czas(b.get("created_at"))
         if t and t >= granica and b.get("numer"):
@@ -190,9 +202,9 @@ def zaloz_blok(klient: Klient, toz, *, rodzaj: str, tresc: str, sprawa: str,
         krok_id, _ = _sprawa(klient, toz, krok, None)
 
     if not bez_dedupu:
-        stary = dubel(klient, rodzaj=rodzaj, sprawa_id=sprawa_id, godzin=dedup_h)
+        stary = dubel(klient, rodzaj=rodzaj, sprawa_id=sprawa_id, godzin=dedup_h, tresc=tresc, adresat_id=adresat_id)
         if stary:
-            log(f"dubel: otwarty blok {stary.get('numer')} ({rodzaj}) z tą samą sprawą sprzed "
+            log(f"dubel: otwarty blok {stary.get('numer')} ({rodzaj}) z tą samą sprawą i treścią sprzed "
                 f"< {dedup_h:g} h — oddaję go, nic nie wysyłam (--bez-dedupu = świadomie drugi)")
             return stary, False
 
