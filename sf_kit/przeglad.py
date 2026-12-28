@@ -58,7 +58,7 @@ LACZONE = (
                                 "dobrych praktyk w instrukcjach — cytat albo fragment do wklejenia (`samokontrola`, SF-671)"),
     (("plugin", "codex", "kimi", "gemini"), "pakiet Kita dla Claude Code / Codex / Kimi / Gemini: stan, --zainstaluj, --odswiez"),
     (("leady", "rozmowy", "pojazdy", "strony", "sklep-lustro", "pomiar-stron", "zrodla", "zgody-zaloz", "kalendarz", "rezerwacje",
-      "rezerwacja", "szukaj", "termin"),
+      "rezerwacja", "szukaj", "termin", "kurs"),
      "zakładka Leady: lista albo karta leada (`leady`) / rozmowy z czatu na stronie i stan konta czatu — nie okno "
      "koordynatora (`rozmowy`) / stok aut z CRM dealera (`pojazdy`) / moduł Stron: odczyt, zapis treści, zatwierdzenie, "
      "wydanie ze śladem w sprawie (`strony`) / lustro sklepu w SF: integracje, licznik 24 h, zdarzenia "
@@ -67,7 +67,8 @@ LACZONE = (
      "pusta albo kopia (`zgody-zaloz`, administrator stron) / kalendarz SF: siatka, nadchodzące, terminy, wydarzenie, "
      "subskrypcje Apple/Google, moje kalendarze ICS (`kalendarz`) / rezerwacje zasobów: lista, odwołanie, "
      "potwierdzenie (`rezerwacje`, `rezerwacja <id>`) / szukanie w SF, dosłownie albo po znaczeniu "
-     "(`szukaj FRAZA [--wektorowo]`) / termin sprawy w kalendarzu SF (`termin <sprawa> DATA`)"),
+     "(`szukaj FRAZA [--wektorowo]`) / termin sprawy w kalendarzu SF (`termin <sprawa> DATA`) / kurs szkoleniowy: "
+     "spis slajdów, tekst i lektor wskazanych, tylko odczyt (`kurs <id|tytuł> --slajdy 9,53`)"),
     (("odpowiedz", "poczta"), "odpowiedz w ISTNIEJĄCEJ sprawie: wpis na zewnątrz / notatka --wewn (`odpowiedz`) / "
                               "e-mail w wątku: wiadomości sprawy, szkic odpowiedzi → akcept albo wysyłka (`poczta`, SF-491)"),
     (("flota", "czlonek", "komponenty", "organizator"),

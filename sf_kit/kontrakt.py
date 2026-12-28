@@ -312,8 +312,9 @@ CZEGO_NIE_MA: dict[str, str] = {
                    "403 (uprawnienia rozliczeń mają ludzie: owner/admin).",
     "leady": "zakładka Leady jest w Kicie: `sf-kit leady` (lista i karta leada ze stanem przekazania do CRM). Moduł "
              "leadów `/api/v3/leads/*` ma trasy, ale Kit go nie obsługuje.",
-    "kursy": "trasy SĄ (`/admin/training/*`, `/delegacje/radziborz/kursy/*`); Kit ich nie obsługuje, a klucz agenta "
-             "dostaje 403 na trasach administracyjnych.",
+    "kursy": "odczyt kursu jest w Kicie: `sf-kit kurs <id|tytuł> [--slajdy 9,53]` (trasy `/admin/training/courses*`, "
+             "wymaga `training:manage` albo owner/admin; bez tego 403). Zapisu kursów i `/delegacje/radziborz/kursy/*` "
+             "Kit nie obsługuje.",
     "niezobaczone": "trasa niezobaczonych spraw jest CELOWO sesyjna (liczy się na sesję "
                     "człowieka). Klucz API dostanie 403 i to jest zachowanie zamierzone, "
                     "nie usterka do zgłoszenia.",
