@@ -2,12 +2,16 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
-## 0.25.30 (kandydat, SF-776) — `sf-kit kurs`: odczyt kursu i slajdów
+## 0.25.30 (wydanie, data = dzień tagu) — `sf-kit kurs`: odczyt kursu i slajdów (SF-776)
 
 - Nowe polecenie `sf-kit kurs <id|tytuł> [--slajdy 9,53,54] [--json]`: metadane kursu, spis slajdów, a dla
   wskazanych slajdów tekst bloków i tekst lektora. Tylko odczyt (`GET /admin/training/courses[/{id}]`), nigdy
   `/play`; obrazy `data:` zamienione na znacznik rozmiaru, także w JSON. Uprawnienie: `training:manage` albo owner/admin.
+- Obraz `data:` (base64) zasłonięty w KAŻDYM miejscu tekstu kursu: w markdownie, w `<img>`, zapisany `DATA:`, w blokach
+  nieznanego typu i w tekście lektora (bramka SF-776 r1, łatka seweryn-watcher). Slajd bez `order_index` nie wywraca
+  sortowania.
 - `sf-kit kontrakt kursy` wskazuje to polecenie zamiast „Kit ich nie obsługuje”.
+- Testy instalacji i postaci sprzątają po sobie katalogi w `/tmp` (ADVERTPR-1601, klaudiusz).
 - Dokumentacja: AGENT.md § 10n, przegląd poleceń (linia modułów treści).
 
 ## 0.25.29 (wydanie, data = dzień tagu) — skąd najnowszy Kit
