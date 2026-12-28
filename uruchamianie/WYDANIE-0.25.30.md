@@ -1,6 +1,6 @@
 # SF Agent Kit 0.25.30 — `sf-kit kurs`: odczyt kursu i slajdów (SF-776)
 
-STAN: **COMMIT WYDANIA 28.12.2026, CZEKA NA BRAMKĘ.** Gałąź `cezary/kit-02530` nad 0.25.29 (`b293220`). Tag, push
+STAN: **WYDANE 28.12.2026** (bramka e60ddfc7 ZIELONA, GO koordynatora; tag `v0.25.30`). Gałąź `cezary/kit-02530` nad 0.25.29 (`b293220`). Tag, push
 i ogłoszenie robi seweryn po bramce i GO koordynatora. Zadanie SF b525dbba (kickoff), SF-776.
 
 ## Skład

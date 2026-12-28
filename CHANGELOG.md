@@ -2,7 +2,7 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
-## 0.25.30 (wydanie, data = dzień tagu) — `sf-kit kurs`: odczyt kursu i slajdów (SF-776)
+## 0.25.30 (wydanie 28.12.2026) — `sf-kit kurs`: odczyt kursu i slajdów (SF-776)
 
 - Nowe polecenie `sf-kit kurs <id|tytuł> [--slajdy 9,53,54] [--json]`: metadane kursu, spis slajdów, a dla
   wskazanych slajdów tekst bloków i tekst lektora. Tylko odczyt (`GET /admin/training/courses[/{id}]`), nigdy
