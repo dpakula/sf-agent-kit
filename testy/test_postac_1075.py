@@ -16,6 +16,7 @@ Uruchomienie: `python3 -m unittest discover -s testy`
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import unittest
@@ -251,6 +252,7 @@ class Zrodlo(unittest.TestCase):
         """0.18.0: `pobierz()` WYKONUJE znaleziony plik — cudze repo w bieżącym katalogu nie może go podsunąć."""
         stary = os.getcwd()
         obcy = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, obcy, ignore_errors=True)   # 1601: bez śmieci w /tmp
         try:
             os.chdir(self.r / "homes" / "agata")
             with mock.patch.dict(os.environ, {}, clear=False), \

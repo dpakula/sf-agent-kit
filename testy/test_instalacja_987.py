@@ -13,6 +13,7 @@ import json
 import os
 import subprocess
 import sys
+import shutil
 import tempfile
 import unittest
 import zipfile
@@ -46,6 +47,7 @@ def zbuduj_zip(cel: Path, *, komentarz: str = SHA, prefiks: str | None = None,
 class Rozpakowanie(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)   # 1601: bez tego ~23 MB w /tmp na każdy bieg
 
     def test_komentarz_archiwum_to_commit(self):
         zrodlo, commit = instalacja.rozpakuj(zbuduj_zip(self.tmp / "k.zip"), self.tmp / "r")
@@ -83,6 +85,7 @@ class Rozpakowanie(unittest.TestCase):
 class Instalacja(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)   # 1601: bez tego ~23 MB w /tmp na każdy bieg
         self.baza, self.bin = self.tmp / "share" / "sf-kit", self.tmp / "bin"
         self.zrodlo, _ = instalacja.rozpakuj(zbuduj_zip(self.tmp / "k.zip"), self.tmp / "r")
 
