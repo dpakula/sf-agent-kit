@@ -162,5 +162,33 @@ class TestKurs(ZAtrapa):
             ks.numery_slajdow("1-9999")
 
 
+class ObrazWSrodkuTekstu(unittest.TestCase):
+    """Bramka SF-776: base64 nie wychodzi też wtedy, gdy obraz siedzi w środku tekstu, a nie w polu `url`."""
+
+    def test_markdown_html_i_nieznany_typ(self):
+        from sf_kit import kurs_szkolenia as k
+        d = "data:image/png;base64," + "QUJD" * 5000
+        bloki = [{"type": "markdown", "props": {"content": f"Przed\n![x]({d})\npo"}},
+                 {"type": "markdown", "props": {"content": f'<img src="{d}"> dalej'}},
+                 {"type": "image", "props": {"url": d.replace("data:", "DATA:")}},
+                 {"type": "nowy", "props": {"html": f'<p>a</p><img src="{d}">'}}]
+        kurs = {"id": "x", "title": "T", "slides": [{"title": "s", "order_index": None, "blocks": bloki}]}
+        for wyjscie in ("\n".join(k.linie(kurs, [1])), str(k.do_json(kurs, None))):
+            self.assertNotIn("QUJDQUJD", wyjscie)
+            self.assertEqual(wyjscie.count("<obraz data: 19 KB>"), 4)
+        self.assertIn("po", k.tekst_bloku(bloki[0]))
+        self.assertIn("dalej", k.tekst_bloku(bloki[1]))
+        self.assertEqual(k.tekst_bloku({"type": "markdown", "props": {"content": "metadata: a, b"}}), "metadata: a, b")
+
+    def test_tekst_lektora_w_wydruku_tez_bez_base64(self):
+        from sf_kit import kurs_szkolenia as k
+        d = "data:image/png;base64," + "QUJD" * 5000
+        kurs = {"id": "x", "title": "T", "slides": [{"title": "s", "order_index": 0, "blocks": [],
+                                                     "tekst_lektora": f"Zobacz ![x]({d}) i dalej"}]}
+        wyjscie = "\n".join(k.linie(kurs, [1]))
+        self.assertNotIn("QUJDQUJD", wyjscie)
+        self.assertIn("Zobacz ![x](<obraz data: 19 KB>) i dalej", wyjscie)
+
+
 if __name__ == "__main__":
     unittest.main()
