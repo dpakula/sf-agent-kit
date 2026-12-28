@@ -1,5 +1,7 @@
 """Kurs szkoleniowy w SF — tylko odczyt (`sf-kit kurs <id|tytuł> [--slajdy 9,53,54] [--json]`).
 
+v1.0.1 (28.12.2026) - APro Agents / cezary-dpakula · bramka 5f281874 (łatka seweryn-watcher): base64 zasłaniany w KAŻDYM
+  miejscu tekstu (markdown, <img>, DATA:, nieznane bloki, tekst lektora), slajd bez `order_index` nie wywraca sortowania
 v1.0.0 (28.12.2026) - APro Agents / cezary-dpakula · SF-776 (uwaga z kontroli kursu Ergonomiki na SF-613)
 
 Trasy panelu autora z PROD, bez nowych tras i bez migracji:
@@ -19,6 +21,8 @@ from __future__ import annotations
 import re
 
 WZORZEC_UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
+#: Obraz wklejony gdziekolwiek w tekście (markdown `![](data:…)`, `<img src="data:…">`), bez względu na wielkość liter.
+WZORZEC_DATA = re.compile(r"data:[a-z0-9.+-]+/[a-z0-9.+-]+(?:;[a-z0-9=._-]+)*,[^\s\"'<>)]*", re.I)
 MAKS_SLAJDOW = 500           # zakres „1-9999” nie rozdmucha wyjścia
 
 
@@ -65,10 +69,7 @@ def wybierz_kurs(kursy: list[dict], wskazanie: str) -> dict:
 
 
 def _obraz(url) -> str:
-    u = str(url or "")
-    if u.startswith("data:"):
-        return f"<obraz data: {len(u) // 1024} KB>"
-    return u
+    return WZORZEC_DATA.sub(lambda m: f"<obraz data: {len(m[0]) // 1024} KB>", str(url or ""))
 
 
 def _bez_base64(w):
@@ -77,12 +78,17 @@ def _bez_base64(w):
         return {k: _bez_base64(v) for k, v in w.items()}
     if isinstance(w, list):
         return [_bez_base64(v) for v in w]
-    if isinstance(w, str) and w.startswith("data:"):
+    if isinstance(w, str):
         return _obraz(w)
     return w
 
 
 def tekst_bloku(blok: dict) -> str:
+    """Tekst bloku bez base64 — maska na WYNIKU, więc obejmuje też obrazy w środku markdownu i nowe typy bloków."""
+    return _obraz(_tekst_bloku(blok))
+
+
+def _tekst_bloku(blok: dict) -> str:
     """Tekst bloku do czytania: markdown → `content`; hero → tytuł i podtytuł; obraz → alt + adres (bez base64);
     wideo/osadzenie → tytuł i adres; słowniczek → hasła z definicjami; nieznany typ → jego pola tekstowe."""
     typ = blok.get("type") or "?"
@@ -106,13 +112,13 @@ def tekst_bloku(blok: dict) -> str:
 
 
 def _slajdy(kurs: dict) -> list[dict]:
-    return sorted((s for s in kurs.get("slides") or [] if isinstance(s, dict)), key=lambda s: s.get("order_index", 0))
+    return sorted((s for s in kurs.get("slides") or [] if isinstance(s, dict)), key=lambda s: s.get("order_index") or 0)
 
 
 def slajd_do_json(numer: int, s: dict) -> dict:
     return {"numer": numer, "id": s.get("id"), "tytul": s.get("title"), "typ": s.get("type"),
             "bloki": [{"typ": b.get("type"), "tekst": tekst_bloku(b)} for b in s.get("blocks") or [] if isinstance(b, dict)],
-            "tekst_lektora": s.get("tekst_lektora")}
+            "tekst_lektora": _bez_base64(s.get("tekst_lektora"))}
 
 
 def do_json(kurs: dict, numery: list[int] | None) -> dict:
@@ -153,6 +159,6 @@ def linie(kurs: dict, numery: list[int] | None) -> list[str]:
                 continue
             t = tekst_bloku(b)
             wynik.append(f"[{b.get('type', '?')}]" + (f"\n{t}" if t else " (pusty)"))
-        lektor = s.get("tekst_lektora")
+        lektor = _obraz(s.get("tekst_lektora"))         # maska jak w JSON — lektor to też tekst od autora
         wynik.append(f"[tekst lektora]\n{lektor}" if lektor else "[tekst lektora] brak")
     return wynik
