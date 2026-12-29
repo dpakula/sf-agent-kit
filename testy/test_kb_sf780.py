@@ -5,7 +5,7 @@ v1.0.0 (29.12.2026) - APro Agents / cezary-dpakula
 CZEGO PILNUJĘ
 ═════════════
 1. Dubel tytułu (bez wielkości liter i nadmiarowych spacji) = kod 2, BEZ POST, z id istniejącego i podpowiedzią
-   `kb edytuj` — przypadek z życia: „Słownik SalesForge: Strona · Serwis · Deck” (6fa9c340, Org sf, 29.12).
+   `kb edytuj` — przypadek z życia: dokument opublikowany wcześniej ręcznie (zgłoszenie 29.12).
 2. `kb dodaj`: domyślnie szkic, `--opublikuj` = published; po POST odczyt i porównanie; rozjazd = kod 1.
 3. `kb edytuj`: kopia całego dokumentu PRZED PATCH (plik JSON w katalogu Kita); PATCH tylko ze zmienionymi polami;
    brak zmian = bez PATCH i bez kopii; `--sucho` = bez kopii i bez PATCH.
@@ -27,12 +27,12 @@ from types import SimpleNamespace
 from sf_kit import baza_wiedzy as bw, cli
 from sf_kit.api import BladAPI, BrakOdpowiedzi, BrakUprawnienia
 
-ORG = "92dcb88e-a66b-4c21-81c1-c1a5c0984768"
-SLOWNIK = {"id": "6fa9c340-9125-4f63-9e1f-f1fd46d6aeff", "title": "Słownik SalesForge: Strona · Serwis · Deck",
-           "kind": "brochure", "status": "published", "body": "# Słownik\n\nStrona to…\n", "blocks": []}
-INNY = {"id": "44559d98-c34e-401e-84d1-55bda58a5cc0", "title": "Delty wiedzy SalesForge — 06/07.10.2026",
-        "kind": "tech_spec", "status": "published", "body": "# Delty\n\nTreść.\n", "blocks": []}
-SPRAWA = {"id": "cc0131f1-86a4-46d1-9fe2-d171e7f72be2", "ticket_prefix": "SF", "ticket_number": 780}
+ORG = "eeeeeeee-0000-4000-8000-000000000001"
+SLOWNIK = {"id": "bbbbbbbb-0000-4000-8000-000000000001", "title": "Słownik pojęć: Alfa · Beta · Gamma",
+           "kind": "brochure", "status": "published", "body": "# Słownik\n\nAlfa to…\n", "blocks": []}
+INNY = {"id": "cccccccc-0000-4000-8000-000000000001", "title": "Notatki zespołu — wydanie 1",
+        "kind": "tech_spec", "status": "published", "body": "# Notatki\n\nTreść.\n", "blocks": []}
+SPRAWA = {"id": "dddddddd-0000-4000-8000-000000000780", "ticket_prefix": "SF", "ticket_number": 780}
 
 
 class Atrapa:
@@ -130,16 +130,16 @@ class ZAtrapa(unittest.TestCase):
 
 class TestDodaj(ZAtrapa):
     def test_dubel_tytulu_bez_post(self):
-        for tytul in (SLOWNIK["title"], "słownik salesforge:  strona · serwis · DECK ", "  Słownik SalesForge: Strona · Serwis · Deck"):
+        for tytul in (SLOWNIK["title"], "słownik pojęć:  alfa · beta · GAMMA ", "  Słownik pojęć: Alfa · Beta · Gamma"):
             with self.subTest(tytul=tytul):
                 kod, _, err = self.dodaj(tytul, self.plik("# nowy\n"))
                 self.assertEqual(kod, 2)
-                self.assertIn("6fa9c340", err)
-                self.assertIn("sf-kit kb edytuj 6fa9c340", err)
+                self.assertIn("bbbbbbbb", err)
+                self.assertIn("sf-kit kb edytuj bbbbbbbb", err)
         self.assertEqual(self.kl.metody("post"), [], "dubel = żadnego POST")
 
     def test_podobny_tytul_to_nie_dubel(self):
-        kod, out, _ = self.dodaj("Słownik SalesForge: Strona · Serwis", self.plik("# inny\n"))
+        kod, out, _ = self.dodaj("Słownik pojęć: Alfa · Beta", self.plik("# inny\n"))
         self.assertEqual(kod, 0)
         self.assertEqual(len(self.kl.metody("post")), 1)
 
@@ -204,7 +204,7 @@ class TestDodaj(ZAtrapa):
 class TestEdytuj(ZAtrapa):
     def test_odsylacz_kopia_przed_patch_tylko_zmienione(self):
         linia = "> **Słownik pojęć:** jedna definicja dla całego SF."
-        kod, out, _ = self.edytuj("6fa9c340", dopisz_na_poczatku=linia)
+        kod, out, _ = self.edytuj("bbbbbbbb", dopisz_na_poczatku=linia)
         self.assertEqual(kod, 0)
         (_, did, cialo), = self.kl.metody("patch")
         self.assertEqual((did, list(cialo)), (SLOWNIK["id"], ["body"]), "PATCH tylko z treścią")
@@ -238,23 +238,23 @@ class TestEdytuj(ZAtrapa):
     def test_po_tytule_i_plik_z_publikacja(self):
         kl = self.kl
         kl.dok[INNY["id"]]["status"] = "draft"
-        kod, out, _ = self.edytuj(INNY["title"].upper(), plik=self.plik("# Delty v2\n"), opublikuj=True)
+        kod, out, _ = self.edytuj(INNY["title"].upper(), plik=self.plik("# Notatki v2\n"), opublikuj=True)
         self.assertEqual(kod, 0)
         (_, did, cialo), = kl.metody("patch")
-        self.assertEqual((did, cialo), (INNY["id"], {"body": "# Delty v2\n", "status": "published"}))
+        self.assertEqual((did, cialo), (INNY["id"], {"body": "# Notatki v2\n", "status": "published"}))
 
     def test_sucho_bez_kopii_i_patch(self):
-        kod, out, _ = self.edytuj("6fa9c340", plik=self.plik("nowa"), sucho=True)
+        kod, out, _ = self.edytuj("bbbbbbbb", plik=self.plik("nowa"), sucho=True)
         self.assertEqual(kod, 0)
         self.assertIn("treść:", out)
         self.assertEqual((self.kl.metody("patch"), self.kopie()), ([], []))
 
     def test_nowy_tytul_zajety_kod_2(self):
-        kod, _, err = self.edytuj(INNY["id"], tytul="słownik salesforge: strona · serwis · deck")
+        kod, _, err = self.edytuj(INNY["id"], tytul="słownik pojęć: alfa · beta · gamma")
         self.assertEqual(kod, 2)
-        self.assertIn("6fa9c340", err)
+        self.assertIn("bbbbbbbb", err)
         self.assertEqual(self.kl.metody("patch"), [])
-        kod, _, _ = self.edytuj(SLOWNIK["id"], tytul="Słownik SalesForge: Strona · Serwis · Deck (v2)")
+        kod, _, _ = self.edytuj(SLOWNIK["id"], tytul="Słownik pojęć: Alfa · Beta · Gamma (v2)")
         self.assertEqual(kod, 0, "własny dokument nie jest dla siebie dublem")
 
     def test_sprawa_link_raz(self):
@@ -264,8 +264,8 @@ class TestEdytuj(ZAtrapa):
         self.assertEqual(self.kl.dok[SLOWNIK["id"]]["body"].count(f"/tickets/{SPRAWA['id']}"), 1)
 
     def test_niejednoznaczny_i_brak(self):
-        self.kl.dok["6fa9c340-0000-4000-8000-000000000002"] = dict(SLOWNIK, id="6fa9c340-0000-4000-8000-000000000002")
-        kod, _, err = self.edytuj("6fa9c340", opublikuj=True)
+        self.kl.dok["bbbbbbbb-0000-4000-8000-000000000002"] = dict(SLOWNIK, id="bbbbbbbb-0000-4000-8000-000000000002")
+        kod, _, err = self.edytuj("bbbbbbbb", opublikuj=True)
         self.assertEqual(kod, 2)
         self.assertIn("Jest 2 dokumentów", err)
         kod, _, err = self.edytuj("Nie ma takiego tytułu", opublikuj=True)
@@ -348,8 +348,8 @@ class TestModul(unittest.TestCase):
 
     def test_rodzaj_wskazania(self):
         self.assertEqual(bw.rodzaj_wskazania(SLOWNIK["id"]), "uuid")
-        self.assertEqual(bw.rodzaj_wskazania("6fa9c340"), "poczatek")
-        self.assertEqual(bw.rodzaj_wskazania("6fa9c34"), "tytul", "krócej niż 8 znaków to nie id")
+        self.assertEqual(bw.rodzaj_wskazania("bbbbbbbb"), "poczatek")
+        self.assertEqual(bw.rodzaj_wskazania("bbbbbbb"), "tytul", "krócej niż 8 znaków to nie id")
         self.assertEqual(bw.rodzaj_wskazania("Słownik"), "tytul")
 
     def test_kontrakt_wiedza_wskazuje_kb(self):

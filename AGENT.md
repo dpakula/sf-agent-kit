@@ -2893,11 +2893,11 @@ Nowa wiedza o SF trafia do Bazy wiedzy w tej samej turze (reguła Damiana z 08.1
 i dokumentacji API) — bez ręcznego API. Odczyt bez zmian: `sf-kit szukaj FRAZA --zrodla kb`.
 
 ```bash
-sf-kit --org sf kb dodaj "Słownik SalesForge: Strona · Serwis · Deck" --plik slownik.md --sprawa SF-623   # szkic
+sf-kit --org sf kb dodaj "Słownik pojęć zespołu" --plik slownik.md --sprawa SF-623                         # szkic
 sf-kit --org sf kb dodaj "FAQ: Kit a Baza wiedzy" --plik faq.md --rodzaj faq --opublikuj --sucho          # próba
-sf-kit --org sf kb edytuj 6fa9c340 --plik slownik-v2.md                                                    # nowa treść
-sf-kit --org sf kb edytuj 44559d98 --dopisz-na-poczatku "> **Słownik pojęć:** … obowiązuje słownik."      # odsyłacz
-sf-kit --org sf kb edytuj "Słownik SalesForge: Strona · Serwis · Deck" --opublikuj                          # szkic → opublikowany
+sf-kit --org sf kb edytuj 1a2b3c4d --plik slownik-v2.md                                                    # nowa treść
+sf-kit --org sf kb edytuj 5e6f7a8b --dopisz-na-poczatku "> **Słownik pojęć:** … obowiązuje słownik."      # odsyłacz
+sf-kit --org sf kb edytuj "Słownik pojęć zespołu" --opublikuj                                              # szkic → opublikowany
 ```
 
 - **Dubel tytułu:** serwer go NIE pilnuje (doklei przyrostek do sluga i założy drugi dokument), więc pilnuje Kit.
