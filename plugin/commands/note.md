@@ -4,7 +4,7 @@ argument-hint: "<sprawa> --opis PLIK|- [--zalacz PLIK…] [--widocznosc internal
 allowed-tools: "Bash(sf-kit:*), PowerShell(sf-kit *)"
 disable-model-invocation: true
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.75; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.76; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit wpis $ARGUMENTS`
 
