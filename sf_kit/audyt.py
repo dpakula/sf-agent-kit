@@ -32,6 +32,8 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .sekrety import maskuj
+
 ZMIENNA_PLIKU = "SF_KIT_AUDIT_LOG"
 ZMIENNA_SESJI = "SF_KIT_SESJA"
 SESJE = ("jawny", "zaplecze")
@@ -81,7 +83,7 @@ class Dziennik:
             "hook=kit",
             f"ticket={sprawa_z_zadania(trasa, cialo)}",
             f"tenant={_czysc(organizacja or '-')}",
-            f"action={_czysc(akcja or f'{metoda.upper()} {trasa}')}",
+            f"action={_czysc(maskuj(akcja) if akcja else f'{metoda.upper()} {trasa}')}",   # 0.25.78: opis akcji bez sekretów
             f"result={'HTTP ' + str(kod) if kod else 'brak odpowiedzi'}",
             f"actor={self.aktor}",
             f"sesja={sesja()}",

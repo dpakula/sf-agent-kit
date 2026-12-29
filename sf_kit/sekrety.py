@@ -1,0 +1,75 @@
+"""Maskowanie sekretów w zapisach Kita (ślad bramki obietnic, dziennik audytu) — `maskuj(tekst)`.
+
+v1.1.0 (30.12.2026) - APro Agents / ireneusz-localhost · reguły przeniesione z `bramka.py` (1.6.0 / 0.25.62–0.25.67) i:
+  * „password is X”, „the pin was X”, „token = X” po angielsku (dotąd tylko polskie „hasło to/jest/brzmi X”);
+  * „hasło do Wi-Fi to X”, „PIN do bramy jest X” — opis między słowem a „to/jest/brzmi” (uwaga z bramki 27.12);
+  * fałszywe trafienie: „Hasło jest w sejfie” → „Hasło jest [sekret] sejfie”. Reguły „zawsze” nie biorą za wartość
+    słowa z listy NIE_WARTOSC (przyimki, partykuły, słowa o stanie hasła) — „hasło jest tajemnica” dalej ukryte.
+
+Kit NIE zmienia treści wpisów wysyłanych do SF — to treść, którą człowiek albo agent świadomie wysyła. Maskujemy lokalne
+zapisy Kita, które mogłyby utrwalić sekret bez woli autora (ślad bramki, dziennik audytu).
+"""
+from __future__ import annotations
+
+import re
+
+#: Słowa, które po „hasło to/jest/brzmi”, „password is” NIE są wartością hasła (fałszywe trafienia, przegląd 30.12).
+NIE_WARTOSC = (
+    "w", "we", "na", "do", "u", "z", "ze", "za", "po", "od", "przy", "pod", "nad", "dla", "bez",
+    "nie", "już", "juz", "też", "tez", "tam", "tu", "tutaj", "gdzieś", "gdzies", "teraz", "zawsze", "nadal", "wciąż",
+    "wciaz", "jeszcze", "bardzo", "zbyt", "za", "ok", "takie", "taki", "inne", "inny", "nowe", "nowy", "stare", "stary",
+    "to", "jest", "był", "było", "byl", "bylo", "a", "i", "lub", "albo", "ale", "oraz",
+    "poprawne", "prawidłowe", "prawidlowe", "niepoprawne", "nieprawidłowe", "nieprawidlowe", "błędne", "bledne", "złe",
+    "zle", "dobre", "ważne", "wazne", "nieważne", "niewazne", "zmienione", "ustawione", "zapisane", "wymagane", "puste",
+    "słabe", "slabe", "silne", "krótkie", "krotkie", "długie", "dlugie", "tajne", "jawne", "znane", "nieznane",
+    "wspólne", "wspolne", "proste", "łatwe", "latwe", "trudne", "skomplikowane", "zablokowane", "wygasłe", "wygasle", "aktualne", "nieaktualne", "potrzebne",
+    "in", "on", "at", "the", "a", "an", "not", "now", "still", "set", "changed", "required", "wrong", "correct",
+    "invalid", "valid", "expired", "missing", "empty", "stored", "saved", "same", "different", "weak", "strong",
+)
+_NIE_WARTOSC = r"(?!(?:" + "|".join(sorted({re.escape(s) for s in NIE_WARTOSC}, key=len, reverse=True)) + r")\b[\s.,;:!?)]|" \
+               r"(?:" + "|".join(sorted({re.escape(s) for s in NIE_WARTOSC}, key=len, reverse=True)) + r")$)"
+#: Numer sprawy („ADVERTPR-1601”) i UUID jako wartość — to identyfikator w zdaniu, nie sekret.
+_NIE_ID = r"(?![A-Za-z]{2,12}-\d+\b)(?![0-9a-fA-F]{8}-[0-9a-fA-F]{4}-)"
+
+#: 1.6.0: sekrety, które nie mogą trafić do śladu (zdanie wiadomości bywa z hasłem albo kluczem): klucze SF, Stripe,
+#: Anthropic, JWT, Bearer, hasła w adresach, wartość po słowach hasło/klucz/token/…, długie ciągi losowe.
+_SEKRETY = [
+    (re.compile(r"\b(?:sfk|sk_live|sk_test|rk_live|pk_live)_[A-Za-z0-9_\-]{4,}"), "[sekret]"),
+    (re.compile(r"\bsk-[A-Za-z0-9_\-]{8,}"), "[sekret]"),
+    (re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), "[sekret]"),
+    (re.compile(r"\beyJ[A-Za-z0-9_\-]{5,}\.[A-Za-z0-9_\-]{5,}\.[A-Za-z0-9_\-]{5,}"), "[sekret]"),
+    (re.compile(r"(?i)\b(bearer)\s+\S+"), r"\1 [sekret]"),
+    (re.compile(r"(?i)\b(\w+://[^:/\s]+:)[^@\s]+@"), r"\1[sekret]@"),
+    # słowo-klucz (z odmianą i przedrostkiem, np. DB_PASSWORD, hasła, tokenem), do pięciu słów opisu bez przecinka
+    # i kropki („hasło do panelu klienta: X”), potem `:` albo `=`; numer sprawy albo UUID jako wartość zostaje
+    (re.compile(r"(?i)\b([A-Za-z0-9_]*(?:has[łl]\w*|password|passwd|pass|klucz\w*|key|token\w*|secret|sekret\w*|pin|"
+                r"api[_-]?key)(?:\s+[^\s:=,.;]+){0,5}?\s*[:=]\s*)"
+                r"(?![A-Z]{2,12}-\d+\b)(?![0-9a-f]{8}-[0-9a-f]{4}-)(\"[^\"]*\"|'[^']*'|\S+)"), r"\1[sekret]"),
+    # „login jan / X”, „użytkownik: jan / X”, „user jan/X” — część po ukośniku to hasło
+    (re.compile(r"(?i)\b((?:login|loginem|użytkownik|uzytkownik|user(?:name)?)\s*[:=]?\s*\S+?\s*/\s*)(\S+)"), r"\1[sekret]"),
+    # bez dwukropka, ZAWSZE (jak 0.25.65): „hasło to/jest/brzmi X”, „hasłem X”, „PIN to/jest X” — wprost zapowiedź wartości;
+    # 1.1.0: także z opisem między słowem a „to/jest/brzmi” (do 4 słów: „hasło do Wi-Fi to X”) i bez słów NIE_WARTOSC
+    (re.compile(r"(?i)\b((?:has[łl]o|pin)(?:\s+[^\s:=,.;]+){0,4}?\s+(?:to|jest|brzmi)\s+|has[łl]em\s+)(?![:=\[])"
+                + _NIE_WARTOSC + _NIE_ID + r"(\S+)"), r"\1[sekret]"),
+    # 1.1.0: po angielsku, ZAWSZE: „password is X”, „the PIN was X”, „api key is X”, „token: X” (dwukropek łapie reguła wyżej)
+    (re.compile(r"(?i)\b((?:password|passwd|passcode|pin|token|secret|api[\s_-]?key)(?:\s+[^\s:=,.;]+){0,3}?\s+"
+                r"(?:is|was|=)\s+)(?![:=\[])" + _NIE_WARTOSC + _NIE_ID + r"(\S+)"), r"\1[sekret]"),
+    # bez dwukropka i bez „to/jest”: „Hasło X”, „PIN 4821”, „password X”, „klucz X”, „token X” — wartość maskowana tylko,
+    # gdy wygląda na sekret (cyfra, _, znak spoza liter, wielka litera w środku): „hasło nie działa”, „klucz do sukcesu”
+    # zostają; numer sprawy i UUID też (0.25.66, watcher c6113b36 i 95685904)
+    (re.compile(r"(?i)\b((?:has[łl]o|has[łl]a|pin|password|passwd|klucz|kluczem|token)\s+(?:=\s+)?)(?![:=\[])"
+                r"(?![A-Za-z]{2,12}-\d+\b)(?![0-9a-fA-F]{8}-[0-9a-fA-F]{4}-)"
+                r"(?=\S*\d|\S*_|\S*[^\w\s.,;:!?)\]]|\S+?(?-i:[A-Z]))(\S+)"), r"\1[sekret]"),
+    # długie ciągi losowe (≥ 32, cyfra i litera) — tylko w polach z treścią; UUID zostaje (to identyfikatory w zdaniu)
+    (re.compile(r"\b(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b)"
+                r"(?=[A-Za-z0-9_\-]*\d)(?=[A-Za-z0-9_\-]*[A-Za-z])[A-Za-z0-9_\-]{32,}\b"), "[sekret]"),
+]
+
+
+def maskuj(tekst):
+    """Tekst bez sekretów (przed zapisem do śladu albo dziennika). Nie-tekst bez zmian."""
+    if not isinstance(tekst, str) or not tekst:
+        return tekst
+    for wzorzec, zamiana in _SEKRETY:
+        tekst = wzorzec.sub(zamiana, tekst)
+    return tekst

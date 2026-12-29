@@ -89,46 +89,13 @@ ORGANIZACJE_FLOTY = ("advertpro-co", "sf")
 PROFILE_FLOTY = ("worker", "koordynator")
 LIMIT_S = 5.0
 _CYTAT = re.compile(r"^[ \t]*>.*$", re.M)
-#: 1.6.0: sekrety, które nie mogą trafić do śladu (zdanie wiadomości bywa z hasłem albo kluczem): klucze SF, Stripe,
-#: Anthropic, JWT, Bearer, hasła w adresach, wartość po słowach hasło/klucz/token/…, długie ciągi losowe.
-_SEKRETY = [
-    (re.compile(r"\b(?:sfk|sk_live|sk_test|rk_live|pk_live)_[A-Za-z0-9_\-]{4,}"), "[sekret]"),
-    (re.compile(r"\bsk-[A-Za-z0-9_\-]{8,}"), "[sekret]"),
-    (re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), "[sekret]"),
-    (re.compile(r"\beyJ[A-Za-z0-9_\-]{5,}\.[A-Za-z0-9_\-]{5,}\.[A-Za-z0-9_\-]{5,}"), "[sekret]"),
-    (re.compile(r"(?i)\b(bearer)\s+\S+"), r"\1 [sekret]"),
-    (re.compile(r"(?i)\b(\w+://[^:/\s]+:)[^@\s]+@"), r"\1[sekret]@"),
-    # słowo-klucz (z odmianą i przedrostkiem, np. DB_PASSWORD, hasła, tokenem), do pięciu słów opisu bez przecinka
-    # i kropki („hasło do panelu klienta: X”), potem `:` albo `=`; numer sprawy albo UUID jako wartość zostaje
-    (re.compile(r"(?i)\b([A-Za-z0-9_]*(?:has[łl]\w*|password|passwd|pass|klucz\w*|key|token\w*|secret|sekret\w*|pin|"
-                r"api[_-]?key)(?:\s+[^\s:=,.;]+){0,5}?\s*[:=]\s*)"
-                r"(?![A-Z]{2,12}-\d+\b)(?![0-9a-f]{8}-[0-9a-f]{4}-)(\"[^\"]*\"|'[^']*'|\S+)"), r"\1[sekret]"),
-    # „login jan / X”, „użytkownik: jan / X”, „user jan/X” — część po ukośniku to hasło
-    (re.compile(r"(?i)\b((?:login|loginem|użytkownik|uzytkownik|user(?:name)?)\s*[:=]?\s*\S+?\s*/\s*)(\S+)"), r"\1[sekret]"),
-    # bez dwukropka, ZAWSZE (jak 0.25.65): „hasło to/jest/brzmi X”, „hasłem X”, „PIN to/jest X” — wprost zapowiedź wartości
-    (re.compile(r"(?i)\b(has[łl]o\s+(?:to|jest|brzmi)\s+|has[łl]em\s+|pin\s+(?:to|jest)\s+)(?![:=\[])"
-                r"(?![A-Za-z]{2,12}-\d+\b)(?![0-9a-fA-F]{8}-[0-9a-fA-F]{4}-)(\S+)"), r"\1[sekret]"),
-    # bez dwukropka i bez „to/jest”: „Hasło X”, „PIN 4821”, „password X”, „klucz X”, „token X” — wartość maskowana tylko,
-    # gdy wygląda na sekret (cyfra, _, znak spoza liter, wielka litera w środku): „hasło nie działa”, „klucz do sukcesu”
-    # zostają; numer sprawy i UUID też (0.25.66, watcher c6113b36 i 95685904)
-    (re.compile(r"(?i)\b((?:has[łl]o|has[łl]a|pin|password|passwd|klucz|kluczem|token)\s+(?:=\s+)?)(?![:=\[])"
-                r"(?![A-Za-z]{2,12}-\d+\b)(?![0-9a-fA-F]{8}-[0-9a-fA-F]{4}-)"
-                r"(?=\S*\d|\S*_|\S*[^\w\s.,;:!?)\]]|\S+?(?-i:[A-Z]))(\S+)"), r"\1[sekret]"),
-    # długie ciągi losowe (≥ 32, cyfra i litera) — tylko w polach z treścią; UUID zostaje (to identyfikatory w zdaniu)
-    (re.compile(r"\b(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b)"
-                r"(?=[A-Za-z0-9_\-]*\d)(?=[A-Za-z0-9_\-]*[A-Za-z])[A-Za-z0-9_\-]{32,}\b"), "[sekret]"),
-]
+#: Reguły i `maskuj` żyją w `sekrety.py` (0.25.78: wspólne dla śladu bramki i dziennika audytu); nazwa zostaje tu dla zgodności.
+from .sekrety import _SEKRETY, maskuj  # noqa: E402,F401
+
 #: Maskowane są tylko pola z treścią; identyfikatory (sprawa, zrodlo_id, zadanie, obietnica_id) zostają nietknięte.
 POLA_TRESCI = ("zdanie", "uwaga", "powod")
 
 
-def maskuj(tekst):
-    """Tekst bez sekretów (przed zapisem do śladu). Nie-tekst bez zmian."""
-    if not isinstance(tekst, str) or not tekst:
-        return tekst
-    for wzorzec, zamiana in _SEKRETY:
-        tekst = wzorzec.sub(zamiana, tekst)
-    return tekst
 _BLOK_KODU = re.compile(r"```.*?```", re.S)
 
 
