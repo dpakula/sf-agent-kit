@@ -35,11 +35,11 @@ from sf_kit.api import BladAPI, Klient  # noqa: E402
 
 REZ_ID = "5f0c2b8e-1d2a-4c3b-9e4f-a1b2c3d4e5f6"
 SPRAWA = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
-ZASOBY = [{"id": "11111111-2222-4333-8444-555555555555", "slug": "garaz-spa", "nazwa": "Garaż SPA Łódź"},
+ZASOBY = [{"id": "11111111-2222-4333-8444-555555555555", "slug": "studio-przyklad", "nazwa": "Studio Przykład Łódź"},
           {"id": "66666666-7777-4888-8999-000000000000", "slug": "myjnia", "nazwa": "Myjnia"}]
 REZ = {"id": REZ_ID, "title": "Detailing — Anna", "starts_at": "2026-12-19T09:00:00Z", "ends_at": "2026-12-19T10:00:00Z",
        "status": "do_potwierdzenia", "zrodlo": "lead", "ticket_id": SPRAWA, "kolizja": False,
-       "zasob_id": ZASOBY[0]["id"], "zasob_slug": "garaz-spa", "zasob_nazwa": "Garaż SPA Łódź"}
+       "zasob_id": ZASOBY[0]["id"], "zasob_slug": "studio-przyklad", "zasob_nazwa": "Studio Przykład Łódź"}
 
 
 def klient_z(odpowiedzi: dict, wywolania: list) -> Klient:
@@ -99,11 +99,11 @@ class TestCzysteFunkcje(unittest.TestCase):
                 kalendarz.okno_rezerwacji(od, do, tz)
 
     def test_zasob_po_slugu_nazwie_i_id(self):
-        for w in ("garaz-spa", "GARAŻ SPA ŁÓDŹ", ZASOBY[0]["id"]):
-            self.assertEqual(kalendarz.zasob_po_nazwie(ZASOBY, w)["slug"], "garaz-spa", w)
+        for w in ("studio-przyklad", "STUDIO PRZYKŁAD ŁÓDŹ", ZASOBY[0]["id"]):
+            self.assertEqual(kalendarz.zasob_po_nazwie(ZASOBY, w)["slug"], "studio-przyklad", w)
         with self.assertRaises(kalendarz.ZleWejscie) as e:
             kalendarz.zasob_po_nazwie(ZASOBY, "garaz")                       # bez dopasowań częściowych
-        self.assertIn("garaz-spa (Garaż SPA Łódź)", str(e.exception))
+        self.assertIn("studio-przyklad (Studio Przykład Łódź)", str(e.exception))
 
     def test_zasob_niejednoznaczny_to_blad_nie_pierwszy_z_listy(self):
         dwa = ZASOBY + [{"id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", "slug": "myjnia-2", "nazwa": "Myjnia"}]
@@ -140,7 +140,7 @@ class TestCzysteFunkcje(unittest.TestCase):
         self.assertIn(f"id: {REZ_ID}", linia)
         self.assertNotIn("KOLIZJA", kalendarz.linia_rezerwacji({**REZ, "kolizja": True, "status": "odwolane"}, tz))
         slad = kalendarz.tresc_sladu(REZ, "odwolaj", tz, "rezerwacja testowa")
-        self.assertIn("Garaż SPA Łódź na 19.12.2026 10:00 odwołana", slad)
+        self.assertIn("Studio Przykład Łódź na 19.12.2026 10:00 odwołana", slad)
         self.assertIn("Notka: rezerwacja testowa", slad)
         self.assertNotIn("Notka", kalendarz.tresc_sladu(REZ, "potwierdz", tz, None))
 
@@ -157,7 +157,7 @@ class TestLista(unittest.TestCase):
 
     def test_filtry_w_strefie_i_zasob_po_slugu(self):
         w = []
-        kod, _, _ = uruchom(["rezerwacje", "--od", "2026-12-01", "--do", "2026-12-31", "--zasob", "garaz-spa",
+        kod, _, _ = uruchom(["rezerwacje", "--od", "2026-12-01", "--do", "2026-12-31", "--zasob", "studio-przyklad",
                              "--status", "do_potwierdzenia"], klient_z(odpowiedzi(), w))
         self.assertEqual(kod, 0)
         zapytanie = [s for s in sciezki(w) if s.startswith("calendar/rezerwacje?")][0]

@@ -1,4 +1,4 @@
-"""Kit 0.15.5: poprawki z pierwszej instalacji na Windows (JULIAPAK-11) + `zglos --priorytet/--termin`.
+"""Kit 0.15.5: poprawki z pierwszej instalacji na Windows (SKLEPIK-11) + `zglos --priorytet/--termin`.
 
 v1.0.0 (30.09.2026) - APro Agents / borys-sf
 
@@ -56,7 +56,7 @@ class Atrapa:
 
     def zaloz_sprawe(self, **kw):
         self.zalozona = kw
-        return {"ticket_id": "t-1", "ticket_prefix": "JULIAPAK", "ticket_number": 12}
+        return {"ticket_id": "t-1", "ticket_prefix": "SKLEPIK", "ticket_number": 12}
 
     # SF-622 E7 r3: SF jak dziś — domyślni obserwujący klucza API nieustawieni (koordynator), adres = członek zespołu.
     def domyslni_obserwujacy_api(self):
@@ -108,7 +108,7 @@ class TestZglos(unittest.TestCase):
         a.termin_pada = BladAPI("422", kod=422)
         kod, a, _, err = _zglos(["--termin", "jutro"], atrapa=a)
         self.assertEqual(kod, 0, "sprawa jest — brak terminu w kalendarzu nie cofa zgłoszenia")
-        self.assertIn("sf-kit termin JULIAPAK-12", err)
+        self.assertIn("sf-kit termin SKLEPIK-12", err)
 
     def test_zly_termin_nie_zaklada_sprawy(self):
         kod, a, _, err = _zglos(["--termin", "2020-01-01"])

@@ -17,6 +17,9 @@ punkt 1 (numery spraw, adresy, maszyny) obejmuje ją jak resztę.
 5. § 10g zawężona: wolno w niej tylko nazwy z decyzji D-622 (`DOZWOLONE_10G`, skróty) — inna nazwa klienta w § 10g = błąd;
 6. KOD I TESTY (`sf_kit/**/*.py`, `testy/**/*.py`) bez nazw klientów — także komentarze i dane atrap; wyjątek tylko dla
    identyfikatora, który działa (trasa SF, nazwa projektu narzędzia): `WYJATKI_KODU` = (plik, skrót) z uzasadnieniem;
+8. (0.25.75) SKRYPTY paczki (`install.sh`, `install.ps1`, `uruchamianie/*.sh`, `sf-kit`, `hooks/*`) jak kod; nazwy-FRAZY
+   (tryb `~`: kolejne słowa po normalizacji, np. „Zielony Dom”, `zielony-dom`) — gdy pierwsze słowo samo jest zwykłym słowem;
+   testy z pełną listą porównują tekst po normalizacji (bez polskich znaków, małe litery), tak jak skróty.
 7. OPISY COMMITÓW od ostatniego tagu (`git log --format=%B <tag>..HEAD`) bez nazw klientów — opis trafia do publicznej
    historii na stałe. Bez `.git` albo bez tagu test się pomija (bramka na archiwum sprawdza pliki, nie historię).
 """
@@ -37,6 +40,8 @@ POMIJANE_KATALOGI = {".git", "testy", "__pycache__", ".pytest_cache", "outgoing"
 
 #: (tryb, długość, sha256[:16]) nazw klientów: „=” całe słowo, „^” początek słowa (odmiany).
 KLIENCI = {
+    ("=", 8, "4c22b33f6e5e56fe"),
+    ("~", 9, "28868633d627c7d1"),     # fraza (dwa słowa); samo pierwsze słowo jest zwykłym słowem
     ("=", 6, "863fcac51c36f469"),
     ("=", 10, "acba0de24c5f5e11"),
     ("=", 6, "5ddc3fd6a455addd"),
@@ -80,11 +85,17 @@ def sekcja_10g(tekst: str) -> str:
 
 
 def pliki_kodu(korzen=KORZEN):
-    """Kod i testy Kita (bez tego pliku — on niesie tylko skróty)."""
+    """Kod i testy Kita, razem z tym plikiem (bramka 29.12: przykład w jego opisie był prawdziwą nazwą)."""
     for katalog in ("sf_kit", "testy"):
         for p in sorted((korzen / katalog).rglob("*.py")):
-            if "__pycache__" in p.parts or p.name == Path(__file__).name:
+            if "__pycache__" in p.parts:
                 continue
+            yield p.relative_to(korzen).as_posix(), p.read_text(encoding="utf-8")
+    # 0.25.75 (bramka c8568c62): skrypty paczki — instalator i wydanie czyta każdy, kto instaluje Kita
+    skrypty = [korzen / n for n in ("install.sh", "install.ps1", "sf-kit")]
+    skrypty += sorted((korzen / "uruchamianie").glob("*.sh")) + sorted(p for p in (korzen / "hooks").glob("*") if p.is_file())
+    for p in skrypty:
+        if p.is_file():
             yield p.relative_to(korzen).as_posix(), p.read_text(encoding="utf-8")
 
 
@@ -93,12 +104,7 @@ def nazwy_z_listy():
     plik = os.environ.get("SF_KIT_NAZWY_KLIENTOW")
     if not plik:
         return []
-    wynik = []
-    for linia in Path(plik).read_text(encoding="utf-8").splitlines():
-        linia = linia.strip().lower()
-        if linia and not linia.startswith("#"):
-            wynik.append(("^", linia[1:]) if linia.startswith("^") else ("=", linia))
-    return wynik
+    return [p for p in map(pozycja_listy, Path(plik).read_text(encoding="utf-8").splitlines()) if p]
 
 
 def ostatni_tag(korzen=KORZEN) -> str | None:
@@ -135,24 +141,54 @@ def pliki_tekstowe(korzen=KORZEN):
         yield rel, tekst
 
 
+def normalizuj(tekst: str) -> str:
+    """Małe litery, bez znaków diakrytycznych (ł → l) — długość jak w oryginale (pozycje trafień się zgadzają)."""
+    tekst = unicodedata.normalize("NFKD", tekst.lower())
+    return "".join(z for z in tekst if not unicodedata.combining(z)).replace("ł", "l")
+
+
+def lista_slow(tekst):
+    return re.findall(r"[^\W\d_]+", normalizuj(tekst))
+
+
 def slowa(tekst):
     """Słowa małymi literami, bez znaków diakrytycznych; łącznik, kropka i podkreślnik rozdzielają (`stok-firma.pl`
     → stok, firma, pl), wielkie litery w środku nie (`FirmaABC` → firmaabc)."""
-    tekst = unicodedata.normalize("NFKD", tekst.lower())
-    tekst = "".join(z for z in tekst if not unicodedata.combining(z)).replace("ł", "l")
-    return set(re.findall(r"[^\W\d_]+", tekst))
+    return set(lista_slow(tekst))
 
 
 def trafienia_klientow(tekst, klienci=KLIENCI):
     dlugosci_rdzeni = {d for tryb, d, _ in klienci if tryb == "^"}
     wynik = set()
-    for s in slowa(tekst):
+    kolejne = lista_slow(tekst)
+    for s in set(kolejne):
         if ("=", len(s), skrot(s)) in klienci:
             wynik.add(s)
         for d in dlugosci_rdzeni:
             if len(s) >= d and ("^", d, skrot(s[:d])) in klienci:
                 wynik.add(s)
+    if any(t == "~" for t, _, _ in klienci):          # 0.25.75: frazy dwóch kolejnych słów
+        for a, b in zip(kolejne, kolejne[1:]):
+            fraza = f"{a} {b}"
+            if ("~", len(fraza), skrot(fraza)) in klienci:
+                wynik.add(fraza)
     return wynik
+
+
+def pozycja_listy(linia: str) -> tuple[str, str] | None:
+    """Linia pliku listy → (tryb, nazwa po normalizacji): `^rdzeń`, `fraza ze spacją` (`~`), `słowo` (`=`)."""
+    linia = normalizuj(linia.strip())
+    if not linia or linia.startswith("#"):
+        return None
+    if linia.startswith("^"):
+        return "^", linia[1:]
+    return ("~" if " " in linia else "="), " ".join(linia.split())
+
+
+def wzor_nazwy(tryb: str, nazwa: str) -> str:
+    """Wzór na tekst PO normalizacji; fraza: słowa rozdzielone dowolnym niealfanumerycznym (spacja, łącznik, `_`)."""
+    rdzen = r"[\W_]+".join(re.escape(c) for c in nazwa.split(" ")) if tryb == "~" else re.escape(nazwa)
+    return r"(?<![^\W\d_])" + rdzen + ("" if tryb == "^" else r"(?![^\W\d_])")
 
 
 class TestPlikiTekstowe(unittest.TestCase):
@@ -186,16 +222,13 @@ class TestPlikiTekstowe(unittest.TestCase):
         """Każda nazwa z listy zespołu ma skrót w KLIENCI (inaczej nowy klient nie byłby pilnowany w publicznym teście)
         i żadna nie występuje w tekstach paczki (także jako fragment słowa)."""
         brak = []
-        for linia in Path(os.environ["SF_KIT_NAZWY_KLIENTOW"]).read_text(encoding="utf-8").splitlines():
-            linia = linia.strip().lower()
-            if not linia or linia.startswith("#"):
-                continue
-            tryb, nazwa = ("^", linia[1:]) if linia.startswith("^") else ("=", linia)
+        for tryb, nazwa in nazwy_z_listy():
             if (tryb, len(nazwa), skrot(nazwa)) not in KLIENCI:
                 brak.append(f"{tryb}{len(nazwa)}:{skrot(nazwa)}")       # bez nazwy w komunikacie (log bramki)
-            wzor = rf"(?<![^\W\d_]){re.escape(nazwa)}" + ("" if tryb == "^" else r"(?![^\W\d_])")
+            wzor = wzor_nazwy(tryb, nazwa)
             for rel, tekst in self.PLIKI:
-                self.assertIsNone(re.search(wzor, dla_nazw(rel, tekst), re.I), f"{rel}: nazwa klienta z listy (pozycja {skrot(nazwa)})")
+                self.assertIsNone(re.search(wzor, normalizuj(dla_nazw(rel, tekst))),
+                                  f"{rel}: nazwa klienta z listy (pozycja {skrot(nazwa)})")
         self.assertEqual(brak, [], "dopisz skróty do KLIENCI (tryb, długość, sha256[:16])")
 
     @unittest.skipUnless(os.environ.get("SF_KIT_FLOTA_REJESTR"), "nazwy zespołu: ustaw SF_KIT_FLOTA_REJESTR (agents.json)")
@@ -232,11 +265,11 @@ class TestKodTestyIHistoria(unittest.TestCase):
     def test_kod_i_testy_bez_nazw_z_listy(self):
         """Pełna lista łapie też fragmenty słów (np. ścieżki z podkreślnikiem); wyjątki jak wyżej."""
         for tryb, nazwa in nazwy_z_listy():
-            wzor = rf"(?<![^\W\d_]){re.escape(nazwa)}" + ("" if tryb == "^" else r"(?![^\W\d_])")
+            wzor = wzor_nazwy(tryb, nazwa)
             for rel, tekst in pliki_kodu():
-                for nr, linia in enumerate(tekst.splitlines(), 1):
-                    for m in re.finditer(wzor, linia, re.I):
-                        slowo = re.match(r"[^\W\d_]+", linia[m.start():]).group(0).lower()   # całe trafione słowo
+                for nr, linia in enumerate(normalizuj(tekst).splitlines(), 1):
+                    for m in re.finditer(wzor, linia):
+                        slowo = re.match(r"[^\W\d_]+", linia[m.start():]).group(0)   # całe trafione słowo
                         if (rel, skrot(slowo)) not in WYJATKI_KODU:
                             self.fail(f"{rel}:{nr}: nazwa klienta z listy (pozycja {skrot(nazwa)})")
 
@@ -260,12 +293,33 @@ class TestKodTestyIHistoria(unittest.TestCase):
             sha, _, opis = blok.strip().partition("\n")
             self.assertEqual(trafienia_klientow(opis), set(), f"opis commita {sha[:8]}: nazwa klienta")
             for tryb, nazwa in lista:
-                wzor = rf"(?<![^\W\d_]){re.escape(nazwa)}" + ("" if tryb == "^" else r"(?![^\W\d_])")
-                self.assertIsNone(re.search(wzor, opis, re.I), f"opis commita {sha[:8]}: pozycja {skrot(nazwa)}")
+                self.assertIsNone(re.search(wzor_nazwy(tryb, nazwa), normalizuj(opis)),
+                                  f"opis commita {sha[:8]}: pozycja {skrot(nazwa)}")
 
 
 class TestMechanizm(unittest.TestCase):
     """Strażnik sam łapie to, co powinien (bez prawdziwych nazw w teście)."""
+
+    def test_zakres_kodu_obejmuje_skrypty_i_ten_plik(self):
+        pliki = {rel for rel, _ in pliki_kodu()}
+        for rel in ("install.sh", "install.ps1", "sf-kit", "uruchamianie/wydaj.sh", "testy/" + Path(__file__).name):
+            self.assertIn(rel, pliki)
+        self.assertTrue(any(rel.startswith("hooks/") for rel in pliki))
+
+    def test_fraza_dwoch_slow_i_samo_slowo(self):
+        klienci = {("~", len("zielony dom"), skrot("zielony dom"))}
+        for tekst in ("Salon Zielony Dom Łódź", "slug zielony-dom", "plik zielony_dom.md", "ZIELONY  DOM"):
+            self.assertEqual(trafienia_klientow(tekst, klienci), {"zielony dom"}, tekst)
+        for tekst in ("zielony samochód", "dom zielony", "zielonydom"):
+            self.assertEqual(trafienia_klientow(tekst, klienci), set(), tekst)
+
+    def test_pozycja_listy_i_wzor(self):
+        self.assertEqual(pozycja_listy("Zielony Dóm"), ("~", "zielony dom"))
+        self.assertEqual(pozycja_listy("^rdzeń"), ("^", "rdzen"))
+        self.assertEqual(pozycja_listy("# komentarz"), None)
+        w = wzor_nazwy("~", "zielony dom")
+        self.assertTrue(re.search(w, normalizuj("Zielony-Dom")) and re.search(w, "zielony_dom"))
+        self.assertIsNone(re.search(w, "zielonydom"))
 
     def test_slowo_rdzen_i_rozdzielanie(self):
         klienci = {("=", 5, skrot("firma")), ("^", 4, skrot("czat"))}

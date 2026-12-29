@@ -319,7 +319,7 @@ def _wlacz_ochrone_repozytorium() -> None:
     import shutil as _shutil
     katalog_kitu = Path(__file__).resolve().parent.parent
     instalator = katalog_kitu / "hooks" / "install.sh"
-    # 0.15.5 (JULIAPAK-11): Kit z instalatora (ZIP) nie jest repozytorium gita — nie ma commitów,
+    # 0.15.5 (SKLEPIK-11): Kit z instalatora (ZIP) nie jest repozytorium gita — nie ma commitów,
     # nie ma czego pilnować; na Windows nie ma też `bash`. Ostrzeżenie „UWAGA … WinError 2” przy
     # kluczu tylko straszyło. Pomijamy CICHO, gdy nie ma czego włączać.
     if (not instalator.exists() or not (katalog_kitu / ".git").exists()
@@ -719,7 +719,7 @@ def polecenie_instaluj(args) -> int:
 
     zrodlo = instalacja.katalog_tego_kodu()
     if instalacja.w_kontenerze_aplikacji():
-        # 0.15.5 (JULIAPAK-11): instalacja „udałaby się” — w miejscu, którego człowiek nie widzi.
+        # 0.15.5 (SKLEPIK-11): instalacja „udałaby się” — w miejscu, którego człowiek nie widzi.
         # Kod ≠ 0, żeby install.ps1 nie wypisał „Gotowe”.
         print(instalacja.KOMUNIKAT_KONTENERA, file=sys.stderr)
         return 3
@@ -1234,7 +1234,7 @@ def _straznik_szukania(wskazanie: str, po_s: float):
 
 
 def polecenie_zadanie(args) -> int:
-    """`sf-kit zadanie <id|external_id>` — pełna treść jednego zadania (0.15.4, JULIAPAK-13).
+    """`sf-kit zadanie <id|external_id>` — pełna treść jednego zadania (0.15.4, SKLEPIK-13).
 
     ADVERTPR-1561 (0.24.2): `nastepne` bierze zadania ze WSZYSTKICH Organizacji klucza, a `zadanie` pytało tylko
     domyślną — zadanie z innej Organizacji „nie istniało” albo zmiana statusu szła w złą stronę. Bez `--org` Kit
@@ -1492,7 +1492,7 @@ def polecenie_tasks(args) -> int:
         print(f"  {z.get('external_id')}  [{z.get('status')}]")
         print(f"    {z.get('title')}")
         if getattr(args, "pelne", False):
-            # 0.15.4 (JULIAPAK-13): asystent widział sam tytuł i zgadywał resztę. Treść zadania
+            # 0.15.4 (SKLEPIK-13): asystent widział sam tytuł i zgadywał resztę. Treść zadania
             # (`body_md`) jest poleceniem — bez niej wykonanie to domysł.
             _drukuj_tresc_zadania(z, wciecie="    ")
         if sprawa:

@@ -46,7 +46,7 @@ class Atrapa:
 
     def zaloz_sprawe(self, **kw):
         self.zalozona = kw
-        return {"ticket_id": UUID, "ticket_prefix": "JULIAPAK", "ticket_number": 10}
+        return {"ticket_id": UUID, "ticket_prefix": "SKLEPIK", "ticket_number": 10}
 
     # SF-622 E7 r3: SF jak dziś — domyślni obserwujący klucza API nieustawieni (koordynator), adres = członek zespołu.
     def domyslni_obserwujacy_api(self):
@@ -79,12 +79,12 @@ class TestPolecenieObserwujacy(unittest.TestCase):
 
     def test_dodaj_po_adresie_i_lista(self):
         a = Atrapa()
-        kod, out, _, org = _uruchom(["obserwujacy", f"https://sf.dpakula.pl/tickets/{UUID}?org=juliapak",
+        kod, out, _, org = _uruchom(["obserwujacy", f"https://sf.dpakula.pl/tickets/{UUID}?org=sklepik",
                                      "--dodaj", "ola@przyklad-sklep.test", "ela@przyklad-sklep.test"], a)
         self.assertEqual(kod, 0)
         self.assertEqual(a.dodane, ["ola@przyklad-sklep.test", "ela@przyklad-sklep.test"])
         self.assertIn("Obserwujący (2)", out)
-        self.assertEqual(org, ["juliapak"])                          # Organizacja z linku
+        self.assertEqual(org, ["sklepik"])                          # Organizacja z linku
 
     def test_nie_adres_odrzucony_bez_wywolania(self):
         a = Atrapa()
@@ -127,11 +127,11 @@ class TestZglosZObserwujacymi(unittest.TestCase):
         self.assertIn("ola@przyklad-sklep.test", err)
 
 
-ZADANIE = {"id": "9f1c2d3e-4b5a-4c6d-8e7f-001122334455", "external_id": "JULIAPAK-13-t1",
+ZADANIE = {"id": "9f1c2d3e-4b5a-4c6d-8e7f-001122334455", "external_id": "SKLEPIK-13-t1",
            "title": "Ankieta po szkoleniu", "short_desc": "wyślij ankietę",
            "body_md": "## Co zrobić\n1. Przygotuj 5 pytań\n2. Wyślij do uczestników",
            "status": "queued", "priority": "high", "urgent": False, "deadline": "2026-10-02T10:00:00Z",
-           "ticket_ref": "JULIAPAK-13", "ticket_id": UUID}
+           "ticket_ref": "SKLEPIK-13", "ticket_id": UUID}
 
 
 class AtrapaZadan:
@@ -169,11 +169,11 @@ class TestTrescZadania(unittest.TestCase):
     def test_zadanie_po_id_pokazuje_tresc_termin_sprawe(self):
         kod, out, _ = _uruchom_zadania(["zadanie", ZADANIE["id"]])
         self.assertEqual(kod, 0)
-        for fragment in ("Przygotuj 5 pytań", "termin: 2026-10-02", "sprawa: JULIAPAK-13", "priorytet: high"):
+        for fragment in ("Przygotuj 5 pytań", "termin: 2026-10-02", "sprawa: SKLEPIK-13", "priorytet: high"):
             self.assertIn(fragment, out)
 
     def test_zadanie_po_external_id(self):
-        kod, out, _ = _uruchom_zadania(["zadanie", "juliapak-13-t1"])
+        kod, out, _ = _uruchom_zadania(["zadanie", "sklepik-13-t1"])
         self.assertEqual(kod, 0)
         self.assertIn("Wyślij do uczestników", out)
 

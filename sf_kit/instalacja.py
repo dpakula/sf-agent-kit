@@ -72,7 +72,7 @@ def w_kontenerze_aplikacji() -> bool:
 
     Zapisy do `AppData\\Local` trafiają wtedy do `AppData\\Local\\Packages\\<aplikacja>\\LocalCache`:
     ten proces widzi Kita pod zwykłą ścieżką, a zwykłe okno PowerShell — nie widzi go wcale
-    (zgłoszenie z JULIAPAK-11, 0.15.5). Tożsamość pakietu daje `GetCurrentPackageFullName`:
+    (zgłoszenie z SKLEPIK-11, 0.15.5). Tożsamość pakietu daje `GetCurrentPackageFullName`:
     bez pakietu zwraca APPMODEL_ERROR_NO_PACKAGE (15700).
     """
     if not czy_windows():

@@ -226,7 +226,7 @@ def zasob_po_nazwie(zasoby: list[dict], wskazanie: str) -> dict:
 
 
 def linia_rezerwacji(r: dict, tz: ZoneInfo) -> str:
-    """„pt 19.12 10:00–11:00  do potwierdzenia  Garaż SPA  Tytuł  · sprawa <id>  id: <id>” (+ [KOLIZJA])."""
+    """„pt 19.12 10:00–11:00  do potwierdzenia  Studio Przykład  Tytuł  · sprawa <id>  id: <id>” (+ [KOLIZJA])."""
     start, koniec = _czas(r.get("starts_at"), tz), _czas(r.get("ends_at"), tz)
     kiedy = f"{DNI_TYGODNIA[start.weekday()]} {start:%d.%m %H:%M}" if start else "(bez daty)"
     if start and koniec and koniec.date() == start.date():
