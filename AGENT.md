@@ -3554,6 +3554,12 @@ sf-kit wydania --sprawdz-go <SHA> --autor <e-mail autora>   # 0 = zgoda, 2 = bra
   najnowsza zakończona decyzja dla SHA to GO; odpowiedziało konto z listy `wydania_konta_go` (porównanie w całości) i nie
   jest to autor wydania; rekord commitu jest w dzienniku, a bramka w nim jest zielona. Pole „uprawnienia agentów w SF”
   inne niż wyraźne „nie” wymaga zgody z konta z listy `wydania_konta_uprawnien` (kod 3).
+- **Pole „nowe uprawnienia agentów w SF” (od wydania po 0.25.77):** decyduje o liście `wydania_konta_uprawnien`, a gdy
+  rekord go nie ma, decyduje starsze pole „uprawnienia agentów w SF”. Nowe uprawnienia agentów to nadania w SF: zakresy
+  kluczy API agentów albo członkostwa i role agentów w Organizacjach, które wydanie zakłada lub poszerza. Nie są nimi
+  polecenia Kita, które zapisują coś w SF wyłącznie kluczem mającym już do tego prawo (np. superadmina albo
+  koordynatora), bo agent nie dostaje nic, czego nie miał. Zapis: `- nowe uprawnienia agentów w SF: nie — …` albo
+  `tak — …`; „nie sprawdzono”, „brak danych” i puste pole liczą się jak „tak”.
 - Skrypty `uruchamianie/wydaj.sh` i `uruchamianie/ustaw-wersje.sh` pytają o zgodę kodem z wydawanego commitu i bez kodu 0
   nic nie wypychają ani nie ogłaszają. Tag niesie sam numer wersji.
 - **`ZMIANY.md` z tagów (0.25.74):** przy budowie commita wydania `python3 -m sf_kit.zmiany X.Y.Z --zapisz` (w klonie z

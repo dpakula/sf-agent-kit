@@ -102,7 +102,11 @@ def linie_listy(rekordy: list[dict]) -> list[str]:
 
 
 def linie_rekordu(r: dict) -> list[str]:
-    return [f"## {r['wersja']}"] + [f"- {p}: {r.get(p) or 'brak danych'}" for p in POLA]
+    linie = [f"## {r['wersja']}"] + [f"- {p}: {r.get(p) or 'brak danych'}" for p in POLA]
+    if r.get("nowe uprawnienia agentów w SF") is not None:      # 0.25.78: pole decydujące o liście uprawnień
+        i = 1 + POLA.index("uprawnienia agentów w SF")
+        linie.insert(i, f"- nowe uprawnienia agentów w SF: {r['nowe uprawnienia agentów w SF']}")
+    return linie
 
 
 # ── zgoda na wydanie jako zadanie decyzji (`kind=decide`) ───────────────────────────────────────────────────────────
@@ -113,7 +117,8 @@ def linie_rekordu(r: dict) -> list[str]:
 #   * odpowiedzieć musi konto z listy `konta_go`, porównane W CAŁOŚCI (po zdjęciu prefiksu „api:”/„user:”), i nie może
 #     to być autor wydania (`autor`);
 #   * rekord commitu w dzienniku musi istnieć, a jego bramka być ZIELONA;
-#   * pole „uprawnienia agentów w SF” inne niż wyraźne „nie” → zgoda musi pochodzić z konta z listy `konta_uprawnien`.
+#   * pole „nowe uprawnienia agentów w SF” (0.25.78; gdy go brak — „uprawnienia agentów w SF”) inne niż wyraźne „nie”
+#     → zgoda musi pochodzić z konta z listy `konta_uprawnien` (definicja przy POLE_NOWE_UPRAWNIENIA).
 # Kody: 0 = zgoda, 2 = brak zgody / brak rekordu / bramka nie zielona / zgoda nieuprawniona, 3 = potrzebne konto z listy
 # uprawnień.
 
@@ -132,11 +137,29 @@ def rekord_commitu(rekordy: list[dict], sha: str) -> dict | None:
     return None
 
 
+#: Pole rekordu, które DECYDUJE, czy zgodę musi dać konto z listy `wydania_konta_uprawnien` (0.25.78). Definicja:
+#: NOWE UPRAWNIENIA AGENTÓW W SF = nadania w SF — zakresy (scopes) kluczy API agentów albo członkostwa/role agentów
+#: w Organizacjach, które wydanie zakłada lub poszerza. NIE są nimi polecenia Kita, które zapisują coś w SF wyłącznie
+#: kluczem, który już ma prawo to zrobić (np. superadmina albo koordynatora) — agent nie dostaje nic, czego nie miał.
+POLE_NOWE_UPRAWNIENIA = "nowe uprawnienia agentów w SF"
+#: Starsze pole (do 0.25.77): opis, liczony szerzej (także polecenia zapisu członkostw = „tak”). Gdy rekord nie ma pola
+#: POLE_NOWE_UPRAWNIENIA, decyduje ono — rekordy sprzed zmiany zachowują się jak dotąd.
+POLE_UPRAWNIENIA = "uprawnienia agentów w SF"
+_NIE = re.compile(r"^nie\s*(?:$|[(,;.—–-])")
+
+
 def wymaga_uprawnien(rekord: dict) -> bool:
-    """Tylko „nie” jako CAŁE pierwsze słowo (samo albo z nawiasem/przecinkiem) zwalnia z listy uprawnień; „nie sprawdzono”,
-    „nie wiadomo”, „brak danych”, puste, „tak” — wymagają konta z listy (uwaga watchera e1a34f6d)."""
-    t = str(rekord.get("uprawnienia agentów w SF") or "").strip().lower()
-    return not re.match(r"^nie\s*(?:$|[(,;.])", t)
+    """Tylko „nie” jako CAŁE pierwsze słowo (samo albo z nawiasem/przecinkiem/myślnikiem) zwalnia z listy uprawnień;
+    „nie sprawdzono”, „nie wiadomo”, „brak danych”, puste, „tak” — wymagają konta z listy (uwaga watchera e1a34f6d).
+    0.25.78: decyduje POLE_NOWE_UPRAWNIENIA, a gdy go brak — POLE_UPRAWNIENIA (jak dotąd)."""
+    pole = POLE_NOWE_UPRAWNIENIA if rekord.get(POLE_NOWE_UPRAWNIENIA) is not None else POLE_UPRAWNIENIA
+    t = str(rekord.get(pole) or "").strip().lower()
+    return not _NIE.match(t)
+
+
+def pole_uprawnien(rekord: dict) -> str:
+    """Nazwa pola, które zdecydowało (do komunikatów `--sprawdz-go`)."""
+    return POLE_NOWE_UPRAWNIENIA if rekord.get(POLE_NOWE_UPRAWNIENIA) is not None else POLE_UPRAWNIENIA
 
 
 def bramka_zielona(rekord: dict) -> bool:
@@ -209,11 +232,11 @@ def sprawdz_go(sha: str, zadania: list[dict], rekordy: list[dict], *, konta_go="
     if wymaga_uprawnien(rekord):
         lista_upr = lista_kont(konta_uprawnien)
         if not lista_upr:
-            return GO_UPRAWNIENIA, ("wydanie może zmieniać uprawnienia agentów (pole ≠ „nie”) — zgoda tylko z konta z listy "
-                                    "`wydania_konta_uprawnien`, a lista jest pusta"), None
+            return GO_UPRAWNIENIA, (f"wydanie może zmieniać uprawnienia agentów (pole „{pole_uprawnien(rekord)}” ≠ „nie”) — "
+                                    "zgoda tylko z konta z listy `wydania_konta_uprawnien`, a lista jest pusta"), None
         if kto not in lista_upr:
-            return GO_UPRAWNIENIA, (f"wydanie może zmieniać uprawnienia agentów (pole ≠ „nie”) — zgoda od {kto}, a wymagane "
-                                    f"konto z listy `wydania_konta_uprawnien`"), None
+            return GO_UPRAWNIENIA, (f"wydanie może zmieniać uprawnienia agentów (pole „{pole_uprawnien(rekord)}” ≠ „nie”) — "
+                                    f"zgoda od {kto}, a wymagane konto z listy `wydania_konta_uprawnien`"), None
     elif kto not in uprawnieni:
         return GO_BRAK, f"zgodę dał {kto}, którego nie ma na liście `wydania_konta_go`", None
     opis = (f"zadanie decide {ostatnia.get('id')} (blok #{d.get('numer')}, {kto}, {d.get('odpowiedziano_at')}): "
