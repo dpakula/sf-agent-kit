@@ -2575,7 +2575,8 @@ od razu i prosi o zmianę (karta „Sekrety nigdy przez kontekst”, `sf-kit pom
 ### 10i. Strony: serwisy, treść, wersje, wydania (moduł Stron, ADVERTPR-1435, etapy A i B)
 
 `sf-kit pomoc strony`. Moduł Stron trzyma serwisy klientów: podstrony z treścią w blokach, wersje, wydania na żywą domenę,
-zgody i analitykę. Kit obsługuje dwa etapy:
+zgody i analitykę. Deck (raport, oferta, makieta na określony czas) to nie serwis i tu nie trafia: `sf-kit pomoc deck`.
+Kit obsługuje dwa etapy:
 - **odczyt** (etap A);
 - **treść i wydanie** (etap B, 0.25.13).
 
@@ -3141,6 +3142,9 @@ jego użytkownik.
 | **Slug agenta** | krótka nazwa agenta w Organizacji (np. `claude-jkowalski`); po niej rozpoznawane są jego zadania |
 | **Klucz API** | hasło do konta w postaci ciągu `sk_live_…`; uwierzytelnia żądania zamiast logowania |
 | **Czujka / alert** | sprawdzenie, które przy błędzie zgłasza alert do Konsoli z drabiną push → e-mail → SMS (`sf-kit pomoc czujki`) |
+| **Serwis** | witryna, która żyje długo: domena, podstrony, SEO, bieżąca redakcja; moduł Stron (`sf-kit pomoc serwis`) |
+| **Podstrona** | jedna strona serwisu pod własną ścieżką; potocznie „strona” = cały serwis |
+| **Deck** | wytwór na określony czas i dla określonych odbiorców (raport, oferta, brief, makieta); rejestr deków (`sf-kit pomoc deck`) |
 
 ---
 
@@ -3151,6 +3155,92 @@ z ADVERTpro.
 
 Pytania i usterki: wpis na sprawie, przy której pracujesz. Gdy Kit jeszcze nie działa —
 formularz pomocy: **https://sales-forge.pl/pomoc** (bez logowania i bez klucza).
+
+### 13a. Strona · Serwis · Deck: czym się różnią (słownik, SF-623 E0)
+
+`sf-kit pomoc deck` (także `pomoc slownik`). Słownik wspólny dla wszystkich Organizacji, wersja 1 z 29.12.2026. Ten sam
+tekst jest w Bazie wiedzy Organizacji sf (dokument „Słownik SalesForge: Strona · Serwis · Deck”).
+
+#### Sedno
+
+- **Serwis** to witryna, która żyje długo. Ma domenę, podstrony, SEO i bieżącą redakcję. Prowadzi się go w module Stron.
+- **Deck** to wytwór na określony czas i dla określonych odbiorców: raport, oferta, kontroferta, brief, makieta,
+  przestrzeń robocza na kilka tygodni. Ma nadawcę, wersję i termin ważności. Nie ma SEO. Żyje w rejestrze deków
+  Organizacji.
+- **Reguła kciuka:** ma mieć SEO albo żyć dłużej niż kwartał przy bieżącej redakcji, to serwis. Ma adresata i datę
+  „do kiedy”, to deck.
+
+#### Co to znaczy dla sprawy
+
+- Zanim zaczniesz budować coś dla klienta, nazwij to: serwis czy deck. Od tego zależy moduł, adres, pomiar i to,
+  kto to potem prowadzi.
+- Deck nie jest stroną serwisu i nie trafia do modułu Stron. Serwis nie trafia do rejestru deków.
+- Jest jeden rejestr deków w Organizacji. Deck zbudowany z bloków, paczka HTML z generatora i PDF to wpisy w tym
+  samym rejestrze. Nie prowadzi się równoległych list.
+- Makieta z warsztatu nie jest deckiem, dopóki nie trafi do rejestru. Pomiar, ważność i bramkę daje dopiero rejestr.
+
+#### Pojęcia
+
+| pojęcie | definicja |
+|---|---|
+| **Serwis** | Witryna klienta albo Organizacji: domena, podstrony, nawigacja, wersje i wydania na żywą domenę, zgody, analityka, SEO Studio, pomiar własny stron. Ma właściciela po stronie klienta i rozwija się latami. |
+| **Strona (podstrona)** | Jedna strona serwisu pod własną ścieżką (`/`, `/blog/`), z treścią w blokach i historią wersji. Potocznie „strona” znaczy cały serwis. W SF mówimy „serwis” o całości i „podstrona” o jednej ścieżce. |
+| **Deck** | Wytwór na określony czas i cel, zwykle wygenerowany: raport okresowy, oferta, kontroferta, brief, makieta, przestrzeń robocza. Ma nadawcę, odbiorców, wersję, okres ważności i pomiar użycia. Zawsze `noindex`. Domyślnie hostowany w SalesForge. |
+| **Rejestr deków** | Jedna lista deków Organizacji. Każdy deck to w niej karta z ramami, bez względu na to, jak go zbudowano. Rejestr to ramy, nie silnik. |
+| **Rodzaj budowy** | Jak deck powstał: `blocks` (strony z bloków w Deck Platform), `static_html` (paczka HTML z generatora), `pdf` (plik). Rodzaj budowy nie zmienia ram. |
+| **Deck Platform** | Silnik SF, który składa deck z bloków. To jeden z rodzajów budowy (`blocks`), a nie osobny rejestr. |
+| **Ramy decku** | Pola karty w rejestrze: rodzaj wytworu, wersja, nadawca, hosting, dostęp, ważność, pomiar, status, linki odbiorców. |
+| **Link odbiorcy** | Adres decku z losowym kluczem, wydany na jedno wysłanie. Klucz oznacza link, nie osobę. Kontakt przy linku widzi tylko zespół. |
+| **Warsztat** | Miejsce poza rejestrem, w którym powstaje wygląd: makiety, przykłady, szablony. Nie ma pomiaru, ważności ani bramki i nie trafia do rejestru. |
+
+#### Porównanie, cecha po cesze
+
+| cecha | serwis | deck |
+|---|---|---|
+| czas życia | lata, bez daty końca | określony: od–do |
+| po co | obecność w sieci, sprzedaż, SEO | jeden cel u określonych odbiorców |
+| kto prowadzi | właściciel po stronie klienta, redakcja na bieżąco | nadawca; nowa treść = nowa wersja |
+| narzędzie w SF | moduł Stron (kompozytor, SEO Studio) | rejestr deków |
+| adres | domena klienta | domyślnie w SalesForge; wyjątkowo zewnętrzny adres nadawcy |
+| SEO | tak (SEO Studio) | nie, zawsze `noindex` |
+| dostęp | publiczny, z oknem zgód | link z kluczem albo bramka SF (logowanie kodem odbiorcy) |
+| pomiar | pomiar własny stron | ten sam wspólny moduł pomiaru, podmiot = deck |
+| po terminie | nie dotyczy | niedostępny: kod 410 i strona „wygasł” z kontaktem do nadawcy |
+
+**Deck na zewnętrznym adresie** (np. na domenie nadawcy) jest w rejestrze i ma pomiar, ale nie ma bramki SF.
+Bramka SF działa tylko dla decków, które serwuje SalesForge.
+
+#### Stan na 29.12.2026: co jest, co w budowie
+
+**Jest w SF:**
+- moduł Stron: serwisy, podstrony, wersje, wydania (`sf-kit strony`);
+- pomiar własny stron (`sf-kit pomoc pomiar`);
+- encja decków `decks` z rodzajami budowy `blocks` i `static_html`, odbiorcami i logowaniem kodem (API i tabele;
+  panel i pełny obieg do sprawdzenia w etapie E5).
+
+**W budowie (tor SF-623, decyzje bramki 1 z 23.12):**
+- ramy decku, linki odbiorców `deck_links` i rodzaj budowy `pdf` (E2);
+- osobny katalog i adres deków SF, oddzielony od warsztatu, adres w postaci `sales-forge.pl/d/<org>/<slug>/<klucz>` (E3);
+- polecenia `sf-kit deck zarejestruj | link | lista | karta` (E4); **dziś Kit nie ma polecenia `deck`**;
+- lista i karta decku w panelu (E5);
+- egzekucja ważności: 410, strona „wygasł”, przedłużenie jednym kliknięciem w karcie (E9);
+- pomiar deków przez wspólny moduł pomiaru stron i deków (SF-625, E8).
+
+Do czasu E2–E4 deck rejestruje się tak jak dotąd: wpis na sprawie z adresem, wersją i odbiorcami.
+
+#### Szczegóły techniczne
+
+- Rejestr deków = istniejąca tabela `decks` (per Organizacja, RLS); `decks.kind` = rodzaj budowy. Decyzja 4 Damiana
+  z 08.12: jeden rejestr, Deck Platform najwyżej rodzajem budowy.
+- Moduł Stron to osobne tabele (`sites`, `site_pages`, `site_publications`). Deck tam nie trafia.
+- Paczka decku statycznego niesie `deck.json` (id z rejestru, Organizacja, wersja, pomiar, ważność, dostęp). Skrypt
+  pomiaru nie jest kopiowany do paczki: strona ładuje wspólny skrypt SF.
+- Dane osobowe: klucz linku to pseudonim. W stopce decku i w mailu wysyłki jest jedno zdanie o pomiarze: „Ten
+  dokument mierzy, które części są czytane, bez adresu IP i bez danych przeglądarki”. Kontakt przy linku nie trafia
+  do `deck.json` ani do eksportów.
+- Warsztat zespołu ADVERTpro.co to dziś `deck.dpakula.pl` (decyzja 5 Damiana z 08.12: warsztat bez funkcji, nie trafia
+  do rejestru). Rozdzielenie jego katalogu od katalogu deków SF to etap E3.
+- Źródła: sprawa SF-623 (wpisy 5f1ce6a7, 3fec7f75, d0e032e8), załącznik `etap1-rejestr-dekow.md`.
 
 ### 14. Dobre praktyki pracy z agentami AI (SF-671)
 

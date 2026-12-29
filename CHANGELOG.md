@@ -54,6 +54,13 @@ Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z
   Ponowny `--zakaz` włącza wyłączony zakaz i bierze nowy powód, zamiast „nic do zmiany”. Przy `dostep: brak` Kit nie
   podpowiada już, że osoba nie ma profilu. Atrapa SECO ma styl Mai z warstwy osoby, więc widać trzy warstwy naraz.
 
+## Niewydane (gałąź `klaudiusz/sf623-e0-slownik`, do bramki) — słownik Strona · Serwis · Deck (SF-623 E0)
+
+- AGENT.md § 13a: słownik wspólny dla wszystkich Organizacji: serwis, podstrona, deck, rejestr deków, rodzaj budowy,
+  Deck Platform, ramy, link odbiorcy, warsztat; porównanie serwis/deck i stan „jest / w budowie”. Temat pomocy:
+  `sf-kit pomoc deck`, `sf-kit pomoc serwis`, `sf-kit pomoc strona`. Tabela § 13 ma trzy nowe wiersze, § 10i odsyła do decku.
+- ZALOZENIA.md: zasada „Jeden słownik”. Bez zmian w kodzie i bez nowego polecenia (`sf-kit deck` = etap E4).
+
 ## 0.25.31 (wydanie, data = dzień tagu) — kody „SF-4 E6: …” w zależnościach, `zadanie --tytul` (SF-779)
 
 - `sf-kit nastepne` (zależności `[czeka: …]` / „Zależy od:”) rozpoznaje kod zadania także w tytule z prefiksem numeru
