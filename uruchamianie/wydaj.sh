@@ -1,6 +1,7 @@
 #!/bin/bash
 # uruchamianie/wydaj.sh — wydanie SF Agent Kit: sprawdzenie zgody (decyzja w SF) → tag → push `main` + tag.
-# v1.2.0 (27.12.2026) - APro Agents / ireneusz-localhost · cel cofnięcia z ZMIANY.md musi być tagiem na origin.
+# v1.3.0 (29.12.2026) - APro Agents / ireneusz-localhost · ZMIANY.md zgodny z tagami (`python3 -m sf_kit.zmiany --sprawdz`).
+# v1.2.0 (27.12.2026) · cel cofnięcia z ZMIANY.md musi być tagiem na origin.
 # v1.1.0 (26.12.2026) · tag z samym numerem wersji; autor wydania nie zatwierdza się sam.
 #
 # Użycie: bash uruchamianie/wydaj.sh <wersja> <sha> <klon sf-agent-kit> [bundle]
@@ -8,8 +9,9 @@
 # STOP (kod 1), gdy: origin/main nie jest przodkiem SHA, WERSJA/install.sh nie pasują, `sf-kit wydania --sprawdz-go SHA`
 # (kodem Z WYDAWANEGO commitu) ≠ 0 — brak zgody (2) albo potrzebne konto z listy uprawnień (3).
 set -euo pipefail
+KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"      # kod narzędzia `sf_kit.zmiany` (kopia, z której wołasz wydaj.sh)
 WERSJA="${1:?wersja, np. 0.25.52}"; SHA="${2:?pełny SHA commitu wydania}"; KLON="${3:?klon sf-agent-kit}"; BUNDLE="${4:-}"
-cd "$KLON"
+cd "$KLON"; KLON="$(pwd)"                       # bezwzględnie: sprawdzenie ZMIANY.md idzie z katalogu Kita
 git fetch -q origin
 [ -n "$BUNDLE" ] && { git bundle verify "$BUNDLE" >/dev/null; git fetch -q "$BUNDLE" "+refs/heads/*:refs/remotes/bundle/*"; }
 git cat-file -e "$SHA^{commit}" || { echo "STOP: nie mam commitu $SHA (podaj bundle)"; exit 1; }
@@ -24,6 +26,10 @@ CEL="$(printf '%s\n' "$WPIS" | sed -n 's/^- jak cofnąć:.*do \([0-9][0-9]*\.[0-
 git ls-remote --exit-code --tags origin "refs/tags/v$CEL" >/dev/null \
   || { echo "STOP: cel cofnięcia v$CEL z ZMIANY.md nie istnieje jako tag na origin (instalator dostałby 404)"; exit 1; }
 echo "cofnięcie: tag v$CEL jest na origin"
+# ZMIANY.md w wydawanym commicie ma pasować do tagów: cofnięcie do NAJNOWSZEGO wydanego, wpisy wydanych, bez niewydanych.
+# Z katalogu Kita (w klonie `sf_kit/` z origin/main przesłoniłby moduł). Skrypt NIE poprawia pliku (tag ma iść na commit po bramce) — poprawka przed commitem wydania: `sf_kit.zmiany --zapisz`.
+( cd "$KIT_DIR" && python3 -m sf_kit.zmiany "$WERSJA" --sprawdz --klon "$KLON" --z-commita "$SHA" ) \
+  || { echo "STOP: ZMIANY.md w ${SHA:0:7} nie pasuje do tagów na origin — przed commitem wydania: python3 -m sf_kit.zmiany $WERSJA --zapisz"; exit 1; }
 # GO kodem z WYDAWANEGO commitu (zainstalowany Kit może być starszy i nie znać --sprawdz-go)
 DRZEWO="$(mktemp -d)"; trap 'git worktree remove --force "$DRZEWO" >/dev/null 2>&1 || true' EXIT
 git worktree add -q --detach "$DRZEWO" "$SHA"

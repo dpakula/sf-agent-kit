@@ -3520,6 +3520,11 @@ sf-kit wydania --sprawdz-go <SHA> --autor <e-mail autora>   # 0 = zgoda, 2 = bra
   inne niż wyraźne „nie” wymaga zgody z konta z listy `wydania_konta_uprawnien` (kod 3).
 - Skrypty `uruchamianie/wydaj.sh` i `uruchamianie/ustaw-wersje.sh` pytają o zgodę kodem z wydawanego commitu i bez kodu 0
   nic nie wypychają ani nie ogłaszają. Tag niesie sam numer wersji.
+- **`ZMIANY.md` z tagów (0.25.74):** przy budowie commita wydania `python3 -m sf_kit.zmiany X.Y.Z --zapisz` (w klonie z
+  remote origin) ustawia pierwszy wpis na wydawaną wersję, „jak cofnąć” na najnowszy wydany tag, dokłada brakujące wpisy
+  wydanych wersji (z `ZMIANY.md` w ich tagu, z datą tagu) i usuwa wpisy niewydane. Data i zakres bieżącego wpisu pisze
+  autor. `wydaj.sh` sprawdza to samo (`--sprawdz`) na wydawanym commicie i przy rozjeździe zatrzymuje się, nie poprawia
+  pliku, bo tag ma trafić na commit, który przeszedł kontrolę.
 
 ## Polecenia w Claude Code (plugin `sf-kit`)
 
