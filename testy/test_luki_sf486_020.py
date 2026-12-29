@@ -87,7 +87,7 @@ class TestKrokKompletny(unittest.TestCase):
 
 class TestOdpowiedziWWatkach(unittest.TestCase):
     def _uruchom(self, wpisy):
-        org = SimpleNamespace(uuid="org-1", slug="seco-cosmetics", agent_slug=None)
+        org = SimpleNamespace(uuid="org-1", slug="przyklad-sklep", agent_slug=None)
         toz = SimpleNamespace(konto_email="agata@dpakula.pl", z_nadaniami=[org], organizacje=[org])
         k = mock.MagicMock()
         k.w_organizacji.return_value = k

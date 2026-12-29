@@ -37,7 +37,7 @@ class Atrapa:
         if self.pada:
             raise self.pada
         return {"q": q, "zakres": kw["zakres"], "razem": 2, "liczniki": {}, "pominieto": [], "wyniki": [
-            {"rodzaj": "wpis", "id": "e1", "tytul": "Szarlotka", "fragment": "kod zapasowy  wielokrotny",
+            {"rodzaj": "wpis", "id": "e1", "tytul": "Sernik", "fragment": "kod zapasowy  wielokrotny",
              "sprawa": {"id": "t-9", "numer": "ADVERTPR-9"}, "kiedy": "2026-12-24T10:00:00"},
             {"rodzaj": "kb", "id": "k1", "tytul": "Instrukcja", "fragment": "…", "sprawa": None, "kiedy": "2026-12-01"}]}
 
@@ -102,7 +102,7 @@ class TestSzukaj(ZAtrapa):
                 self.assertIn("Nieznane źródło", err)
 
     def test_sprawa_doslownie_filtr_po_stronie_kita(self):
-        kod, out, _ = self.szukaj("szarlotka", sprawa="ADVERTPR-9")
+        kod, out, _ = self.szukaj("sernik", sprawa="ADVERTPR-9")
         self.assertEqual(kod, 0)
         self.assertEqual(self.kl.wolania[0][2]["limit"], 100, "z filtrem pobieram więcej")
         self.assertIn("w tej sprawie 1 z pobranych", out)

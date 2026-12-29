@@ -29,7 +29,7 @@ WARIANT = {"id": "w-1", "external_id": "TORT-M", "name": "Tort czekoladowy", "va
                            {"name": "rozmiar", "value": "M", "position": 0}],
            "sku": "TC-M", "ean": "5900000000001", "stock": None, "price": "129.00", "currency": "PLN",
            "is_active": True, "updated_at": "2026-12-20T10:00:00Z"}
-PRODUKT = {"id": "p-1", "external_id": "TORT", "name": "Tort czekoladowy", "brand": "Szarlotka", "is_active": True,
+PRODUKT = {"id": "p-1", "external_id": "TORT", "name": "Tort czekoladowy", "brand": "Cukiernia Przykład", "is_active": True,
            "updated_at": "2026-12-20T10:00:00Z", "liczba_wariantow": 3, "cena_min": "99.00", "cena_max": "159.00",
            "currency": "PLN", "stan_znany": "4", "stan_nieznanych_wariantow": 2}
 ZAMOWIENIE = {"id": "z-1", "external_id": "A-77", "shop_slug": "szarlotka", "status_label": "opłacone", "total": "129.00",
@@ -47,7 +47,7 @@ class Atrapa:
         self.wolania.append(("integracje",))
         if self.integracje_pada:
             raise self.integracje_pada
-        return [{"id": UID_INT, "shop_slug": "szarlotka", "name": "Szarlotka"}]
+        return [{"id": UID_INT, "shop_slug": "szarlotka", "name": "Cukiernia Przykład"}]
 
     def katalog_sklepu(self, **kw):
         self.wolania.append(("katalog", kw))
@@ -185,7 +185,7 @@ class TestLukiBramki02518(ZAtrapa):
 
 
 class TestOdczytSzarlotki(unittest.TestCase):
-    """Odczyt na żywo seweryna (Szarlotka, 24.12, 43bd6998): „stan 8.000”, „Akant - L — L”."""
+    """Odczyt na żywo seweryna (sklep klienta, 24.12, 43bd6998): „stan 8.000”, „Akant - L — L”."""
 
     def test_stan_bez_zbednych_zer(self):
         self.assertIn("stan 8\t", ks.linia_wariantu({**WARIANT, "stock": "8.000"}) + "\t")

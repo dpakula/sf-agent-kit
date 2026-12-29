@@ -38,7 +38,7 @@ jedno: 0.25.11.
 
 - `GET /api/v1/pojazdy/{serwis}`: na PROD (bez klucza 401). Dostęp: członek Organizacji źródła (fixforum) albo
   Organizacji z udostępnieniem (autera).
-- `/.well-known/webauthn` na PROD: `stok-autera.sales-forge.pl`, `stok.autera.pl`.
+- `/.well-known/webauthn` na PROD: subdomena SF panelu stoku i domena klienta (adresy w konfiguracji serwera).
 
 ## Zmiany zachowania
 

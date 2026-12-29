@@ -23,14 +23,14 @@ from sf_kit import cli, przeglad, rozmowy_czatu
 from sf_kit.api import BladAPI, BrakUprawnienia, Klient
 
 KONTO_AKTYWNE = {
-    "id": "6b0e1c2a-0000-4000-8000-000000000001", "kanal": "czat", "dostawca": "radziborz", "nazwa": "Czat formarketing.pl",
+    "id": "6b0e1c2a-0000-4000-8000-000000000001", "kanal": "czat", "dostawca": "radziborz", "nazwa": "Czat przyklad-firma.test",
     "stan": "ok", "ostatni_blad": None, "sprawdzono_at": "2026-12-22T10:00:00+00:00",
-    "konfiguracja": {"domena": "formarketing.pl", "podpiecie": {"etap": "aktywne"},
+    "konfiguracja": {"domena": "przyklad-firma.test", "podpiecie": {"etap": "aktywne"},
                      "most": {"ostatnie_zdarzenie_at": "2026-12-23T09:15:00+00:00", "liczniki": {"rozmowy": 7, "leady": 2}}},
 }
 ROZMOWA = {
     "ticket_id": "0c1d2e3f-0000-4000-8000-0000000000aa", "numer": "FM-301", "tytul": "Rozmowa", "status": "open",
-    "stan": "czeka_na_czlowieka", "domena": "formarketing.pl", "ostatnia_at": "2026-12-23T09:14:00+00:00",
+    "stan": "czeka_na_czlowieka", "domena": "przyklad-firma.test", "ostatnia_at": "2026-12-23T09:14:00+00:00",
     "ostatnia_od": "gosc", "liczba_wiadomosci": 5, "oznaczenia": ["lead"], "eskalacja": None,
     "ostatnia_tresc": "Dzień dobry,\nproszę o kontakt " + "x" * 200,
     "nieprzeczytane": 3, "nieprzeczytane_od_goscia": 2,

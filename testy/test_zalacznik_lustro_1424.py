@@ -119,7 +119,7 @@ class TestInvalidUrl(unittest.TestCase):
 
 
 INTEGRACJE = [
-    {"id": "11111111-1111-1111-1111-111111111111", "shop_slug": "szarlotka", "name": "Szarlotka",
+    {"id": "11111111-1111-1111-1111-111111111111", "shop_slug": "szarlotka", "name": "Cukiernia Przykład",
      "platform": "apro", "integration_key": "TAJNE-KLUCZ", "is_active": True,
      "last_event_at": "2026-11-23T22:32:29Z", "licznik": {"okno_godzin": 24, "przyjete": 120, "odrzucone": 2}},
     {"id": "22222222-2222-2222-2222-222222222222", "shop_slug": "inny", "name": "Inny",

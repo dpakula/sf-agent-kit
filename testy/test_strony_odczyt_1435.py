@@ -23,13 +23,13 @@ from sf_kit import cli, strony_modul as sm
 from sf_kit.api import BladAPI, Klient
 
 SID = "56860bd2-8bab-480a-92ea-484abfd6b16a"
-SERWIS = {"id": SID, "slug": "garaz-spa", "nazwa": "Garaż SPA", "domena": "https://garazspa.pl", "status": "aktywny",
+SERWIS = {"id": SID, "slug": "przyklad-spa", "nazwa": "Przykład SPA", "domena": "https://przyklad-spa.test", "status": "aktywny",
           "tryb": "zarzadzany", "podsumowanie": {"liczba_stron": 12, "ostatnia_publikacja_at": "2026-12-14T11:40:00Z",
-                                                 "w_sieci": True, "szablon": "garaz-spa", "ui_tryb": "modal",
+                                                 "w_sieci": True, "szablon": "przyklad-spa", "ui_tryb": "modal",
                                                  "consent_mode": "zaawansowany"},
           "moje_uprawnienia": {"czytanie": True, "redagowanie": True, "administrowanie": False}}
 PODSTRONY = [
-    {"id": "p-glowna", "slug": "glowna", "sciezka": "/", "tytul": "Garaż SPA", "jezyk": "pl", "status": "aktywna",
+    {"id": "p-glowna", "slug": "glowna", "sciezka": "/", "tytul": "Przykład SPA", "jezyk": "pl", "status": "aktywna",
      "wersja_robocza_id": "w1", "wersja_opublikowana_id": "w1"},
     {"id": "p-blog", "slug": "blog", "sciezka": "/blog/", "tytul": "Blog", "jezyk": "pl", "status": "aktywna",
      "wersja_robocza_id": "w3", "wersja_opublikowana_id": "w2"},
@@ -48,7 +48,7 @@ ODP = {
     f"sites/{SID}/publications": [{"id": "a1b2c3d4-0000", "status": "gotowa", "zakres": "serwis", "stron": 12,
                                     "zlecil": "arek", "zlecona_at": "2026-12-14T11:34:00Z", "aktualne": True,
                                     "wycofana_at": None, "blad": None}],
-    f"sites/{SID}/stan-sieci": {"domena": "garazspa.pl", "adres": "https://garazspa.pl", "w_sieci": True,
+    f"sites/{SID}/stan-sieci": {"domena": "przyklad-spa.test", "adres": "https://przyklad-spa.test", "w_sieci": True,
                                  "kod_http": 200, "stron_w_sieci": 12, "ostatnia_zmiana": "2026-12-14",
                                  "sprawdzono_at": "2026-12-24T12:00:00Z"},
     f"sites/{SID}/wydanie/podglad": {"podsumowanie": {"wejdzie": 2, "bez_zmian": 10, "nowe": 1, "usuniete": 0,
@@ -97,7 +97,7 @@ class ZAtrapa(unittest.TestCase):
         self._stare = (cli.konfiguracja.wczytaj, cli._klient_i_organizacja)
         cli.konfiguracja.wczytaj = lambda: SimpleNamespace(adres="https://sf.test")
         self.kl = AtrapaKlienta()
-        cli._klient_i_organizacja = lambda konf, args: (self.kl, SimpleNamespace(slug="garaz-spa"))
+        cli._klient_i_organizacja = lambda konf, args: (self.kl, SimpleNamespace(slug="przyklad-spa"))
 
     def tearDown(self):
         cli.konfiguracja.wczytaj, cli._klient_i_organizacja = self._stare
@@ -127,19 +127,19 @@ class TestWidoki(ZAtrapa):
     def test_lista_serwisow(self):
         kod, out, _ = self.wolaj()
         self.assertEqual(kod, 0)
-        self.assertIn("garaz-spa", out)
-        self.assertIn("garazspa.pl", out)
+        self.assertIn("przyklad-spa", out)
+        self.assertIn("przyklad-spa.test", out)
         self.assertIn("prawa: cr", out)
         self.assertIn("2 serw.", out)
 
     def test_karta_po_domenie(self):
-        kod, out, _ = self.wolaj("garazspa.pl")
+        kod, out, _ = self.wolaj("przyklad-spa.test")
         self.assertEqual(kod, 0)
         self.assertIn("redagowanie tak, administrowanie nie", out)
-        self.assertIn("sf-kit strony garaz-spa podstrony", out)
+        self.assertIn("sf-kit strony przyklad-spa podstrony", out)
 
     def test_podstrony_szkic_nowszy(self):
-        kod, out, _ = self.wolaj("garaz-spa", "podstrony")
+        kod, out, _ = self.wolaj("przyklad-spa", "podstrony")
         self.assertEqual(kod, 0)
         self.assertIn("SZKIC nowszy niż opublikowana", out)
         self.assertIn("2 podstron.", out)
@@ -147,7 +147,7 @@ class TestWidoki(ZAtrapa):
     def test_tresc_po_sciezce_bez_ukosnika_i_jednoliniowo(self):
         for cel in ("/blog/", "blog", "/blog", "p-blog"):
             with self.subTest(cel=cel):
-                kod, out, _ = self.wolaj("garaz-spa", "tresc", cel)
+                kod, out, _ = self.wolaj("przyklad-spa", "tresc", cel)
                 self.assertEqual(kod, 0)
                 self.assertIn("wersja robocza, 2 bloków", out)
                 self.assertIn("hero", out)
@@ -155,15 +155,15 @@ class TestWidoki(ZAtrapa):
                 self.assertTrue(all(len(l) < 140 for l in out.splitlines()))
 
     def test_wersje(self):
-        kod, out, _ = self.wolaj("garaz-spa", "wersje", "/blog/")
+        kod, out, _ = self.wolaj("przyklad-spa", "wersje", "/blog/")
         self.assertEqual(kod, 0)
         self.assertIn("v3", out)
         self.assertIn("OPUBLIKOWANA 2026-12-10 12:00", out)
 
     def test_publikacje_stan_wydanie(self):
-        self.assertIn("AKTUALNE", self.wolaj("garaz-spa", "publikacje")[1])
-        self.assertIn("W SIECI · HTTP 200", self.wolaj("garaz-spa", "stan")[1])
-        kod, out, _ = self.wolaj("garaz-spa", "wydanie")
+        self.assertIn("AKTUALNE", self.wolaj("przyklad-spa", "publikacje")[1])
+        self.assertIn("W SIECI · HTTP 200", self.wolaj("przyklad-spa", "stan")[1])
+        kod, out, _ = self.wolaj("przyklad-spa", "wydanie")
         self.assertEqual(kod, 0)
         self.assertIn("2 stron (nowe 1, usunięte 0), bez zmian 10, BLOKUJĄCE 1", out)
         self.assertIn("ZMIENIONA  /blog/", out)
@@ -173,20 +173,20 @@ class TestWidoki(ZAtrapa):
         self.assertIn("Wejdą tylko wersje ZATWIERDZONE", out)
 
     def test_manifest_zgody_analityka_nawigacja(self):
-        self.assertIn("typy bloków: hero, tekst", self.wolaj("garaz-spa", "manifest")[1])
-        self.assertIn("okno modal", self.wolaj("garaz-spa", "zgody")[1])
-        out = self.wolaj("garaz-spa", "analityka")[1]
+        self.assertIn("typy bloków: hero, tekst", self.wolaj("przyklad-spa", "manifest")[1])
+        self.assertIn("okno modal", self.wolaj("przyklad-spa", "zgody")[1])
+        out = self.wolaj("przyklad-spa", "analityka")[1]
         self.assertIn("token: jest_w_magazynie", out)
         self.assertIn("pomiar własny tak", out)
-        self.assertIn('"etykieta": "Blog"', self.wolaj("garaz-spa", "nawigacja")[1])
-        self.assertIn('"zgody": 120', self.wolaj("garaz-spa", "zgody", statystyki=True)[1])
+        self.assertIn('"etykieta": "Blog"', self.wolaj("przyklad-spa", "nawigacja")[1])
+        self.assertIn('"zgody": 120', self.wolaj("przyklad-spa", "zgody", statystyki=True)[1])
 
     def test_json_i_do(self):
-        kod, out, _ = self.wolaj("garaz-spa", "tresc", "/blog/", json=True)
+        kod, out, _ = self.wolaj("przyklad-spa", "tresc", "/blog/", json=True)
         self.assertEqual(json.loads(out)["bloki"][0]["typ"], "hero")
         with tempfile.TemporaryDirectory() as t:
             plik = Path(t) / "x" / "blog.json"
-            kod, out, _ = self.wolaj("garaz-spa", "tresc", "/blog/", do=str(plik))
+            kod, out, _ = self.wolaj("przyklad-spa", "tresc", "/blog/", do=str(plik))
             self.assertEqual(kod, 0)
             self.assertEqual(json.loads(plik.read_text())["wersja_id"], "w3")
             self.assertIn("Zapisane:", out)
@@ -194,14 +194,14 @@ class TestWidoki(ZAtrapa):
 
     def test_tylko_get(self):
         for akcja in sm.AKCJE:
-            self.wolaj("garaz-spa", akcja, "/blog/")
+            self.wolaj("przyklad-spa", akcja, "/blog/")
         self.assertTrue(all(m == "GET" for m, _ in self.kl.wolania))
 
 
 class TestOdmowy(ZAtrapa):
     def test_zle_wejscie_bez_zadan(self):
-        for poz, kw in ((("garaz-spa", "publikuj"), {}), (("garaz-spa", "tresc"), {}),
-                        (("garaz-spa", "manifest"), {"statystyki": True})):
+        for poz, kw in ((("przyklad-spa", "publikuj"), {}), (("przyklad-spa", "tresc"), {}),
+                        (("przyklad-spa", "manifest"), {"statystyki": True})):
             with self.subTest(poz=poz):
                 self.kl.wolania.clear()
                 kod, _, err = self.wolaj(*poz, **kw)
@@ -211,15 +211,15 @@ class TestOdmowy(ZAtrapa):
 
     def test_brak_trafienia(self):
         self.assertEqual(self.wolaj("nie-ma")[0], 1)
-        kod, _, err = self.wolaj("garaz-spa", "tresc", "/nie-ma/")
+        kod, _, err = self.wolaj("przyklad-spa", "tresc", "/nie-ma/")
         self.assertEqual(kod, 1)
         self.assertIn("Nie znalazłem podstrony", err)
 
     def test_dwuznaczny_serwis(self):
         stare = self.kl.strony
-        self.kl.strony = lambda: [SERWIS, dict(SERWIS, id="drugi", slug="garaz-spa-kopia")]
+        self.kl.strony = lambda: [SERWIS, dict(SERWIS, id="drugi", slug="przyklad-spa-kopia")]
         try:
-            kod, _, err = self.wolaj("garazspa.pl")
+            kod, _, err = self.wolaj("przyklad-spa.test")
         finally:
             self.kl.strony = stare
         self.assertEqual(kod, 1)
@@ -227,9 +227,9 @@ class TestOdmowy(ZAtrapa):
 
     def test_404_z_organizacja(self):
         self.kl.pada = ("manifest", BladAPI("Not Found", kod=404))
-        kod, _, err = self.wolaj("garaz-spa", "manifest")
+        kod, _, err = self.wolaj("przyklad-spa", "manifest")
         self.assertEqual(kod, 1)
-        self.assertIn("Organizacji garaz-spa (404)", err)
+        self.assertIn("Organizacji przyklad-spa (404)", err)
 
 
 if __name__ == "__main__":

@@ -2491,13 +2491,13 @@ więc numeru, którym potem zaloguje się SMS-em.
   o 2FA.
 - Klucz dostępu jest przypięty do domeny SF, czyli do RP ID (domeny, do której przypina się klucz dostępu; tu host SF, np.
   `sales-forge.pl`). Po zmianie domeny SF każdy rejestruje klucz dostępu od nowa; hasło i kod działają dalej.
-  - **Panel pod subdomeną SF** (np. `https://stok-autera.sales-forge.pl`) działa od razu.
-  - **Panel pod domeną klienta** (np. `https://stok.autera.pl`) działa tylko wtedy, gdy ta domena jest na liście
+  - **Panel pod subdomeną SF** (np. `https://stok-przyklad.sales-forge.pl`) działa od razu.
+  - **Panel pod domeną klienta** (np. `https://stok.przyklad-dealer.test`) działa tylko wtedy, gdy ta domena jest na liście
     powiązanych adresów (mechanizm przeglądarek „Related Origin Requests”). SF publikuje tę listę pod
     `https://<host SF>/.well-known/webauthn` i akceptuje te adresy przy weryfikacji.
   - Listę ustawia się w konfiguracji serwera SF (zmienna `SF_WEBAUTHN_POWIAZANE_ORIGINY`), a nie w Organizacji. Klient
     prosi o to zespół SF.
-  - Przeglądarki honorują najwyżej 5 różnych domen na całe SF (np. `autera.pl` liczy się raz, ze wszystkimi
+  - Przeglądarki honorują najwyżej 5 różnych domen na całe SF (np. `przyklad-dealer.test` liczy się raz, ze wszystkimi
     subdomenami).
   - Wymagane przeglądarki: Chrome/Edge ≥ 128, Safari ≥ 18, Firefox ≥ 152. W starszych panel pokazuje „hasło + 2FA”.
   - Na domenie spoza listy przeglądarka nie zaproponuje klucza dostępu i zostaje „hasło + 2FA”.
@@ -2585,7 +2585,7 @@ Ustawienia (zgody, analityka, manifest, nawigacja: etap C) przyjdą później. P
 
 ```bash
 sf-kit --org garaz-spa strony                               # serwisy: domena, stron, ostatnie wydanie, w sieci, Twoje prawa
-sf-kit --org garaz-spa strony garaz-spa                     # karta serwisu (też domeną: garazspa.pl)
+sf-kit --org garaz-spa strony garaz-spa                     # karta serwisu (też po domenie serwisu)
 sf-kit --org garaz-spa strony garaz-spa podstrony           # ścieżka, tytuł, „SZKIC nowszy niż opublikowana”
 sf-kit --org garaz-spa strony garaz-spa tresc /blog/ --do blog.json   # bloki treści do pliku
 sf-kit --org garaz-spa strony garaz-spa wersje /blog/       # historia wersji: autor, notatka, kiedy opublikowana

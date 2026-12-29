@@ -24,7 +24,7 @@ from sf_kit import cli, strony_modul as sm
 from sf_kit.api import BladAPI, BrakOdpowiedzi
 
 SID = "56860bd2-8bab-480a-92ea-484abfd6b16a"
-SERWIS = {"id": SID, "slug": "garaz-spa", "nazwa": "Garaż SPA", "domena": "https://garazspa.pl"}
+SERWIS = {"id": SID, "slug": "przyklad-spa", "nazwa": "Przykład SPA", "domena": "https://przyklad-spa.test"}
 PODSTRONY = [{"id": "p-blog", "slug": "blog", "sciezka": "/blog/", "tytul": "Blog"}]
 STARE = [{"id": "b1", "typ": "hero", "pola": {"tytul": "A"}}, {"id": "b2", "typ": "tekst", "pola": {"tresc": "x"}}]
 PODGLAD = {"podsumowanie": {"wejdzie": 1, "bez_zmian": 11, "nowe": 0, "usuniete": 0},
@@ -113,7 +113,7 @@ class ZAtrapa(unittest.TestCase):
                        if hasattr(cli, "time") else None)
         cli.konfiguracja.wczytaj = lambda: SimpleNamespace(adres="https://sf.test")
         self.kl = Atrapa()
-        cli._klient_i_organizacja = lambda konf, args: (self.kl, SimpleNamespace(slug="garaz-spa"))
+        cli._klient_i_organizacja = lambda konf, args: (self.kl, SimpleNamespace(slug="przyklad-spa"))
         cli.asystent.znajdz_sprawe = lambda kl, nr: {"id": "t-77", "ticket_prefix": "GARAZ", "ticket_number": 77}
         import time
         self._sleep = time.sleep
@@ -132,7 +132,7 @@ class ZAtrapa(unittest.TestCase):
         return str(p)
 
     def wolaj(self, *poz, **kw):
-        a = dict(serwis="garaz-spa", akcja=None, cel=None, statystyki=False, do=None, json=False, org=None, z=None,
+        a = dict(serwis="przyklad-spa", akcja=None, cel=None, statystyki=False, do=None, json=False, org=None, z=None,
                  notatka=None, wersja=None, sprawa=None, o=None, potwierdzam=False, sucho=False, czekaj_s=60)
         a.update(dict(zip(("akcja", "cel"), poz)))
         a.update(kw)
@@ -237,9 +237,9 @@ class TestWydanie(ZAtrapa):
         tid, tresc = self.kl.wpisy[0]
         self.assertEqual(tid, "t-77")
         for fraza in ("nowe-2", "gotowa", "ZMIENIONA `/blog/`", "Poprzednie wydanie: `stare-1`", "przywroc-wydanie stare-1",
-                      "strony-garaz-spa-przed-wydaj"):
+                      "strony-przyklad-spa-przed-wydaj"):
             self.assertIn(fraza, tresc, fraza)
-        przed = list(Path(self._tmp.name).glob("strony-garaz-spa-przed-wydaj-*.json"))
+        przed = list(Path(self._tmp.name).glob("strony-przyklad-spa-przed-wydaj-*.json"))
         self.assertEqual(len(przed), 1)
 
     def test_504_to_nie_blad_polling(self):
@@ -320,7 +320,7 @@ class TestSF716(ZAtrapa):
         kod, _, err = self.wolaj("wydaj", sprawa="GARAZ-77")
         self.assertEqual(kod, 1)
         self.assertIn("właśnie się publikuje (wydanie trwa-7)", err)
-        self.assertIn("strony garaz-spa publikacje", err)
+        self.assertIn("strony przyklad-spa publikacje", err)
         self.assertEqual(self.kl.wpisy, [])
 
     def test_klucz_idempotencji_raz_na_wywolanie(self):
