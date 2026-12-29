@@ -41,6 +41,8 @@ POLA = ("nazwa", "relacja", "relacja_opis", "forma_zwrotu", "zwrot", "naglowek",
         "ustalono_dnia", "party_id")
 #: Tylko w profilu Organizacji (CHECK w SF).
 POLA_ORGANIZACJI = ("tryb_sprawdzania", "polityka_terminow")
+#: Pola dopiero z rewizją 622 (E13) — lustro `POLA_622` z E5; SF sprzed E13 odrzuca je kodem 422.
+POLA_622 = ("naglowek", "podpis", "styl", "kto_pisze", "zakazy", "przyklady", "tryb_sprawdzania", "polityka_terminow")
 #: Pola rozstrzygniętego profilu do wypisania (z warstwą z `zrodla`).
 POLA_ROZSTRZYGNIETE = ("forma_zwrotu", "zwrot", "naglowek", "podpis", "ton", "styl", "kto_pisze", "jezyk",
                        "kanal_preferowany", "kanaly_dozwolone", "tryb_sprawdzania", "polityka_terminow")
@@ -206,9 +208,18 @@ def zmiany_z_polecenia(args, obecny: dict | None, zakres: str) -> dict:
         zakazy = [] if getattr(args, "zastap_zakazy", False) else [dict(z) for z in obecny.get("zakazy") or []]
         zakazy = _usun_po_numerach(zakazy, getattr(args, "usun_zakaz", None) or [], aktywne_klucz="aktywny",
                                    opcja="--usun-zakaz")
-        znane = {_klucz_zakazu(z) for z in zakazy}
-        zakazy += [z for z in nowe_z if _klucz_zakazu(z) not in znane and not znane.add(_klucz_zakazu(z))]
-        zakazy += [{"id": i, "aktywny": False} for i in wylacz if i not in znane]
+        po_kluczu = {_klucz_zakazu(z): z for z in zakazy}
+        for z in nowe_z:
+            byly = po_kluczu.get(_klucz_zakazu(z))
+            if byly is None:
+                zakazy.append(z)
+                po_kluczu[_klucz_zakazu(z)] = z
+                continue
+            # Ten sam zakaz jeszcze raz = włącz wyłączony i weź nowy powód (bramka 74184e92), a nie „nic do zmiany”.
+            byly["aktywny"] = True
+            if z.get("powod"):
+                byly["powod"] = z["powod"]
+        zakazy += [{"id": i, "aktywny": False} for i in wylacz if i not in po_kluczu]
         if len(zakazy) > MAKS_ZAKAZOW:
             raise BladProfilu(f"zakazy: najwyżej {MAKS_ZAKAZOW} w jednej warstwie")
         zmiany["zakazy"] = zakazy
@@ -271,6 +282,14 @@ def roznice(obecny: dict | None, zmiany: dict) -> list[str]:
             nazwa = "reguła" if pole == "reguly" else "zakaz"
             linie += [f"{nazwa} +: {opis(x)}" for k, x in po.items() if k not in przed]
             linie += [f"{nazwa} −: {opis(x)}" for k, x in przed.items() if k not in po]
+            if pole == "zakazy":
+                for k, x in po.items():
+                    byl = przed.get(k)
+                    if byl is not None and x.get("fraza") and not byl.get("aktywny", True) and x.get("aktywny", True):
+                        linie.append(f"zakaz włączony: {opis(x)}")
+                    elif byl is not None and x.get("fraza") and byl.get("powod") != x.get("powod"):
+                        linie.append(f"zakaz „{x['fraza']}”, powód: {pokaz_wartosc(byl.get('powod'))} → "
+                                     f"{pokaz_wartosc(x.get('powod'))}")
     if "przyklady" in zmiany and list(obecny.get("przyklady") or []) != zmiany["przyklady"]:
         linie.append(f"przykłady: {pokaz_wartosc(obecny.get('przyklady'))} → {pokaz_wartosc(zmiany['przyklady'])}")
     return linie
@@ -284,7 +303,9 @@ def tylko_zmienione(obecny: dict | None, zmiany: dict) -> dict:
         if pole in ("reguly", "zakazy"):
             klucz, flaga = (_klucz_reguly, "aktywna") if pole == "reguly" else (_klucz_zakazu, "aktywny")
             stare = obecny.get(pole) or []
-            if [(klucz(x), x.get(flaga, True)) for x in wartosc] != [(klucz(x), x.get(flaga, True)) for x in stare]:
+            # Powód zakazu też jest zmianą — inaczej „ten sam zakaz z nowym powodem” = „nic do zmiany” (bramka 74184e92).
+            stan = lambda x: (klucz(x), x.get(flaga, True), x.get("powod") if pole == "zakazy" else None)  # noqa: E731
+            if [stan(x) for x in wartosc] != [stan(x) for x in stare]:
                 wynik[pole] = wartosc
         elif _pusty(obecny.get(pole)) != _pusty(wartosc):
             wynik[pole] = wartosc

@@ -4651,7 +4651,8 @@ def _profil_pokaz(klient: Klient, args, c, nadawca: dict | None) -> int:
         print(json.dumps(wynik, ensure_ascii=False, indent=2))
         return 0
     print("\n".join(pr.opis_rozstrzygnietego(wynik, kto=(nadawca or {}).get("nazwa"))))
-    if wynik.get("warstwa") in (None, "platforma", "organizacja") and c.email:
+    # Przy `dostep: brak` profil może istnieć, tylko go nie widać — nie podpowiadamy, że go nie ma (bramka 2bc2ebda).
+    if wynik.get("warstwa") in (None, "platforma", "organizacja") and c.email and wynik.get("dostep") != "brak":
         # Model SF-622 §2.4: osoba bez własnego profilu = piszesz wg Organizacji (albo platformy) i pytasz koordynatora.
         print(f"(Osoba nie ma własnego profilu — piszesz wg warstwy {wynik.get('warstwa') or 'platforma'}; zapytaj koordynatora; ustawia: "
               f"`{_jak_wolac()} profil {c.email} --naglowek \"…\"`)")
@@ -4693,7 +4694,8 @@ def _profil_ustaw(klient: Klient, args, c, nadawca: dict | None) -> int:
         if obecny:
             wynik = klient.profil_zmien(str(obecny["id"]), int(obecny["wersja"]), zmiany)
         else:
-            dane = {**zmiany, "zakres": c.zakres}
+            # `osoba` to domyślny zakres w E5, a SF sprzed E13 odrzuca nieznane pole `zakres` (422) — nie wysyłamy go.
+            dane = dict(zmiany) if c.zakres == "osoba" else {**zmiany, "zakres": c.zakres}
             if c.email:
                 dane["email"] = c.email
             if nadawca:
@@ -4703,6 +4705,11 @@ def _profil_ustaw(klient: Klient, args, c, nadawca: dict | None) -> int:
         print(f"Nie zapiszę: {_PROFIL_PO_E13}.", file=sys.stderr)
         return 1
     except BladAPI as blad:
+        if blad.kod == 422 and "extra_forbidden" in (blad.szczegoly or ""):
+            nowe = ", ".join(p for p in zmiany if p in pr.POLA_622) or "część pól"
+            print(f"Nie zapisałem profilu — ten SF nie zna jeszcze pól: {nowe}. {_PROFIL_PO_E13[0].upper()}{_PROFIL_PO_E13[1:]}. "
+                  "Dziś zapiszesz: formę, zwrot, ton, relację, język, kanały, reguły, notatki.", file=sys.stderr)
+            return 1
         print(f"Nie zapisałem profilu: {blad}", file=sys.stderr)
         if blad.kod == 409:
             print(f"Ktoś zmienił albo założył ten profil po Twoim odczycie — nic nie nadpisałem. Sprawdź: "

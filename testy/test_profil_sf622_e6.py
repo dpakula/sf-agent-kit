@@ -53,7 +53,7 @@ class TestPokazSECO(unittest.TestCase):
         self.assertIn("- Nagłówek: Hej Maia, [para]", out)
         self.assertIn("- Podpis: Klaudiusz (SECO) [para]", out)
         self.assertIn("- Forma: ty [organizacja]", out)
-        self.assertIn("- Styl: krótko, po ludzku [organizacja]", out)
+        self.assertIn("- Styl: konkretnie, z listą kroków [osoba]", out)    # trzy warstwy naraz (model §2.4)
         self.assertIn("- Zakazy: „Państwo” [organizacja]; „Szanowni” [organizacja]; „Dzień dobry” [para]", out)
         self.assertNotIn("zapytaj koordynatora", out)
 
@@ -64,6 +64,28 @@ class TestPokazSECO(unittest.TestCase):
         self.assertIn("- Zwrot (wołacz): Emilu [osoba]", out)
         self.assertIn("- Kto pisze: Damian; agenci szkicują [osoba]", out)
         self.assertNotIn("Dzień dobry", out)
+
+    def test_agata_do_mai_osoba_styl_z_osoby(self):
+        kod, out, _ = _wolaj(AtrapaSF(), "maia@seco.test")
+        self.assertEqual(kod, 0)
+        self.assertIn("- Nagłówek: Cześć Maia, [osoba]", out)
+        self.assertIn("- Styl: konkretnie, z listą kroków [osoba]", out)
+        self.assertIn("- Forma: ty [organizacja]", out)
+
+    def test_brak_dostepu_bez_podpowiedzi_ze_nie_ma_profilu(self):
+        a = AtrapaSF()
+        prawdziwe = a.__call__
+
+        def bez_dostepu(metoda, sciezka, **kw):
+            if "rozstrzygnij" in sciezka:
+                return {"email": "maia@seco.test", "dostep": "brak", "warstwa": "platforma", "forma_zwrotu": "pan_pani",
+                        "naglowek": "Dzień dobry,", "zrodla": {"forma_zwrotu": "platforma", "naglowek": "platforma"}}
+            return prawdziwe(metoda, sciezka, **kw)
+        kod, out, _ = _wolaj(mock.Mock(side_effect=bez_dostepu), "maia@seco.test")
+        self.assertEqual(kod, 0)
+        self.assertIn("UWAGA: brak dostępu", out)
+        self.assertNotIn("nie ma własnego profilu", out)
+        self.assertNotIn("zapytaj koordynatora", out)
 
     def test_nowa_osoba_organizacja_i_pytanie(self):
         kod, out, _ = _wolaj(AtrapaSF(), "nowy@seco.test", jako="klaudiusz-seco")
@@ -108,7 +130,7 @@ class TestUstaw(unittest.TestCase):
         kod, out, _ = _wolaj(a, "nowy@seco.test", naglowek="Cześć Jan,", forma="ty")
         self.assertEqual(kod, 0)
         self.assertEqual(a.zapisy, [("POST", "profile-komunikacji", {"naglowek": "Cześć Jan,", "forma_zwrotu": "ty",
-                                                                       "zakres": "osoba", "email": "nowy@seco.test"})])
+                                                                       "email": "nowy@seco.test"})])
 
     def test_nowa_para_post_z_nadawca(self):
         a = AtrapaSF()
@@ -122,6 +144,17 @@ class TestUstaw(unittest.TestCase):
         self.assertEqual(kod, 0)
         kod, out, _ = _wolaj(a, "maia@seco.test", jako="klaudiusz-seco")
         self.assertIn("- Zakazy: „Szanowni” [organizacja]; „Dzień dobry” [para]", out)
+
+    def test_ponowny_zakaz_wlacza_przez_patch(self):
+        a = AtrapaSF()
+        a._warstwa("para", "maia@seco.test", U_KSECO)["zakazy"][0]["aktywny"] = False
+        kod, out, _ = _wolaj(a, "maia@seco.test", jako="klaudiusz-seco", zakaz=["Dzień dobry :: Maia nie lubi"])
+        self.assertEqual(kod, 0)
+        self.assertNotIn("nic do zmiany", out)
+        self.assertIn("zakaz włączony: „Dzień dobry” — Maia nie lubi", out)
+        metoda, sciezka, cialo = a.zapisy[-1]
+        self.assertEqual((metoda, sciezka), ("PATCH", "profile-komunikacji/p-para"))
+        self.assertEqual(cialo["zakazy"], [{"id": "z-para-1", "fraza": "Dzień dobry", "aktywny": True, "powod": "Maia nie lubi"}])
 
     def test_409_nic_nie_nadpisane(self):
         a = AtrapaSF()
@@ -158,7 +191,30 @@ class TestPrzedE13(unittest.TestCase):
         kod, out, err = _wolaj(AtrapaSF(przed_e13=True), "emil@seco.test")
         self.assertEqual(kod, 0)
         self.assertIn("Warstwa osoba: emil@seco.test", out)
-        self.assertIn("naglowek: Cześć Emil,", out)
+        self.assertIn("zwrot: Emilu", out)
+        self.assertIn("etap E13", err)
+
+    def test_zapis_osoby_pola_612_dziala_a_622_jasna_odmowa(self):
+        a = AtrapaSF(przed_e13=True)
+        kod, out, _ = _wolaj(a, "nowy@seco.test", zwrot="Janie", ton="L2")
+        self.assertEqual(kod, 0)
+        self.assertEqual(a.zapisy, [("POST", "profile-komunikacji", {"zwrot": "Janie", "ton": "L2", "email": "nowy@seco.test"})])
+        kod, _, err = _wolaj(a, "nowy@seco.test", naglowek="Cześć Jan,")
+        self.assertEqual(kod, 1)
+        self.assertIn("nie zna jeszcze pól: naglowek", err)
+        self.assertIn("E13", err)
+
+    def test_kod_e5_bez_rewizji_503_tez_osoba_z_612(self):
+        a = AtrapaSF()
+        prawdziwe = a.__call__
+
+        def bez_rewizji(metoda, sciezka, **kw):
+            if "rozstrzygnij" in sciezka:
+                raise api.BladAPI("serwer (503)", kod=503, szczegoly='{"detail":"… (rewizja profile_komunikacji_622)."}')
+            return prawdziwe(metoda, sciezka, **kw)
+        kod, out, err = _wolaj(mock.Mock(side_effect=bez_rewizji), "emil@seco.test")
+        self.assertEqual(kod, 0)
+        self.assertIn("Warstwa osoba: emil@seco.test", out)
         self.assertIn("etap E13", err)
 
     def test_org_i_para_jasna_odmowa(self):
@@ -182,6 +238,36 @@ class TestCzysteFunkcje(unittest.TestCase):
         args = SimpleNamespace(**{**PUSTE, "przyklad": ["a", "b", "c", "d"]})
         with self.assertRaises(profil.BladProfilu):
             profil.zmiany_z_polecenia(args, None, "osoba")
+
+    def test_zakaz_ponownie_wlacza_wylaczony(self):
+        obecny = {"zakazy": [{"id": "z1", "fraza": "Szanowni", "aktywny": False, "powod": "korpo"}]}
+        args = SimpleNamespace(**{**PUSTE, "zakaz": ["szanowni"]})
+        zmiany = profil.zmiany_z_polecenia(args, obecny, "osoba")
+        self.assertEqual(zmiany["zakazy"], [{"id": "z1", "fraza": "Szanowni", "aktywny": True, "powod": "korpo"}])
+        self.assertFalse(obecny["zakazy"][0]["aktywny"])          # surowa warstwa z serwera nietknięta
+
+    def test_zakaz_z_nowym_powodem_bierze_powod(self):
+        obecny = {"zakazy": [{"id": "z1", "fraza": "Szanowni", "aktywny": True, "powod": "korpo"}]}
+        args = SimpleNamespace(**{**PUSTE, "zakaz": ["Szanowni :: klient prosił 12.12"]})
+        zmiany = profil.zmiany_z_polecenia(args, obecny, "osoba")
+        self.assertEqual(zmiany["zakazy"], [{"id": "z1", "fraza": "Szanowni", "aktywny": True,
+                                             "powod": "klient prosił 12.12"}])
+        args = SimpleNamespace(**{**PUSTE, "zakaz": ["Szanowni", "szanowni :: dubel"]})
+        zmiany = profil.zmiany_z_polecenia(args, None, "osoba")
+        self.assertEqual(zmiany["zakazy"], [{"fraza": "Szanowni", "aktywny": True, "powod": "dubel"}])
+
+    def test_zakaz_wlaczony_i_nowy_powod_to_zmiana_nie_nic(self):
+        stary = {"id": "z1", "fraza": "Szanowni", "aktywny": False, "powod": "korpo"}
+        obecny = {"zakazy": [stary]}
+        wl = profil.zmiany_z_polecenia(SimpleNamespace(**{**PUSTE, "zakaz": ["Szanowni"]}), obecny, "osoba")
+        self.assertEqual(profil.tylko_zmienione(obecny, wl), wl)
+        self.assertEqual(profil.roznice(obecny, wl), ["zakaz włączony: „Szanowni” — korpo"])
+        obecny = {"zakazy": [{**stary, "aktywny": True}]}
+        pw = profil.zmiany_z_polecenia(SimpleNamespace(**{**PUSTE, "zakaz": ["Szanowni :: nowy"]}), obecny, "osoba")
+        self.assertEqual(profil.tylko_zmienione(obecny, pw), pw)
+        self.assertEqual(profil.roznice(obecny, pw), ["zakaz „Szanowni”, powód: korpo → nowy"])
+        tak_samo = profil.zmiany_z_polecenia(SimpleNamespace(**{**PUSTE, "zakaz": ["Szanowni"]}), obecny, "osoba")
+        self.assertEqual(profil.tylko_zmienione(obecny, tak_samo), {})   # bez powodu = stary zostaje, nic do zmiany
 
     def test_slowniki_jak_e5(self):
         self.assertEqual(profil.FORMY_ZWROTU, ("ty", "wy", "pan", "pani", "panstwo", "pan_pani"))

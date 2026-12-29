@@ -6,7 +6,8 @@ Podstawia `Klient._wywolaj`: trasy `/profile-komunikacji/{rozstrzygnij,organizac
 POST (409 na zajęty klucz zakresu) i PATCH z `wersja` (409 przy niezgodnej). Rozstrzyganie jak w kontrakcie §4: para →
 osoba → organizacja → domyślny platformy, pole po polu, zakazy sumowane z gaszeniem `aktywny: false`. To NIE jest
 implementacja SF (ta jest w E5) — tylko tyle, ile potrzeba, żeby sprawdzić Kit od polecenia do wydruku.
-`przed_e13=True` = SF jak dziś na PROD: tylko trasy 612 (`/po-adresie`), reszta = `BrakTrasy` (404 Not Found).
+`przed_e13=True` = SF jak dziś na PROD (sprawdzone 29.12): trasy 612; „rozstrzygnij”, „organizacja” i „nadawcy” wpadają
+w `/{profil_id}` i dają 422 `uuid_parsing`, a pola 622 i `zakres` w zapisie — 422 `extra_forbidden`.
 """
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ import json
 import urllib.parse
 import uuid
 
-from sf_kit import api
+from sf_kit import api, profil
 
 U_KSECO = "11111111-1111-4111-8111-111111111111"
 U_AGATA = "22222222-2222-4222-8222-222222222222"
@@ -37,7 +38,7 @@ def warstwy_seco() -> list[dict]:
          "naglowek": "Cześć Emil,", "zwrot": "Emilu", "kto_pisze": "Damian; agenci szkicują",
          "zakazy": [], "reguly": [], "przyklady": []},
         {"id": "p-maia", "zakres": "osoba", "email": "maia@seco.test", "nadawca_user_id": None, "wersja": 1,
-         "naglowek": "Cześć Maia,", "zakazy": [], "reguly": [], "przyklady": []},
+         "naglowek": "Cześć Maia,", "styl": "konkretnie, z listą kroków", "zakazy": [], "reguly": [], "przyklady": []},
         {"id": "p-para", "zakres": "para", "email": "maia@seco.test", "nadawca_user_id": U_KSECO, "wersja": 1,
          "naglowek": "Hej Maia,", "podpis": "Klaudiusz (SECO)",
          "zakazy": [{"id": "z-para-1", "fraza": "Dzień dobry", "aktywny": True}], "reguly": [], "przyklady": []},
@@ -52,7 +53,8 @@ class AtrapaSF:
 
     # — pomocnicze ——————————————————————————————————————————————————————————————————————————
     def _brak_trasy(self, sciezka):
-        raise api.BrakTrasy(f"ten serwer SF nie zna trasy {sciezka} (404 Not Found)", kod=404, szczegoly='{"detail":"Not Found"}')
+        raise api.BladAPI(f"wysłałem coś w złym kształcie (GET /{sciezka}, 422)", kod=422, szczegoly=json.dumps(
+            {"detail": [{"type": "uuid_parsing", "loc": ["path", "profil_id"], "msg": "Input should be a valid UUID"}]}))
 
     def _warstwa(self, zakres, email=None, nadawca=None):
         return next((w for w in self.warstwy if w["zakres"] == zakres and w.get("email") == email
@@ -89,8 +91,11 @@ class AtrapaSF:
         url = urllib.parse.urlparse(sciezka)
         q = dict(urllib.parse.parse_qsl(url.query))
         sciezka_bez = url.path
-        if self.przed_e13 and sciezka_bez != "profile-komunikacji/po-adresie":
+        if self.przed_e13 and sciezka_bez.rsplit("/", 1)[-1] in ("rozstrzygnij", "organizacja", "nadawcy"):
             self._brak_trasy(sciezka_bez)
+        if self.przed_e13 and cialo and any(k in cialo for k in (*profil.POLA_622, "zakres", "nadawca_user_id")):
+            raise api.BladAPI("wysłałem coś w złym kształcie (422)", kod=422, szczegoly=json.dumps(
+                {"detail": [{"type": "extra_forbidden", "loc": ["body", "naglowek"]}]}))
         if metoda == "GET" and sciezka_bez == "profile-komunikacji/nadawcy":
             return {"items": copy.deepcopy(NADAWCY)}
         if metoda == "GET" and sciezka_bez == "profile-komunikacji/rozstrzygnij":
@@ -104,7 +109,7 @@ class AtrapaSF:
             w = self._warstwa("osoba", q.get("email"))
             if not w:
                 raise api.BladAPI("nie ma takiego obiektu (404)", kod=404)
-            return copy.deepcopy(w)
+            return {k: v for k, v in copy.deepcopy(w).items() if not (self.przed_e13 and k in profil.POLA_622)}
         if metoda == "GET" and sciezka_bez == "profile-komunikacji":
             items = [w for w in self.warstwy if (not q.get("zakres") or w["zakres"] == q["zakres"])
                      and (not q.get("nadawca") or w.get("nadawca_user_id") == q["nadawca"])
@@ -112,6 +117,7 @@ class AtrapaSF:
             return {"items": copy.deepcopy(items), "total": len(items)}
         if metoda == "POST" and sciezka_bez == "profile-komunikacji":
             self.zapisy.append((metoda, sciezka_bez, copy.deepcopy(cialo)))
+            cialo = {"zakres": "osoba", **cialo}                      # domyślny zakres jak w E5 (`ProfilCreate`)
             if self._warstwa(cialo["zakres"], cialo.get("email"), cialo.get("nadawca_user_id")):
                 raise api.Konflikt("ktoś zmienił ten obiekt przed tobą (POST …, 409).", kod=409)
             nowy = {"id": str(uuid.uuid4()), "wersja": 1, "email": None, "nadawca_user_id": None, "zakazy": [],

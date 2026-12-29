@@ -536,17 +536,33 @@ class Klient:
 
     # ── profil komunikacji (ADVERTPR-612 → SF-622 warstwy) ───────────────────
 
+    def _profil_trasa_622(self, sciezka: str):
+        """GET trasy z E5. SF sprzed E13 ma `/profile-komunikacji/{profil_id}`, więc „rozstrzygnij”, „organizacja” i „nadawcy”
+        bierze za identyfikator i odpowiada 422 `uuid_parsing`, a NIE 404 (sprawdzone na PROD 29.12). Kod E5 bez rewizji
+        622 = 503. W obu wypadkach to brak trasy, nie zły kształt żądania."""
+        try:
+            return self._wywolaj("GET", sciezka)
+        except BrakTrasy:
+            raise
+        except BladAPI as blad:
+            tresc = blad.szczegoly or ""
+            if (blad.kod == 422 and "uuid_parsing" in tresc and "profil_id" in tresc) or \
+                    (blad.kod == 503 and "profile_komunikacji_622" in tresc):
+                raise BrakTrasy(f"ten serwer SF nie ma jeszcze warstw profilu (GET /{sciezka.split('?')[0]}, {blad.kod})",
+                                kod=404, szczegoly=tresc) from None
+            raise
+
     def profil_rozstrzygnij(self, email: str | None, nadawca: str | None = None) -> dict:
         """`GET /profile-komunikacji/rozstrzygnij` — profil pole po polu z warstwą przy każdym polu. Bez `email` =
         warstwa Organizacji; `nadawca` (uuid) domyślnie = konto wołającego. Bez dostępu: domyślny, `dostep: brak`."""
         parametry = {k: v for k, v in (("email", email), ("nadawca", nadawca)) if v}
         sciezka = "profile-komunikacji/rozstrzygnij" + ("?" + urllib.parse.urlencode(parametry) if parametry else "")
-        return self._wywolaj("GET", sciezka)
+        return self._profil_trasa_622(sciezka)
 
     def profil_organizacji(self) -> dict | None:
         """Surowa warstwa Organizacji albo None (404 „nie ma jeszcze profilu”). Brak trasy (`BrakTrasy`) leci dalej."""
         try:
-            return self._wywolaj("GET", "profile-komunikacji/organizacja")
+            return self._profil_trasa_622("profile-komunikacji/organizacja")
         except BrakTrasy:
             raise
         except BladAPI as blad:
@@ -556,7 +572,7 @@ class Klient:
 
     def profil_nadawcy(self) -> list[dict]:
         """`GET /nadawcy` — konta, które mogą być nadawcą pary (członkowie ∪ flota), bez adresów e-mail."""
-        odp = self._wywolaj("GET", "profile-komunikacji/nadawcy")
+        odp = self._profil_trasa_622("profile-komunikacji/nadawcy")
         return list(odp.get("items") or []) if isinstance(odp, dict) else []
 
     def profile(self, *, q: str = "", zakres: str | None = None, nadawca: str | None = None,

@@ -12,6 +12,11 @@ Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z
 - Przeniesione z gałęzi 612 borysa (`kontakt pokaz|ustaw`, e9a7b8c), rozszerzone o model v1.1 i kontrakt API v1.0
   SF-622 (API: E5 `borys/sf622-e5-api`). Do wdrożenia E13 w SF działa tylko profil osoby (trasa 612) — Kit mówi to
   wprost; org i para kończą się jasną odmową. Migracja LUDZIE.md (`kontakt migruj`) — w E14/E16, nie tutaj.
+- r2 (bramka 74184e92 / 2bc2ebda): rezerwa przed E13 działa na żywym SF. Dzisiejszy SF odpowiada na „rozstrzygnij”
+  422 `uuid_parsing` (trasa `/{profil_id}`), nie 404, a kod E5 bez rewizji 622 odpowiada 503. Oba przypadki Kit
+  traktuje jak brak trasy. Nowa osoba bez pola `zakres`. Pola 622 przed E13 dają jasne „czekają na E13” zamiast 422.
+  Ponowny `--zakaz` włącza wyłączony zakaz i bierze nowy powód, zamiast „nic do zmiany”. Przy `dostep: brak` Kit nie
+  podpowiada już, że osoba nie ma profilu. Atrapa SECO ma styl Mai z warstwy osoby, więc widać trzy warstwy naraz.
 
 ## 0.25.31 (wydanie, data = dzień tagu) — kody „SF-4 E6: …” w zależnościach, `zadanie --tytul` (SF-779)
 
