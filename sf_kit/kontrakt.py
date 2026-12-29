@@ -1,5 +1,6 @@
 """Co dana operacja potrafi i jakich pól wymaga — wiedza, którą Kit niesie ze sobą.
 
+v0.6.1 (29.12.2026) - APro Agents / cezary-dpakula · SF-780: `wiedza` wskazuje `sf-kit kb dodaj|edytuj`
 v0.6 (18.09.2026) - APro Agents / borys-sf
 
 PO CO TEN PLIK ISTNIEJE
@@ -324,8 +325,9 @@ CZEGO_NIE_MA: dict[str, str] = {
     "plany": "plany i cele: trasy istnieją, Kit ich jeszcze nie obsługuje — "
              "świadomie, ADVERTPR-879.",
     "wiedza": "odczyt Bazy wiedzy: `sf-kit szukaj FRAZA --zrodla kb` (po słowach) albo `--wektorowo` (po znaczeniu); "
-              "trasy `/knowledge/documents*` SĄ i klucz API je czyta. Zapisu dokumentów (`POST/PATCH`) Kit jeszcze "
-              "nie obsługuje.",
+              "zapis: `sf-kit kb dodaj TYTUŁ --plik X.md` (kontrola dubla tytułu, domyślnie szkic) i "
+              "`sf-kit kb edytuj ID|TYTUŁ --plik X.md | --dopisz-na-poczatku TEKST` (kopia przed, odczyt po; SF-780). "
+              "Trasy `POST/PATCH /knowledge/documents` wymagają `knowledge:write`; usuwania i reindeksu Kit nie obsługuje.",
 }
 
 

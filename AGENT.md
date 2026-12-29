@@ -1122,7 +1122,7 @@ jest droższy od odmowy, bo przyczyny szuka się potem w zupełnie innym miejscu
 
 ```bash
 sf-kit kontrakt opinie          # → „trasy są, Kit ich nie obsługuje; bez modułu Opinie SF daje 404"
-sf-kit kontrakt wiedza          # → „czytaj: sf-kit szukaj --zrodla kb; zapisu Kit nie obsługuje"
+sf-kit kontrakt wiedza          # → „czytaj: sf-kit szukaj --zrodla kb; zapis: sf-kit kb dodaj|edytuj (SF-780)"
 sf-kit kontrakt niezobaczone    # → „403 dla klucza jest zamierzone, nie usterka"
 sf-kit kontrakt plany           # → „trasy istnieją, Kit ich jeszcze nie obsługuje"
 ```
@@ -2886,6 +2886,43 @@ sf-kit --org ergonomica kurs <uuid> --slajdy 1-3 --json      # to samo jako JSON
   `training:manage` albo owner/admin Organizacji; bez niego 403 i zdanie, co nadać. Kit **nie** czyta
   `/training/courses/{id}/play` — odtwarzacz zapisuje wołającego na kurs jako uczestnika.
 - Kody: 0 odczyt, 1 SF odmówił albo nie ma kursu, 2 złe argumenty albo niejednoznaczny tytuł (bez dalszych zapytań).
+
+### 10o. Zapis Bazy wiedzy — `sf-kit kb dodaj | edytuj` (SF-780)
+
+Nowa wiedza o SF trafia do Bazy wiedzy w tej samej turze (reguła Damiana z 08.12: definicja równolegle w KB, Kicie
+i dokumentacji API) — bez ręcznego API. Odczyt bez zmian: `sf-kit szukaj FRAZA --zrodla kb`.
+
+```bash
+sf-kit --org sf kb dodaj "Słownik SalesForge: Strona · Serwis · Deck" --plik slownik.md --sprawa SF-623   # szkic
+sf-kit --org sf kb dodaj "FAQ: Kit a Baza wiedzy" --plik faq.md --rodzaj faq --opublikuj --sucho          # próba
+sf-kit --org sf kb edytuj 6fa9c340 --plik slownik-v2.md                                                    # nowa treść
+sf-kit --org sf kb edytuj 44559d98 --dopisz-na-poczatku "> **Słownik pojęć:** … obowiązuje słownik."      # odsyłacz
+sf-kit --org sf kb edytuj "Słownik SalesForge: Strona · Serwis · Deck" --opublikuj                          # szkic → opublikowany
+```
+
+- **Dubel tytułu:** serwer go NIE pilnuje (doklei przyrostek do sluga i założy drugi dokument), więc pilnuje Kit.
+  Przed `dodaj` szuka dokumentu o tym samym tytule (bez wielkości liter i nadmiarowych spacji, także szkice,
+  archiwum i dokumenty po ważności). Jest = **kod 2, nic nie zapisane**, id istniejącego i gotowe `kb edytuj`.
+  Dokumentu, którego Twój klucz nie widzi (ACL tagów), Kit nie złapie. Ta sama kontrola przy `edytuj --tytul`.
+- **Status:** `dodaj` zakłada **szkic**; publikacja tylko jawnie: `--opublikuj` (przy `dodaj` albo `edytuj`).
+- **Rodzaj:** `--rodzaj` z listy SF (`brochure`, `bulletin`, `price_list`, `faq`, `objection_script`, `tech_spec`,
+  `competitor_intel`); Kit domyślnie `tech_spec` (serwer sam dałby `brochure`).
+- **`--sprawa`:** schemat dokumentu KB **nie ma pola sprawy**, więc Kit dopisuje link do sprawy (z `?org=`) na końcu
+  treści: `---` i `Sprawa: [SF-623](…)`. Drugi raz ta sama sprawa = bez zmian.
+- **`edytuj`:** dokument po pełnym id, początku id (≥ 8 znaków) albo dokładnym tytule; kilka trafień = kod 2 z listą.
+  `--plik` zastępuje treść (Markdown, `body`), `--dopisz-na-poczatku TEKST` wstawia JEDNĄ linię i pustą linię nad
+  treścią (drugi raz ta sama linia = bez zmian), `--tytul`, `--rodzaj`, `--opublikuj`. Wysyłane są **tylko pola,
+  które się zmieniają**. Brak zmian = nic nie wysłane.
+- **Kopia przed zmianą:** przed PATCH cały dokument (tak, jak go oddał SF) ląduje w
+  `<katalog konfiguracji Kita>/kopie-kb/<id>-<RRRRMMDDTGGMMSS>.json`; ścieżka jest na wyjściu. Bez kopii nie ma PATCH.
+- **Odczyt po zapisie:** po POST/PATCH Kit czyta dokument i porównuje wysłane pola. Rozjazd = kod 1 z nazwami pól.
+- **`--sucho`:** kontrola dubla i opis zmian (linie i znaki treści, pozostałe pola) — bez kopii i bez zapisu.
+- **Uprawnienie:** `knowledge:write` w Organizacji; bez niego 403 i zdanie, co nadać. Brak odpowiedzi SF przy zapisie =
+  „nie wiem, czy się zapisało” — sprawdź `--sucho` przed ponowieniem (ponowiony `dodaj` i tak zatrzyma się na dublu).
+- Dokument z treścią tylko w blokach (`blocks`): Kit zmienia wyłącznie `body` i mówi to wprost; bloki zostają.
+- Nie ma (świadomie): usuwania dokumentu, reindeksu, tagów i ACL — to panel Bazy wiedzy.
+- Kody: 0 zapisane / bez zmian / `--sucho`, 1 SF odmówił, brak dokumentu albo rozjazd po zapisie, 2 złe argumenty,
+  dubel tytułu albo niejednoznaczne wskazanie.
 
 ### 11. Ograniczenia wersji 0.11
 

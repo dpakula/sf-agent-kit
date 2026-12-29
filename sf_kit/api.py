@@ -701,6 +701,30 @@ class Klient:
         odp = self._wywolaj("GET", f"shop/products/{urllib.parse.quote(produkt_id, safe='')}")
         return odp if isinstance(odp, dict) else {}
 
+    def dokumenty_kb(self, *, q: str | None = None, limit: int = 200, offset: int = 0) -> list:
+        """`GET /knowledge/documents` (SF-780) — dokumenty KB widoczne dla klucza, także szkice, archiwum i po
+        ważności (`include_expired`); `q` = każde słowo w tytule/treści. `limit` ≤ 200."""
+        parametry = {"include_expired": "true", "limit": max(1, min(int(limit), 200)), "offset": max(0, int(offset))}
+        if q:
+            parametry["q"] = q
+        odp = self._wywolaj("GET", f"knowledge/documents?{urllib.parse.urlencode(parametry)}")
+        return odp if isinstance(odp, list) else []
+
+    def dokument_kb(self, dokument_id: str) -> dict:
+        """`GET /knowledge/documents/{id}` (SF-780) — cały dokument (`body`, `blocks`, status, rodzaj)."""
+        odp = self._wywolaj("GET", f"knowledge/documents/{urllib.parse.quote(dokument_id, safe='')}")
+        return odp if isinstance(odp, dict) else {}
+
+    def dodaj_dokument_kb(self, cialo: dict) -> dict:
+        """`POST /knowledge/documents` (SF-780; `knowledge:write`). Serwer NIE pilnuje dubla tytułu — robi to Kit."""
+        odp = self._wywolaj("POST", "knowledge/documents", cialo=cialo)
+        return odp if isinstance(odp, dict) else {}
+
+    def popraw_dokument_kb(self, dokument_id: str, cialo: dict) -> dict:
+        """`PATCH /knowledge/documents/{id}` (SF-780; `knowledge:write`) — tylko podane pola."""
+        odp = self._wywolaj("PATCH", f"knowledge/documents/{urllib.parse.quote(dokument_id, safe='')}", cialo=cialo)
+        return odp if isinstance(odp, dict) else {}
+
     def kursy_szkolen(self) -> list:
         """`GET /admin/training/courses?status=all` (SF-776) — lista kursów Organizacji z metadanymi, także szkice
         i zarchiwizowane. Panel autora: `training:manage` albo owner/admin; inaczej 403."""

@@ -2,6 +2,19 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## Niewydane — `sf-kit kb dodaj | edytuj`: zapis Bazy wiedzy (SF-780)
+
+- Nowe `sf-kit kb dodaj TYTUŁ --plik X.md [--rodzaj] [--sprawa] [--opublikuj] [--sucho]`: dokument Bazy wiedzy
+  (`POST /knowledge/documents`). Przed zapisem kontrola dubla tytułu (bez wielkości liter i spacji, także szkice,
+  archiwum, po ważności) — serwer jej nie robi; dubel = kod 2 i podpowiedź `kb edytuj`. Domyślnie szkic,
+  `--opublikuj` jawnie. Po zapisie odczyt i porównanie wysłanych pól.
+- Nowe `sf-kit kb edytuj ID|TYTUŁ [--plik] [--dopisz-na-poczatku TEKST] [--tytul] [--rodzaj] [--sprawa] [--opublikuj]
+  [--sucho]` (`PATCH`): kopia całego dokumentu przed zmianą (`kopie-kb/` w katalogu Kita), tylko zmienione pola,
+  odczyt po zapisie; `--dopisz-na-poczatku` = jedna linia odsyłacza nad treścią (drugi raz bez zmian).
+- `--sprawa`: schemat KB nie ma pola sprawy, więc link do sprawy idzie na koniec treści (raz).
+- `sf-kit kontrakt wiedza` wskazuje nowe polecenia zamiast „zapisu Kit nie obsługuje”.
+- Dokumentacja: AGENT.md § 10o, przegląd poleceń (linia modułów treści).
+
 ## 0.25.31 (wydanie, data = dzień tagu) — kody „SF-4 E6: …” w zależnościach, `zadanie --tytul` (SF-779)
 
 - `sf-kit nastepne` (zależności `[czeka: …]` / „Zależy od:”) rozpoznaje kod zadania także w tytule z prefiksem numeru
