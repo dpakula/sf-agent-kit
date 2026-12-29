@@ -2340,7 +2340,8 @@ czyta z SF, a polecenie zostaje takie samo. Kody wyjścia:
 
 `sf-kit pomoc pojazdy`. Stok, czyli auta dostępne w salonach dealera: **od ręki** i **w drodze**. Dane pochodzą
 z systemu salonu (CRM, dziś Autobahn): SF pobiera je regularnie do swoich tabel, a Kit czyta tabele SF, nie CRM.
-W wyniku nie ma VIN-u ani danych klientów. Serwis to nazwa stoku, dziś jedna: `baic-fixforum`.
+Odczyt z CRM idzie domyślnie co 30 minut (na karcie źródła da się ustawić od 10 do 1440 minut), a SF trzyma gotową
+odpowiedź do 5 minut. W wyniku nie ma VIN-u ani danych klientów. Serwis to nazwa stoku, dziś jedna: `baic-fixforum`.
 
 **Rezerwacji dziś w stoku nie ma:** CRM ich nie przekazuje, więc status `rezerwacja` czeka na dane. Przy pytaniu
 o rezerwacje mów „brak danych o rezerwacjach”, a nie „0 rezerwacji”.
@@ -2356,6 +2357,16 @@ sf-kit --org autera pojazdy baic-fixforum --json              # pełna odpowied�
 `--paliwo` przyjmuje wartości z danych, np. `Benzynowy`, `Hybrydowy HEV`, `Hybrydowy MHEV` (podsumowanie
 `--agregaty` pokazuje, jakie są). `--strona N` to kolejne `--limit` aut.
 
+**Cena.** W tej sekcji są trzy słowa i każde znaczy co innego:
+- **cena katalogowa**: cena detaliczna brutto auta z CRM;
+- **cena ofertowa**: cena promocyjna brutto z CRM; ma ją tylko część aut;
+- **cena aktualna**: cena ofertowa, a gdy auto jej nie ma, cena katalogowa. To ją Kit pokazuje przy aucie; przy
+  promocji dopisuje w nawiasie cenę katalogową, np. `74 900 zł (katalog 84 900 zł)`.
+
+`--cena-do` filtruje po **cenie aktualnej**: auto z promocją łapie się po cenie ofertowej. Ceny od–do przy modelach
+w `--agregaty` też są liczone z ceny aktualnej. **„Z ceną ofertową: N”** w `--agregaty` to liczba aut (po filtrach),
+które mają cenę ofertową, czyli są w promocji. Ceny dealera i marży SF nie pobiera z CRM.
+
 **Organizacja (`--org`) ma znaczenie.** Stok czyta:
 - członek Organizacji, do której należy źródło stoku (stok BAIC: fixforum);
 - członek Organizacji, której właściciel albo administrator Organizacji źródła udostępnił stok (stok BAIC: autera).
@@ -2363,17 +2374,22 @@ sf-kit --org autera pojazdy baic-fixforum --json              # pełna odpowied�
 W każdym innym przypadku SF zwraca **404**, tak samo jak dla nieznanego serwisu. Przy 404 najpierw sprawdź `--org`.
 
 **Jak czytać wynik:**
-- **„stan na”** to ostatni udany odczyt z CRM, **w czasie UTC**. Klientowi podawaj czas polski (zimą +1 h, latem
-  +2 h). „DANE NIEAKTUALNE” znaczy, że od dłuższego czasu nie było udanego odczytu, więc powiedz to klientowi.
-- **Rocznik** podajemy tak, jak jest w CRM. Nie zawsze zgadza się z oznaczeniem „PY” w nazwie wersji, więc nie
-  przeliczaj go i nie poprawiaj.
+- **„stan na”** to koniec ostatniego udanego odczytu z CRM. Kit pokazuje go **w czasie polskim**, np.
+  `29.12.2026 18:05`, więc można go podać klientowi wprost.
+- **„DANE NIEAKTUALNE”** pojawia się, gdy od ostatniego udanego odczytu minęło ponad 30 minut albo udanego odczytu nie
+  było wcale. Powiedz to klientowi.
+- **Statusy** w `--agregaty` mają nazwy z SF: „Dostępny od ręki”, „W drodze do salonu”, „Zarezerwowany”. Auta
+  „Zamówione” (dla klienta, demo, użytek własny) nie są stokiem na sprzedaż i nie ma ich w wyniku.
+- **Rocznik** to rok modelowy z CRM, podawany tak, jak jest w CRM. Nie wynika z oznaczenia „PY” w nazwie wersji. Przykład
+  z danych CRM: „3 Luxury_PY26” ma rocznik 2025, a „BAIC 7 Luxury Comfort PY26” rocznik 2026. Dlatego nie przeliczaj go
+  i nie poprawiaj. `--rocznik` filtruje po tym samym roku modelowym.
 - **Nazwa wersji** przychodzi z CRM (np. „3 Luxury_PY26”). Klientowi mów po ludzku, np. „BAIC 3 Luxury”. Kod
   w nawiasie na końcu linii (np. `[0fd7a9ac]`) to identyfikator auta w SF, nie dla klienta.
 - Zdjęcia to zdjęcia modelu, nie egzemplarza.
 - **„Źródło nie podaje”** wymienia, czego wynik nie zawiera i dlaczego (np. VIN ukryty celowo, moc i termin
   przyjazdu niedostępne). Tych wartości nie zgaduj.
 - W `--json`:
-  - `stan_na` (UTC);
+  - `stan_na` w czasie UTC (ISO; tylko wynik tekstowy przelicza go na czas polski);
   - `nieaktualne` (`true` = napis „DANE NIEAKTUALNE”);
   - `brak_w_zrodle` (= „Źródło nie podaje”).
 
@@ -2474,7 +2490,7 @@ więc numeru, którym potem zaloguje się SMS-em.
 - `POST /auth/devices/trust {device_id, device_name}` daje sesję odnawianą przez 90 dni, przypiętą do tego urządzenia.
 - Najwyżej 10 urządzeń na konto; jedenaste dostaje 409 (najpierw usuń stare). `GET /auth/devices` pokazuje listę.
 - `DELETE /auth/devices/{id}` wylogowuje to urządzenie ze wszystkich jego sesji. To przycisk na zgubiony telefon.
-- PIN do odblokowania ekranu (4–6 cyfr) da się ustawić tylko na zaufanym urządzeniu.
+- PIN do odblokowania ekranu (4–6 cyfr) da się ustawić tylko na zaufanym urządzeniu. Szczegóły: „Blokada sesji” niżej.
 - `GET /auth/sessions`, `DELETE /auth/sessions/{id}`, `POST /auth/logout-all`.
 - Token odświeżenia jest jednorazowy. Ponowne użycie starego (np. skradzionego) unieważnia **wszystkie** sesje konta.
 
@@ -2507,15 +2523,34 @@ więc numeru, którym potem zaloguje się SMS-em.
 #### Blokada sesji: 423 Locked
 
 - Co to jest: blokada **po stronie serwera**, na każdej trasie panelu, także `/auth/refresh`. Zakłada się:
-  - po bezczynności;
+  - po bezczynności (progi niżej);
   - ręcznie („zablokuj ekran”, `POST /api/v1/auth/lock`);
   - przy zmianie hasła, wtedy na wszystkich urządzeniach konta poza bieżącym.
+- **Po ilu minutach bezczynności pada 423:**
+  - na **zaufanym urządzeniu** po progu z ustawień konta (Bezpieczeństwo → „Blokada aplikacji”): domyślnie 7 dni
+    (10 080 minut). W panelu do wyboru od 1 godziny do 31 dni, przez API (`applock_idle_minutes`) od 1 minuty
+    do 31 dni;
+  - na **urządzeniu niezaufanym** zawsze po 5 minutach. Tego nie da się zmienić.
+  - Próg dla bieżącego urządzenia podaje `GET /api/v1/auth/me/app-lock` (`effective_idle_ms`, w milisekundach).
+    Liczy się czas od ostatniego żądania panelu (odpytywanie w tle z nagłówkiem `X-SF-Tlo: 1` się nie liczy)
+    i od ostatniego logowania konta.
+  - Serwer sam wykrywa bezczynność tylko na urządzeniu, które wysyła nagłówek `X-SF-Urzadzenie` (panel wysyła go po
+    „Zaufaj temu urządzeniu”). Gdzie indziej ekran blokuje panel: po progu woła `POST /auth/lock`.
 - **423 to nie 401.** Panel nie wylogowuje ani nie czyści sesji, tylko pokazuje ekran odblokowania.
-- Odblokowanie:
-  - `POST /api/v1/auth/unlock` (hasło);
-  - `/auth/unlock-pin` (PIN, tylko zaufane urządzenie);
-  - `/auth/unlock-kod/wyslij` + `/auth/unlock-kod` (kod);
+- **PIN** to PIN serwerowy konta na jednym urządzeniu (4–6 cyfr). Ustawia go sam człowiek w Bezpieczeństwo → „Ustaw
+  PIN” albo przez `PUT /api/v1/auth/pin`. Działa tylko na zaufanym urządzeniu. Ustawienie wymaga świeżego
+  uwierzytelnienia: hasło w tym samym żądaniu albo logowanie lub odblokowanie na tym urządzeniu z ostatnich 5 minut.
+  SF trzyma PIN po swojej stronie; to nie jest PIN telefonu. Seria 5 złych prób blokuje PIN na czas (od 1 minuty do 1 godziny),
+  a szósta seria na stałe, do odblokowania inną metodą.
+- Metody odblokowania (`GET /api/v1/auth/lock` podaje w `metody` te, które ma dane konto na tym urządzeniu):
+  - `pin`: `POST /api/v1/auth/unlock-pin` (gdy PIN jest ustawiony na zaufanym urządzeniu);
+  - `passkey`: zalogowanie kluczem dostępu (gdy konto ma klucz dostępu);
+  - `haslo`: `POST /api/v1/auth/unlock` (gdy konto ma hasło);
+  - `kod` i `kod_sms`: `POST /api/v1/auth/unlock-kod/wyslij {kanal: "email"|"sms"}`, potem `POST /api/v1/auth/unlock-kod
+    {kod}`. E-mail tylko dla konta z prawdziwym adresem. SMS tylko, gdy numer konta jest potwierdzony, a Organizacja
+    pozwala na kody SMS-em i nie wyczerpała limitu. Kod z ekranu blokady nie zaloguje w innej przeglądarce;
   - pełne logowanie: każde udane zalogowanie odblokowuje urządzenie, z którego się zalogowano.
+- Po zmianie hasła tamto urządzenie odblokuje tylko nowe hasło (inne metody znikają z listy).
 - Próby hasła liczy wspólny licznik z logowaniem.
 - **Klucz API (Kit, agenci) blokady nie dotyczy.** 423 dostaje tylko token panelu.
 

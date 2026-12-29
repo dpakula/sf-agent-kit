@@ -1,5 +1,6 @@
 """SF-751 — `sf-kit pojazdy <serwis>`: stok aut z CRM dealera (0.25.11).
 
+v1.1.0 (29.12.2026) - APro Agents / arek-sf · G4 czas polski w „stan na”, G7 statusy agregatów po ludzku, pomoc G2/G6/H5/H6
 v1.0.0 (24.12.2026) - APro Agents / arek-sf
 
 CZEGO PILNUJĘ
@@ -112,8 +113,49 @@ class TestWynik(ZAtrapa):
         kod, wyj, _ = self.wolaj(agregaty=True)
         self.assertIn("DANE NIEAKTUALNE", wyj)
         self.assertIn("BAIC 3: 163 · 7 · 156 · 0 · 74 900 zł–84 900 zł", wyj)
-        self.assertIn("LUBLIN · w_drodze: 61", wyj)
+        self.assertIn("LUBLIN · W drodze do salonu: 61", wyj)
         self.assertNotIn("Dalej", wyj)
+
+    def test_agregaty_statusy_po_ludzku_G7(self):
+        """Etykiety jak SF `pojazdy.ETYKIETY_STATUSU` (po kluczach API `stok.STATUSY`); surowy klucz nie wychodzi."""
+        agg = {**AGG, "status": [{"klucz": "w_drodze", "ile": 241}, {"klucz": "od_reki", "ile": 60},
+                                 {"klucz": "rezerwacja", "ile": 1}],
+               "salon_status": [{"klucz": "LUBLIN · od_reki", "salon": "LUBLIN", "status": "od_reki", "ile": 7}]}
+        self.klient.odp = {**ODP, "agregaty": agg}
+        _, wyj, _ = self.wolaj(agregaty=True)
+        self.assertIn("Status: W drodze do salonu 241, Dostępny od ręki 60, Zarezerwowany 1", wyj)
+        self.assertIn("LUBLIN · Dostępny od ręki: 7", wyj)
+        self.assertNotIn("od_reki", wyj)
+        self.assertNotIn("w_drodze", wyj)
+
+    def test_agregaty_status_nieznany_zostaje(self):
+        self.klient.odp = {**ODP, "agregaty": {**AGG, "status": [{"klucz": "nowy_status", "ile": 2}],
+                                               "salon_status": [{"klucz": "LUBLIN · x", "ile": 3}]}}
+        _, wyj, _ = self.wolaj(agregaty=True)
+        self.assertIn("Status: nowy_status 2", wyj)
+        self.assertIn("LUBLIN · x: 3", wyj)
+
+    def test_stan_na_w_czasie_polskim_G4(self):
+        """Zima +1 h, lato +2 h, bez sekund i mikrosekund; JSON zostaje w UTC (bez zmian)."""
+        self.klient.odp = {**ODP, "stan_na": "2026-12-29T17:05:42.123456+00:00"}
+        _, wyj, _ = self.wolaj()
+        self.assertIn("stan na 29.12.2026 18:05", wyj)
+        self.assertNotIn("17:05", wyj)
+        self.klient.odp = {**ODP, "stan_na": "2026-07-01T22:30:00+00:00"}
+        _, wyj, _ = self.wolaj()
+        self.assertIn("stan na 02.07.2026 00:30", wyj)
+        self.klient.odp = {**ODP, "stan_na": "2026-12-29T17:05:42.123456+00:00"}
+        _, wyj, _ = self.wolaj(json=True)
+        self.assertEqual(json.loads(wyj)["stan_na"], "2026-12-29T17:05:42.123456+00:00")
+
+    def test_stan_na_bez_strefy_to_utc_i_brak_odczytu(self):
+        from sf_kit import pojazdy_stok
+        self.assertEqual(pojazdy_stok.czas_polski("2026-12-29T17:05:00"), "29.12.2026 18:05")
+        self.assertEqual(pojazdy_stok.czas_polski("2026-12-29T17:05:00Z"), "29.12.2026 18:05")
+        self.assertEqual(pojazdy_stok.czas_polski("bzdura"), "bzdura")
+        self.klient.odp = {**ODP, "stan_na": None, "nieaktualne": True}
+        _, wyj, _ = self.wolaj()
+        self.assertIn("stan na brak udanego odczytu", wyj)
 
     def test_json(self):
         kod, wyj, _ = self.wolaj(json=True)
@@ -237,6 +279,19 @@ class TestPomocLogowanie0251(unittest.TestCase):
             self.assertNotIn(zle, tekst.lower(), zle)
         strony = "\n".join(tr for _, tr in przeglad.temat(agent_md, "10i. Strony"))
         self.assertIn("Pliki w wydaniu", strony, "szkielet siedzi w § 10i (pomoc strony)")
+
+    def test_pomoc_zgodna_z_danymi_sf_G2_G6_H5_H6(self):
+        """Wpis 42b7e5bf (SF-751): cena, statusy, rocznik, odczyt co 30 min, PIN, metody odblokowania, progi 423."""
+        agent_md = przeglad.czytaj_agent_md(pathlib.Path(cli.__file__).resolve().parents[1] / "AGENT.md")
+        pojazdy = " ".join(" ".join(t for _, t in przeglad.temat(agent_md, "stok aut")).split())
+        for fraza in ("`--cena-do` filtruje po **cenie aktualnej**", "**„Z ceną ofertową: N”**", "w czasie polskim",
+                      "„Dostępny od ręki”, „W drodze do salonu”, „Zarezerwowany”", "„3 Luxury_PY26” ma rocznik 2025",
+                      "domyślnie co 30 minut", "od 10 do 1440 minut", "minęło ponad 30 minut"):
+            self.assertIn(fraza, pojazdy, fraza)
+        logowanie = " ".join(" ".join(t for _, t in przeglad.temat(agent_md, "logowanie")).split())
+        for fraza in ("domyślnie 7 dni", "zawsze po 5 minutach", "`effective_idle_ms`", "Bezpieczeństwo → „Ustaw PIN”",
+                      "`kod` i `kod_sms`", "Organizacja pozwala na kody SMS-em"):
+            self.assertIn(fraza, logowanie, fraza)
 
     def test_numery_sekcji_10_bez_dubli(self):
         from pathlib import Path
