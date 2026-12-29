@@ -2,6 +2,13 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## Niewydane (gałąź `klaudiusz/sf623-e0-slownik`, do bramki) — słownik Strona · Serwis · Deck (SF-623 E0)
+
+- AGENT.md § 13a: słownik wspólny dla wszystkich Organizacji: serwis, podstrona, deck, rejestr deków, rodzaj budowy,
+  Deck Platform, ramy, link odbiorcy, warsztat; porównanie serwis/deck i stan „jest / w budowie”. Temat pomocy:
+  `sf-kit pomoc deck`, `sf-kit pomoc serwis`, `sf-kit pomoc strona`. Tabela § 13 ma trzy nowe wiersze, § 10i odsyła do decku.
+- ZALOZENIA.md: zasada „Jeden słownik”. Bez zmian w kodzie i bez nowego polecenia (`sf-kit deck` = etap E4).
+
 ## 0.25.30 (wydanie 28.12.2026) — `sf-kit kurs`: odczyt kursu i slajdów (SF-776)
 
 - Nowe polecenie `sf-kit kurs <id|tytuł> [--slajdy 9,53,54] [--json]`: metadane kursu, spis slajdów, a dla

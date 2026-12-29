@@ -38,6 +38,7 @@ W praktyce oznacza to trzy rzeczy:
 | **Sprawa ≠ Wiadomość** | Wiadomość to wątek maila od klienta (`kind=message`), dostaje tylko wersję treści do wysyłki. Praca, pliki i wpisy robocze idą na Sprawę (ADVERTPR-1273). |
 | **Uprawnienia daje członkostwo** | Kod 403 nie oznacza złego klucza, tylko brak nadania w danej Organizacji. Kit mówi, czego brakuje i kogo poprosić. |
 | **Wynik czyta człowiek** | Wpisy po polsku i po ludzku: najpierw sedno, szczegóły techniczne pod spodem. |
+| **Jeden słownik** | Kit, Baza wiedzy Org `sf` i opis SalesForge używają tych samych pojęć. Serwis (witryna na lata, moduł Stron) to nie deck (wytwór na określony czas dla określonych odbiorców, rejestr deków): `sf-kit pomoc deck`, AGENT.md § 13a (SF-623). |
 | **Brak = uwaga, nie obejście** | Jeśli Kit czegoś nie potrafi, `sf-kit uwaga "…"` zakłada sprawę w Org `sf` z wersją, systemem i ostatnim błędem. |
 
 ## Mapa flow: czytać · pracować · pytać
