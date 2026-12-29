@@ -38,6 +38,7 @@ from . import koordynator
 from . import kontrakt
 from . import katalog_sklepu
 from . import kurs_szkolenia
+from . import baza_wiedzy
 from . import szukanie
 from . import decyzje
 from . import konsola
@@ -5849,6 +5850,234 @@ def polecenie_kurs(args) -> int:
     return 0
 
 
+def _kb_blad(blad: BladAPI, co: str, *, zapis: bool = True) -> int:
+    """SF-780: odmowa SF przy zapisie KB po ludzku. Kod 1 — nic do poprawienia w argumentach."""
+    if isinstance(blad, BrakOdpowiedzi) and not zapis:
+        print(f"{co}: SF nie odpowiedział. Nic nie zapisałem — ponów za chwilę.", file=sys.stderr)
+    elif isinstance(blad, BrakOdpowiedzi):
+        print(f"{co}: SF nie odpowiedział i NIE WIEM, czy zapis się wykonał. Zanim ponowisz, sprawdź dokument "
+              f"(`sf-kit kb … --sucho` pokaże dubel albo bieżący stan) — ponowienie na ślepo może dać drugi dokument.",
+              file=sys.stderr)
+    elif blad.kod == 403 and zapis:
+        print(f"{co}: SF odmówił (403) — klucz nie ma `knowledge:write` (redagowanie Bazy wiedzy) w tej Organizacji. "
+              f"Sprawdź --org; nadanie daje admin Organizacji.", file=sys.stderr)
+    elif blad.kod == 404:
+        print(f"{co}: nie ma takiego dokumentu w tej Organizacji (404) albo klucz go nie widzi. Sprawdź --org.",
+              file=sys.stderr)
+    elif blad.kod == 422:
+        print(f"{co}: SF nie przyjął danych (422): {blad}", file=sys.stderr)
+    else:
+        print(f"{co}: {blad}", file=sys.stderr)
+    return 1
+
+
+def _kb_tresc_pliku(sciezka: str | None) -> str | None:
+    """Treść dokumentu z pliku Markdown (`-` = stdin). Pusty plik = błąd, nie pusty dokument (SF-415)."""
+    if sciezka is None:
+        return None
+    try:
+        tresc = sys.stdin.read() if sciezka == "-" else Path(sciezka).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as blad:
+        raise baza_wiedzy.ZleWejscie(f"Nie mogę przeczytać pliku „{sciezka}”: {blad}") from None
+    if not tresc.strip():
+        raise baza_wiedzy.ZleWejscie(f"Plik „{sciezka}” jest pusty — SF nie przyjmie dokumentu bez treści.")
+    return tresc
+
+
+def _kb_link_sprawy(klient: Klient, konf, wskazanie: str | None) -> tuple[str, str, str] | None:
+    """`(numer, adres, sprawa_id)` dla `--sprawa` albo None. Adres zawsze z `?org=` (SF-678)."""
+    if not wskazanie:
+        return None
+    sprawa, org_z_linku = _sprawa_dla_zapisu(klient, wskazanie)
+    sid = str(sprawa["id"])
+    numer = asystent.numer_sprawy(sprawa) or (wskazanie if not flow.sprawa_z_linku(wskazanie) else "")
+    return numer, asystent.adres_sprawy(sid, baza=konf.adres, org=org_z_linku or klient.organizacja or None), sid
+
+
+def _kb_lista(klient: Klient, q: str | None = None) -> list[dict]:
+    """Lista dokumentów stronami do końca — dubel za 200. trafieniem też jest dublem."""
+    wynik: list[dict] = []
+    for strona in range(baza_wiedzy.MAKS_STRON):
+        porcja = klient.dokumenty_kb(q=q, limit=baza_wiedzy.STRONA, offset=strona * baza_wiedzy.STRONA)
+        wynik += porcja
+        if len(porcja) < baza_wiedzy.STRONA:
+            break
+    return wynik
+
+
+def _kb_dokumenty_o_tytule(klient: Klient, tytul: str, *, poza_id: str | None = None) -> list[dict]:
+    return baza_wiedzy.o_tytule(_kb_lista(klient, baza_wiedzy.zapytanie_o_tytul(tytul)), tytul, poza_id=poza_id)
+
+
+def _kb_znajdz(klient: Klient, wskazanie: str) -> dict:
+    """Dokument po pełnym id (wprost), początku id (lista stronami) albo dokładnym tytule (lista po `q`)."""
+    rodzaj = baza_wiedzy.rodzaj_wskazania(wskazanie)
+    if rodzaj == "uuid":
+        return klient.dokument_kb(wskazanie.strip())
+    if rodzaj == "tytul":
+        kandydaci = _kb_lista(klient, baza_wiedzy.zapytanie_o_tytul(wskazanie.strip()))
+    else:
+        kandydaci = _kb_lista(klient)
+    return klient.dokument_kb(str(baza_wiedzy.wybierz(kandydaci, wskazanie).get("id")))
+
+
+def _kb_po_zapisie(klient: Klient, dokument_id: str, wyslane: dict, *, co: str, json_: bool) -> int:
+    """Odczyt po zapisie i kontrola, że SF ma to, co wysłano. Rozjazd = kod 1 z nazwami pól."""
+    try:
+        po = klient.dokument_kb(dokument_id)
+    except BladAPI as blad:
+        print(f"{co}: zapis przyjęty, ale odczyt kontrolny się nie udał ({blad}). Sprawdź dokument {dokument_id}.",
+              file=sys.stderr)
+        return 1
+    zle = baza_wiedzy.roznice(wyslane, po)
+    if json_:
+        print(json.dumps({"id": po.get("id"), "tytul": po.get("title"), "status": po.get("status"),
+                          "rodzaj": po.get("kind"), "zgodny": not zle, "rozne_pola": zle},
+                         ensure_ascii=False, indent=2, default=str))
+    else:
+        print(f"{co}: {po.get('id')}  [{po.get('status')} · {po.get('kind')}]  {po.get('title')}")
+        print(f"  odczyt po zapisie: {'zgodny z wysłanym' if not zle else 'RÓŻNI SIĘ w polach: ' + ', '.join(zle)}")
+        if po.get("status") == "draft":
+            print("  status: szkic — opublikujesz przez `sf-kit kb edytuj <id> --opublikuj`")
+    if zle:
+        print(f"{co}: SF zapisał co innego niż wysłano ({', '.join(zle)}). Sprawdź dokument, zanim na nim oprzesz pracę.",
+              file=sys.stderr)
+        return 1
+    return 0
+
+
+def polecenie_kb_dodaj(args) -> int:
+    """SF-780: `sf-kit kb dodaj <tytuł> --plik X.md [--rodzaj] [--sprawa] [--opublikuj] [--sucho]` — nowy dokument KB.
+
+    Przed zapisem Kit szuka dokumentu o tym samym tytule (serwer dubla nie pilnuje) — jest = odmowa z jego id
+    i podpowiedzią `kb edytuj`. Domyślnie szkic; publikacja tylko jawnie `--opublikuj`. Po zapisie odczyt i porównanie.
+
+    Kody: 0 = zapisane (albo --sucho), 1 = SF odmówił / rozjazd po zapisie, 2 = złe argumenty albo dubel tytułu."""
+    konf = konfiguracja.wczytaj()
+    try:
+        tytul = baza_wiedzy.sprawdz_tytul(args.tytul)
+        tresc = _kb_tresc_pliku(args.plik)
+    except baza_wiedzy.ZleWejscie as blad:
+        print(blad, file=sys.stderr)
+        return 2
+    klient = _klient(konf, args)
+    try:
+        dubel = _kb_dokumenty_o_tytule(klient, tytul)
+        if dubel:
+            print(f"W Bazie wiedzy jest już dokument o tytule „{tytul}” — nie zakładam drugiego:\n"
+                  f"{baza_wiedzy.opis_kandydatow(dubel)}\n"
+                  f"Popraw istniejący: sf-kit kb edytuj {str(dubel[0].get('id'))[:8]} --plik {args.plik}", file=sys.stderr)
+            return 2
+        link = _kb_link_sprawy(klient, konf, args.sprawa)
+    except (ValueError, LookupError) as blad:
+        print(blad, file=sys.stderr)
+        return 2
+    except BladAPI as blad:
+        return _kb_blad(blad, "Kontrola dubla tytułu", zapis=False)
+    if link:
+        tresc = baza_wiedzy.z_linkiem_sprawy(tresc, numer=link[0], adres=link[1], sprawa_id=link[2])
+    cialo = {"title": tytul, "kind": args.rodzaj, "status": "published" if args.opublikuj else "draft", "body": tresc}
+    if args.sucho:
+        if args.json:
+            print(json.dumps({"sucho": True, "dubel": False, "wysylka": cialo}, ensure_ascii=False, indent=2))
+            return 0
+        print(f"--sucho: nic nie zapisuję. Założyłbym dokument „{tytul}” [{cialo['status']} · {cialo['kind']}], "
+              f"treść {len(tresc.splitlines())} linii" + (f", link do sprawy {link[0]}" if link else "") + ".")
+        print("  dubel tytułu: brak")
+        return 0
+    try:
+        nowy = klient.dodaj_dokument_kb(cialo)
+    except BladAPI as blad:
+        return _kb_blad(blad, "Dodanie dokumentu")
+    return _kb_po_zapisie(klient, str(nowy.get("id")), cialo, co="Dodany", json_=args.json)
+
+
+def polecenie_kb_edytuj(args) -> int:
+    """SF-780: `sf-kit kb edytuj <id|tytuł> [--plik X.md] [--dopisz-na-poczatku TEKST] [--tytul] [--rodzaj]
+    [--sprawa] [--opublikuj] [--sucho]` — poprawka istniejącego dokumentu.
+
+    Przed PATCH kopia całego dokumentu do `<konfiguracja Kita>/kopie-kb/` (ścieżka na wyjściu); wysyłane są tylko
+    pola, które się zmieniają; po zapisie odczyt i porównanie. Nowy tytuł zajęty przez inny dokument = odmowa.
+
+    Kody: 0 = zapisane / bez zmian / --sucho, 1 = SF odmówił / brak dokumentu / rozjazd, 2 = złe argumenty."""
+    konf = konfiguracja.wczytaj()
+    try:
+        tresc = _kb_tresc_pliku(args.plik)
+        linia = baza_wiedzy.linia_odsylacza(args.dopisz_na_poczatku)
+        nowy_tytul = baza_wiedzy.sprawdz_tytul(args.tytul) if args.tytul is not None else None
+    except baza_wiedzy.ZleWejscie as blad:
+        print(blad, file=sys.stderr)
+        return 2
+    if not any((tresc is not None, linia, nowy_tytul, args.rodzaj, args.sprawa, args.opublikuj)):
+        print("Nic do zmiany: podaj --plik, --dopisz-na-poczatku, --tytul, --rodzaj, --sprawa albo --opublikuj.",
+              file=sys.stderr)
+        return 2
+    klient = _klient(konf, args)
+    try:
+        przed = _kb_znajdz(klient, args.dokument)
+        did = str(przed.get("id"))
+        if nowy_tytul and baza_wiedzy.normalny_tytul(nowy_tytul) != baza_wiedzy.normalny_tytul(przed.get("title")):
+            zajety = _kb_dokumenty_o_tytule(klient, nowy_tytul, poza_id=did)
+            if zajety:
+                print(f"Tytuł „{nowy_tytul}” ma już inny dokument — nie zmieniam, żeby nie było dwóch o tej nazwie:\n"
+                      f"{baza_wiedzy.opis_kandydatow(zajety)}", file=sys.stderr)
+                return 2
+        link = _kb_link_sprawy(klient, konf, args.sprawa)
+    except (baza_wiedzy.ZleWejscie, ValueError) as blad:
+        print(blad, file=sys.stderr)
+        return 2
+    except LookupError as blad:
+        print(blad, file=sys.stderr)
+        return 1
+    except BladAPI as blad:
+        return _kb_blad(blad, "Odczyt dokumentu", zapis=False)
+    body = tresc if tresc is not None else (przed.get("body") or "")
+    if linia:
+        body = baza_wiedzy.z_odsylaczem(body, linia)
+    if link:
+        body = baza_wiedzy.z_linkiem_sprawy(body, numer=link[0], adres=link[1], sprawa_id=link[2])
+    # Treść tylko, gdy ją zmieniamy: `body: null` → "" to zmiana, której nikt nie zlecił, a dokumentu bez treści
+    # (SF-415) SF z polem `body` w PATCH nie przyjmie (422), choć sam tytuł czy status przyjmuje.
+    nowe = {"body": body} if tresc is not None or linia or link else {}
+    if nowy_tytul:
+        nowe["title"] = nowy_tytul
+    if args.rodzaj:
+        nowe["kind"] = args.rodzaj
+    if args.opublikuj:
+        nowe["status"] = "published"
+    cialo = baza_wiedzy.zmiany(przed, nowe)
+    if "body" in cialo and not (przed.get("body") or "").strip() and przed.get("blocks"):
+        print("Uwaga: dokument ma treść w blokach (`blocks`), nie w Markdown — Kit zmienia tylko `body`, bloki zostają.",
+              file=sys.stderr)
+    opis = sys.stderr if args.json else sys.stdout         # przy --json na stdout idzie wyłącznie JSON
+
+    def _bez_wysylki(**pola) -> int:
+        if args.json:
+            print(json.dumps({"id": did, "tytul": przed.get("title"), "status": przed.get("status"),
+                              "rodzaj": przed.get("kind"), **pola}, ensure_ascii=False, indent=2, default=str))
+        return 0
+
+    print(f"Dokument: {did}  [{przed.get('status')} · {przed.get('kind')}]  {przed.get('title')}", file=opis)
+    if not cialo:
+        print("  bez zmian — SF ma już dokładnie ten stan (nic nie wysyłam)", file=opis)
+        return _bez_wysylki(bez_zmian=True)
+    print("\n".join(baza_wiedzy.opis_zmian(przed, cialo)), file=opis)
+    if args.sucho:
+        print("--sucho: nic nie zapisuję (bez kopii i bez PATCH).", file=opis)
+        return _bez_wysylki(sucho=True, zmieniane_pola=list(cialo))
+    try:
+        kopia = baza_wiedzy.zapisz_kopie(magazyn_klucza.sciezka_konfiguracji() / "kopie-kb", przed)
+    except OSError as blad:
+        print(f"Nie mogę zapisać kopii dokumentu przed zmianą ({blad}) — nic nie wysyłam.", file=sys.stderr)
+        return 1
+    print(f"  kopia sprzed zmiany: {kopia}", file=opis)
+    try:
+        klient.popraw_dokument_kb(did, cialo)
+    except BladAPI as blad:
+        return _kb_blad(blad, "Poprawka dokumentu")
+    return _kb_po_zapisie(klient, did, cialo, co="Poprawiony", json_=args.json)
+
+
 def polecenie_szukaj(args) -> int:
     """`sf-kit szukaj FRAZA` (audyt ignacego, ADVERTPR-1775): dosłownie `GET /szukaj`, po znaczeniu `--wektorowo`
     (`POST /retrieval/szukaj`). Kody: 0 = odczyt (także zero trafień), 1 = SF odmówił, 2 = złe argumenty."""
@@ -7399,7 +7628,9 @@ def polecenie_kontrakt(args) -> int:
     # dnia jako to samo pytanie — a wpisane do sprawy jest fałszywą diagnozą do prostowania.
     powod = kontrakt.podpowiedz_nie_ma(nazwa)
     if powod:
-        print(f"`{nazwa}` — Kit tego nie obsługuje.\n\n{powod}")
+        # SF-780: hasło, które wskazuje polecenie Kita (`wiedza`, `kursy`, `leady`), to „częściowo”, nie „nie obsługuje”.
+        naglowek = "Kit obsługuje to częściowo" if "`sf-kit " in powod else "Kit tego nie obsługuje"
+        print(f"`{nazwa}` — {naglowek}.\n\n{powod}")
         return 0
 
     print(f"Nie znam operacji `{nazwa}`.\n", file=sys.stderr)
@@ -8469,6 +8700,32 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                     help="numery slajdów po przecinku, zakresy z myślnikiem (np. 9,53,54 albo 1-3); bez — spis slajdów")
     ku.add_argument("--json", action="store_true", help="kurs jako JSON (bez base64; bez --slajdy — wszystkie slajdy)")
     ku.set_defaults(funkcja=polecenie_kurs)
+    kbz = pod.add_parser("kb", help="[wykonawca] Baza wiedzy — zapis: dodaj (z kontrolą dubla tytułu), edytuj (kopia przed, "
+                                    "odczyt po); odczyt: `sf-kit szukaj … --zrodla kb` (SF-780)")
+    kbz_pod = kbz.add_subparsers(dest="kb_polecenie", required=True)
+    kbd = kbz_pod.add_parser("dodaj", help="nowy dokument; dokument o tym samym tytule = odmowa i podpowiedź `kb edytuj`")
+    kbd.add_argument("tytul", metavar="TYTUŁ", help="tytuł dokumentu (≤ 300 znaków; porównanie bez wielkości liter)")
+    kbd.add_argument("--plik", required=True, metavar="PLIK.md", help="treść w Markdown (`-` = stdin)")
+    kbd.add_argument("--rodzaj", choices=list(baza_wiedzy.RODZAJE), default=baza_wiedzy.RODZAJ_DOMYSLNY,
+                     help=f"rodzaj dokumentu (domyślnie {baza_wiedzy.RODZAJ_DOMYSLNY})")
+    kbd.add_argument("--sprawa", default=None, metavar="SPRAWA",
+                     help="sprawa, z której jest wiedza (numer albo link): link na końcu treści — schemat KB nie ma pola sprawy")
+    kbd.add_argument("--opublikuj", action="store_true", help="od razu opublikowany (domyślnie szkic)")
+    kbd.add_argument("--sucho", action="store_true", help="sprawdź dubel i pokaż, co by poszło — bez zapisu")
+    kbd.add_argument("--json", action="store_true", help="wynik (id, status, zgodność po zapisie) jako JSON")
+    kbd.set_defaults(funkcja=polecenie_kb_dodaj)
+    kbe = kbz_pod.add_parser("edytuj", help="popraw dokument: treść, odsyłacz nad treścią, tytuł, rodzaj, publikacja")
+    kbe.add_argument("dokument", metavar="ID|TYTUŁ", help="id (pełny albo początek ≥ 8 znaków) albo dokładny tytuł")
+    kbe.add_argument("--plik", default=None, metavar="PLIK.md", help="nowa treść w Markdown (`-` = stdin), zastępuje starą")
+    kbe.add_argument("--dopisz-na-poczatku", dest="dopisz_na_poczatku", default=None, metavar="TEKST",
+                     help="jedna linia odsyłacza nad treścią (drugi raz ta sama linia = bez zmian)")
+    kbe.add_argument("--tytul", default=None, metavar="TYTUŁ", help="nowy tytuł (zajęty przez inny dokument = odmowa)")
+    kbe.add_argument("--rodzaj", choices=list(baza_wiedzy.RODZAJE), default=None, help="nowy rodzaj dokumentu")
+    kbe.add_argument("--sprawa", default=None, metavar="SPRAWA", help="dopisz link do sprawy na końcu treści (raz)")
+    kbe.add_argument("--opublikuj", action="store_true", help="opublikuj (szkic → opublikowany)")
+    kbe.add_argument("--sucho", action="store_true", help="pokaż, co się zmieni — bez kopii i bez zapisu")
+    kbe.add_argument("--json", action="store_true", help="wynik (id, status, zgodność po zapisie) jako JSON")
+    kbe.set_defaults(funkcja=polecenie_kb_edytuj)
     sz = pod.add_parser("szukaj", help="[wszyscy] szukaj w SF: dosłownie po sprawach, wpisach i Bazie wiedzy; "
                                         "--wektorowo = po znaczeniu (także ustalenia)")
     sz.add_argument("fraza", nargs="+", help="czego szukasz (słowa albo całe pytanie przy --wektorowo)")

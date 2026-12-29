@@ -61,6 +61,23 @@ Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z
   `sf-kit pomoc deck`, `sf-kit pomoc serwis`, `sf-kit pomoc strona`. Tabela § 13 ma trzy nowe wiersze, § 10i odsyła do decku.
 - ZALOZENIA.md: zasada „Jeden słownik”. Bez zmian w kodzie i bez nowego polecenia (`sf-kit deck` = etap E4).
 
+## Niewydane — `sf-kit kb dodaj | edytuj`: zapis Bazy wiedzy (SF-780)
+
+- Nowe `sf-kit kb dodaj TYTUŁ --plik X.md [--rodzaj] [--sprawa] [--opublikuj] [--sucho]`: dokument Bazy wiedzy
+  (`POST /knowledge/documents`). Przed zapisem kontrola dubla tytułu (bez wielkości liter i spacji, także szkice,
+  archiwum, po ważności) — serwer jej nie robi; dubel = kod 2 i podpowiedź `kb edytuj`. Domyślnie szkic,
+  `--opublikuj` jawnie. Po zapisie odczyt i porównanie wysłanych pól.
+- Nowe `sf-kit kb edytuj ID|TYTUŁ [--plik] [--dopisz-na-poczatku TEKST] [--tytul] [--rodzaj] [--sprawa] [--opublikuj]
+  [--sucho]` (`PATCH`): kopia całego dokumentu przed zmianą (`kopie-kb/` w katalogu Kita), tylko zmienione pola,
+  odczyt po zapisie; `--dopisz-na-poczatku` = jedna linia odsyłacza nad treścią (drugi raz bez zmian).
+- `--sprawa`: schemat KB nie ma pola sprawy, więc link do sprawy idzie na koniec treści (raz).
+- `sf-kit kontrakt wiedza` wskazuje nowe polecenia zamiast „zapisu Kit nie obsługuje”.
+- Dokumentacja: AGENT.md § 10o, przegląd poleceń (linia modułów treści).
+- r2 (bramka 3219f11c, łatka seweryn-watcher): `kb edytuj --json` = sam JSON na stdout, także „bez zmian” i `--sucho`;
+  zmiana tytułu/rodzaju/statusu nie wysyła `body` (dokument `body: null` nie dostaje 422); kopia z mikrosekundami,
+  prawa 600, bez nadpisania; odsyłacz porównywany całą linią; kontrola dubla czyta wszystkie strony listy;
+  brak odpowiedzi przy samym odczycie = „nic nie zapisałem”.
+
 ## 0.25.31 (wydanie, data = dzień tagu) — kody „SF-4 E6: …” w zależnościach, `zadanie --tytul` (SF-779)
 
 - `sf-kit nastepne` (zależności `[czeka: …]` / „Zależy od:”) rozpoznaje kod zadania także w tytule z prefiksem numeru

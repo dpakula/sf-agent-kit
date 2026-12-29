@@ -2,6 +2,7 @@
 
 v1.3.0 (29.12.2026) - APro Agents / klaudiusz-general · SF-622 E7: w tej samej linii — sprawdzenie formy, „odmów” = kod 4
 v1.2.0 (29.12.2026) - APro Agents / cezary-dpakula · SF-622 E6: `profil` w linii `odpowiedz | poczta` (limit 80)
+v1.1.1 (29.12.2026) - APro Agents / cezary-dpakula · SF-780: `kb dodaj|edytuj` w linii z `szukaj` i `kurs` (limit 80)
 v1.1.0 (01.12.2026) - APro Agents / borys-sf · SF-491 1b: `odpowiedz | poczta` w jednej linii (limit 80)
 v1.0.0 (12.11.2026) - APro Agents / arek · Kit 0.20.2
 
@@ -60,7 +61,7 @@ LACZONE = (
                                 "dobrych praktyk w instrukcjach — cytat albo fragment do wklejenia (`samokontrola`, SF-671)"),
     (("plugin", "codex", "kimi", "gemini"), "pakiet Kita dla Claude Code / Codex / Kimi / Gemini: stan, --zainstaluj, --odswiez"),
     (("leady", "rozmowy", "pojazdy", "strony", "sklep-lustro", "pomiar-stron", "zrodla", "zgody-zaloz", "kalendarz", "rezerwacje",
-      "rezerwacja", "szukaj", "termin", "kurs"),
+      "rezerwacja", "szukaj", "termin", "kurs", "kb"),
      "zakładka Leady: lista albo karta leada (`leady`) / rozmowy z czatu na stronie i stan konta czatu — nie okno "
      "koordynatora (`rozmowy`) / stok aut z CRM dealera (`pojazdy`) / moduł Stron: odczyt, zapis treści, zatwierdzenie, "
      "wydanie ze śladem w sprawie (`strony`) / lustro sklepu w SF: integracje, licznik 24 h, zdarzenia "
@@ -70,7 +71,8 @@ LACZONE = (
      "subskrypcje Apple/Google, moje kalendarze ICS (`kalendarz`) / rezerwacje zasobów: lista, odwołanie, "
      "potwierdzenie (`rezerwacje`, `rezerwacja <id>`) / szukanie w SF, dosłownie albo po znaczeniu "
      "(`szukaj FRAZA [--wektorowo]`) / termin sprawy w kalendarzu SF (`termin <sprawa> DATA`) / kurs szkoleniowy: "
-     "spis slajdów, tekst i lektor wskazanych, tylko odczyt (`kurs <id|tytuł> --slajdy 9,53`)"),
+     "spis slajdów, tekst i lektor wskazanych, tylko odczyt (`kurs <id|tytuł> --slajdy 9,53`) / zapis Bazy wiedzy: "
+     "nowy dokument z kontrolą dubla tytułu, poprawka z kopią przed i odczytem po (`kb dodaj|edytuj`, SF-780)"),
     (("odpowiedz", "poczta", "profil"), "odpowiedz w ISTNIEJĄCEJ sprawie: wpis na zewnątrz / notatka --wewn (`odpowiedz`) / "
                                          "e-mail w wątku: wiadomości sprawy, szkic odpowiedzi → akcept albo wysyłka (`poczta`, SF-491) / "
                                          "jak pisać do osoby — czytaj PRZED wiadomością, ustaw warstwę (`profil <adres|org> [--jako]`, SF-622); "
