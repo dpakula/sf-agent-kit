@@ -4209,6 +4209,9 @@ def polecenie_wpis(args) -> int:
         print("Nie wiem, gdzie to dopisać. Podaj sprawę (`sf-kit wpis SF-7 --opis …`)\n"
               "albo adresata wiadomości (`sf-kit wpis --do <slug> --opis …`).", file=sys.stderr)
         return 2
+    if getattr(args, "sucho", False) and (args.widocznosc != "external" or not args.sprawa):
+        return nawyki.blad(args, "--sucho to próba formy wiadomości do klienta: działa tylko z `--widocznosc "
+                                 "external` na sprawie (notatek Kit nie sprawdza)", 2)
 
     konf = konfiguracja.wczytaj()
 
@@ -4231,6 +4234,9 @@ def polecenie_wpis(args) -> int:
     klient = _klient_dla_zapisu(konf, args, org_z_linku)[0]
 
     tresc = _opis_z_wejscia(args)          # PRZED szukaniem sprawy: zła ścieżka = kod 2 bez ruchu w SF
+    if getattr(args, "sucho", False) and not (tresc or "").strip():
+        return nawyki.blad(args, "--sucho sprawdza treść wiadomości — podaj --tresc albo --opis (same pliki nie "
+                                 "mają formy do sprawdzenia)", 2)
     if not tresc and not args.zalacz:
         return nawyki.blad(args, "wpis bez treści i bez plików nie niesie niczego — podaj --tresc \"…\", "
                                  "--opis plik.md albo --zalacz …", 2)
@@ -4246,7 +4252,10 @@ def polecenie_wpis(args) -> int:
     if args.widocznosc == "external" and tresc:
         # SF-622 E7: wpis widoczny dla klienta = sprawdzenie formy wobec profilu adresatów PRZED zapisem.
         from . import forma
-        if not _forma_przed_wysylka(klient, sprawa_id, tresc, args, kanal="sf").wolno:
+        spr = _forma_przed_wysylka(klient, sprawa_id, tresc, args, kanal="sf")
+        if getattr(args, "sucho", False):
+            return _forma_sucho(spr, args, sprawa=sprawa_id)
+        if not spr.wolno:
             return forma.KOD_ODMOWY
     try:
         if args.zalacz:
@@ -4858,6 +4867,31 @@ def _forma_przed_wysylka(klient: Klient, sprawa_id: str, tresc: str, args, *, ka
     return wynik
 
 
+def _forma_sucho(spr, args, **json_dodatki) -> int:
+    """SF-622 E7+: `--sucho` = próba formy bez wysyłki. Uwagi są już na stderr (`_forma_przed_wysylka`); tu werdykt.
+
+    Kod jak przy prawdziwej wysyłce, żeby skrypt agenta mógł na nim polegać: 0 = wysyłka by przeszła (ok, ostrzeżenie
+    w trybie „ostrzeż”, albo formy nie sprawdzono przed E13 / przy awarii SF), `forma.KOD_ODMOWY` (4) = nie przeszłaby
+    (tryb „odmów”). Nic nie jest zapisywane: ani wpis, ani szkic, ani wiadomość `--do`."""
+    from . import forma
+    kod = 0 if spr.wolno else forma.KOD_ODMOWY
+    if spr.wynik == "ok":
+        werdykt = "zgodna z profilem — wysyłka by przeszła"
+    elif spr.wynik == "ostrzezenie":
+        werdykt = "uwagi wyżej, tryb „ostrzeż” — wysyłka by przeszła"
+    elif not spr.wolno:
+        werdykt = "tryb „odmów” — wysyłka by NIE przeszła (kod 4); popraw szkic i sprawdź ponownie"
+    else:
+        werdykt = f"nie sprawdzona ({spr.powod or 'brak wyniku'}) — wysyłka by przeszła bez sprawdzenia"
+    if getattr(args, "json", False):
+        print(json.dumps({**json_dodatki, "akcja": "sucho", "kod": kod, "forma": {**spr.json(), "wyslano": False,
+                                                                                    "wolno": spr.wolno}},
+                         ensure_ascii=False, indent=2, default=str))
+    else:
+        print(f"(--sucho: nic nie zapisałem) Forma: {werdykt}.")
+    return kod
+
+
 def polecenie_odpowiedz(args) -> int:
     """Odpowiedź w ISTNIEJĄCEJ sprawie — domyślnie wiadomość widoczna na zewnątrz,
     z `--wewn` notatka wewnętrzna. Organizacja bierze się z linku do sprawy (`?org=`).
@@ -4868,6 +4902,10 @@ def polecenie_odpowiedz(args) -> int:
     if not args.sprawa:
         print("Podaj link do sprawy (z ?org=…) albo numer z --org: "
               "sf-kit odpowiedz <link|numer> --opis odpowiedz.md [--wewn]", file=sys.stderr)
+        return 2
+    if getattr(args, "sucho", False) and (args.wewn or getattr(args, "blok", None)):
+        print("--sucho to próba formy wiadomości do klienta: nie łączy się z --wewn ani --blok "
+              "(notatek i odpowiedzi w konsoli Kit nie sprawdza).", file=sys.stderr)
         return 2
     konf = konfiguracja.wczytaj()
     org_z_linku = flow.organizacja_z_linku(args.sprawa) or ""
@@ -4910,7 +4948,10 @@ def polecenie_odpowiedz(args) -> int:
     if not args.wewn and tresc:
         # SF-622 E7: wiadomość do klienta = sprawdzenie formy wobec profilu adresatów PRZED zapisem.
         from . import forma
-        if not _forma_przed_wysylka(klient, sprawa_id, tresc, args, kanal="sf").wolno:
+        spr = _forma_przed_wysylka(klient, sprawa_id, tresc, args, kanal="sf")
+        if getattr(args, "sucho", False):
+            return _forma_sucho(spr, args, sprawa=sprawa_id)
+        if not spr.wolno:
             return forma.KOD_ODMOWY
     try:
         if pliki:
@@ -7133,6 +7174,8 @@ def polecenie_poczta_odpowiedz(args) -> int:
     from . import forma
     odbiorcy = [mod_poczta.adres(a) or a for a in list(cialo.get("do") or []) + list(cialo.get("dw") or [])]
     spr = _forma_przed_wysylka(klient, sid, tekst, args, kanal="email", odbiorcy=odbiorcy)
+    if getattr(args, "sucho", False):
+        return _forma_sucho(spr, args, sprawa=sid, do=cialo.get("do"), dw=cialo.get("dw"), temat=cialo.get("temat"))
     if not spr.wolno:
         if args.json:
             print(json.dumps({"sprawa": sid, "akcja": "odmowa_formy", "forma": spr.json()}, ensure_ascii=False,
@@ -8120,6 +8163,9 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                     help="treść wprost (krótki wpis; zła ścieżka = błąd, nie wpis z nazwą pliku)")
     wp.add_argument("--zalacz", nargs="*", default=[], metavar="PLIK")
     wp.add_argument("--json", action="store_true", help="wynik jako JSON (id wpisu, sprawa)")
+    wp.add_argument("--sucho", action="store_true",
+                    help="z --widocznosc external: tylko próba formy wobec profilu adresatów — uwagi, NIC nie "
+                         "zapisuje; kod 0 = wysyłka by przeszła, 4 = tryb „odmów” by odmówił (SF-622)")
     wp.add_argument("--decyzja", action="store_true",
                     help="ten wpis JEST Twoją decyzją: zapisz ją też jako zadanie decide przypisane do Ciebie (tor SF-7); "
                          "bez flagi Kit niczego nie zapisuje z samej treści")
@@ -8272,6 +8318,9 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     od.add_argument("--zalacz", nargs="+", default=None, metavar="PLIK",
                     help="pliki przy tej WIADOMOŚCI — klient dostaje je razem z nią (mail z nazwami plików, "
                          "pobranie w SF); z --wewn trafiają do notatki — ADVERTPR-1573")
+    od.add_argument("--sucho", action="store_true",
+                    help="tylko próba formy wobec profilu adresatów — uwagi, NIC nie zapisuje; kod 0 = wysyłka by "
+                         "przeszła, 4 = tryb „odmów” by odmówił (SF-622)")
     od.add_argument("--adresat", action="append", default=None, metavar="ADRES",
                     help="do kogo jest ta wiadomość — wobec jego profilu komunikacji Kit sprawdza formę przed wysyłką "
                          "(powtarzalne; domyślnie obserwujący sprawy po stronie klienta) — SF-622")
@@ -8633,6 +8682,9 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     pq.add_argument("--akceptujacy", default=None, metavar="UUID", help="z --do-akceptu: kto ma zaakceptować")
     pq.add_argument("--wyslij", action="store_true", help="po zapisie wyślij (skrzynka bez wymogu akceptu)")
     pq.add_argument("--json", action="store_true", help="wynik JSON na stdout")
+    pq.add_argument("--sucho", action="store_true",
+                    help="tylko próba formy wobec profilu Do + DW — uwagi, bez szkicu, akceptu i wysyłki; kod 0 = "
+                         "przeszłaby, 4 = tryb „odmów” by odmówił (SF-622)")
     pq.set_defaults(funkcja=polecenie_poczta_odpowiedz)
     pk = po_pod.add_parser("konto", help="[admin] podepnij skrzynkę DLA członka Organizacji (--dla); hasło z pliku "
                                          "albo bez echa — SF-633")

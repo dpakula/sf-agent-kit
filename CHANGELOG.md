@@ -22,6 +22,10 @@ Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z
   nie wychodzi. Sprawdzane są też `raport --widocznosc external`, `wpis-widocznosc … public|external` (treść wpisu
   przed zmianą poziomu), `wpis-edytuj` publicznego wpisu i `krok zamknij` / `tura zamknij` z `--widocznosc external`.
   `--json` poczty: pola `powod` (przed_e13, blad_sf, odrzucone, za_dluga…) i `pominiete`.
+- `--sucho` w `odpowiedz`, `wpis --widocznosc external` i `poczta odpowiedz`: próba formy bez wysyłki. Kit pyta
+  `/sprawdz`, wypisuje uwagi i NIC nie zapisuje (ani wpisu, szkicu, akceptu, wysyłki, ani wiadomości `--do`). Kod
+  jak przy prawdziwej wysyłce: 0 = by przeszła (ok, „ostrzeż”, nie sprawdzono), 4 = tryb „odmów” by odmówił.
+  `--json`: `akcja: sucho`, `kod`, `forma.wolno`. Przy notatce i bez treści = kod 2.
 - r3 (bramka E7 87c51a2c): `nowa-sprawa` / `zglos` bez `--szkic` sprawdzają opis, zanim sprawa powstanie. Mail
   „Nowe zgłoszenie” z opisem dostają obserwujący dopisani przez SF PRZED zdarzeniem utworzenia; przy kluczu API to
   domyślni obserwujący Organizacji (`GET /engagement/ticket/config`, ADVERTPR-791), wśród których bywa klient. Kit
