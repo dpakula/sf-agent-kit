@@ -1,5 +1,10 @@
 """Rozmowa z SalesForge. Wyłącznie biblioteka standardowa — zero `pip install`.
 
+v0.5 (29.12.2026) - APro Agents / cezary-dpakula
+  0.5 — SF-622 E6 (tor SF-4): profil komunikacji warstwowy — `profil_rozstrzygnij`, `profil_organizacji`,
+        `profil_nadawcy`, `profile`, `profil_po_adresie`, `profil_utworz`, `profil_zmien` (z gałęzi 612 borysa
+        `kontakt`, rozszerzone o zakresy organizacja/osoba/para; kontrakt API v1.0 SF-622).
+
 v0.4 (14.12.2026) - APro Agents / arek-sf
   0.4 — SF-607 (recenzja 22a2bf9): `BrakOdpowiedzi` — żądanie wyszło, odpowiedzi brak (timeout odczytu,
         zerwane połączenie). Dotąd `TimeoutError`/`RemoteDisconnected` wychodziły z `_wywolaj` surowo
@@ -528,6 +533,62 @@ class Klient:
         except Exception:                               # noqa: BLE001 — pomiar nigdy nie psuje zmiany statusu
             pass
         return wynik
+
+    # ── profil komunikacji (ADVERTPR-612 → SF-622 warstwy) ───────────────────
+
+    def profil_rozstrzygnij(self, email: str | None, nadawca: str | None = None) -> dict:
+        """`GET /profile-komunikacji/rozstrzygnij` — profil pole po polu z warstwą przy każdym polu. Bez `email` =
+        warstwa Organizacji; `nadawca` (uuid) domyślnie = konto wołającego. Bez dostępu: domyślny, `dostep: brak`."""
+        parametry = {k: v for k, v in (("email", email), ("nadawca", nadawca)) if v}
+        sciezka = "profile-komunikacji/rozstrzygnij" + ("?" + urllib.parse.urlencode(parametry) if parametry else "")
+        return self._wywolaj("GET", sciezka)
+
+    def profil_organizacji(self) -> dict | None:
+        """Surowa warstwa Organizacji albo None (404 „nie ma jeszcze profilu”). Brak trasy (`BrakTrasy`) leci dalej."""
+        try:
+            return self._wywolaj("GET", "profile-komunikacji/organizacja")
+        except BrakTrasy:
+            raise
+        except BladAPI as blad:
+            if blad.kod == 404:
+                return None
+            raise
+
+    def profil_nadawcy(self) -> list[dict]:
+        """`GET /nadawcy` — konta, które mogą być nadawcą pary (członkowie ∪ flota), bez adresów e-mail."""
+        odp = self._wywolaj("GET", "profile-komunikacji/nadawcy")
+        return list(odp.get("items") or []) if isinstance(odp, dict) else []
+
+    def profile(self, *, q: str = "", zakres: str | None = None, nadawca: str | None = None,
+                limit: int = 200, offset: int = 0) -> dict:
+        """Jedna strona surowych warstw Organizacji (`items`, `total`); filtr `zakres`, `nadawca` (SF-622)."""
+        parametry = {"limit": limit, "offset": offset}
+        for k, v in (("q", q), ("zakres", zakres), ("nadawca", nadawca)):
+            if v:
+                parametry[k] = v
+        odp = self._wywolaj("GET", "profile-komunikacji?" + urllib.parse.urlencode(parametry))
+        return odp if isinstance(odp, dict) else {"items": [], "total": 0}
+
+    def profil_po_adresie(self, email: str) -> dict | None:
+        """Warstwa osoby (`GET /po-adresie`, trasa 612 — jest na PROD) albo None (404 = brak profilu, a nie błąd)."""
+        try:
+            odp = self._wywolaj("GET", "profile-komunikacji/po-adresie?" + urllib.parse.urlencode({"email": email}))
+        except BrakTrasy:
+            raise
+        except BladAPI as blad:
+            if blad.kod == 404:
+                return None
+            raise
+        return odp if isinstance(odp, dict) else None
+
+    def profil_utworz(self, dane: dict) -> dict:
+        """`POST` — ten sam żywy klucz zakresu = 409 (`Konflikt`). Profil Organizacji: admin Organizacji (403)."""
+        return self._wywolaj("POST", "profile-komunikacji", cialo=dane)
+
+    def profil_zmien(self, profil_id: str, wersja: int, zmiany: dict) -> dict:
+        """`PATCH` z blokadą wersji: zmiana od naszego odczytu = 409 (`Konflikt`), nic nie nadpisane."""
+        return self._wywolaj("PATCH", f"profile-komunikacji/{urllib.parse.quote(str(profil_id))}",
+                             cialo={"wersja": int(wersja), **zmiany})
 
     def zmien_tytul(self, task_id: str, tytul: str, *, wersja: int) -> dict:
         """Nowy tytuł zadania (SF-779) — ZAWSZE z `version` (OCC): zmiana w międzyczasie = 409, nic nie nadpisze.

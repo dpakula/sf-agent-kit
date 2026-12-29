@@ -1,5 +1,6 @@
 """Instrukcja dwupoziomowa Kita: krótki przegląd GENEROWANY Z PARSERA + szczegóły na żądanie (SF-486 pkt 18).
 
+v1.2.0 (29.12.2026) - APro Agents / cezary-dpakula · SF-622 E6: `profil` w linii `odpowiedz | poczta` (limit 80)
 v1.1.0 (01.12.2026) - APro Agents / borys-sf · SF-491 1b: `odpowiedz | poczta` w jednej linii (limit 80)
 v1.0.0 (12.11.2026) - APro Agents / arek · Kit 0.20.2
 
@@ -69,8 +70,9 @@ LACZONE = (
      "potwierdzenie (`rezerwacje`, `rezerwacja <id>`) / szukanie w SF, dosłownie albo po znaczeniu "
      "(`szukaj FRAZA [--wektorowo]`) / termin sprawy w kalendarzu SF (`termin <sprawa> DATA`) / kurs szkoleniowy: "
      "spis slajdów, tekst i lektor wskazanych, tylko odczyt (`kurs <id|tytuł> --slajdy 9,53`)"),
-    (("odpowiedz", "poczta"), "odpowiedz w ISTNIEJĄCEJ sprawie: wpis na zewnątrz / notatka --wewn (`odpowiedz`) / "
-                              "e-mail w wątku: wiadomości sprawy, szkic odpowiedzi → akcept albo wysyłka (`poczta`, SF-491)"),
+    (("odpowiedz", "poczta", "profil"), "odpowiedz w ISTNIEJĄCEJ sprawie: wpis na zewnątrz / notatka --wewn (`odpowiedz`) / "
+                                         "e-mail w wątku: wiadomości sprawy, szkic odpowiedzi → akcept albo wysyłka (`poczta`, SF-491) / "
+                                         "jak pisać do osoby — czytaj PRZED wiadomością, ustaw warstwę (`profil <adres|org> [--jako]`, SF-622)"),
     (("flota", "czlonek", "komponenty", "organizator"),
      "agenci tej Organizacji, `flota wersje`, `flota rejestr PLIK` (`flota`) / id członka po slugu albo e-mailu "
      "(`czlonek`) / rejestr komponentów SF z rejestrów w kodzie: moduły, kontrakty, konektory, kanały, uprawnienia "

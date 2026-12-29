@@ -1,0 +1,192 @@
+"""SF-622 E6 (tor SF-4) — `sf-kit profil <adres|org> [--jako]` pokaż / ustaw; przykład SECO z kontraktu §9 na atrapie.
+
+v1.0.0 (29.12.2026) - APro Agents / cezary-dpakula · przeniesienie `kontakt` (612, borys-sf) do modelu warstwowego
+
+Czego te testy pilnują:
+  · pokaż = profil ROZSTRZYGNIĘTY z warstwą przy każdym polu: k-seco → Maia = „Hej Maia,” [para], forma ty
+    [organizacja], zakazy Państwo/Szanowni [organizacja] + „Dzień dobry” [para]; Agata → Emil = „Cześć Emil,” [osoba];
+    nowa osoba = warstwa Organizacji + podpowiedź „zapytaj koordynatora”; `org` = warstwa Organizacji;
+  · ustaw = zmiana WARSTWY celu tylko podanymi polami, PATCH z `wersja`; nowa warstwa = POST z `zakres`/`email`/
+    `nadawca_user_id`; `--sucho` nic nie zapisuje; 409 = nic nie nadpisane + podpowiedź; `--wylacz-zakaz` gasi zakaz
+    Organizacji w parze; pola tylko-Organizacji poza `org` = odmowa przed siecią; `--jako` nieznany = lista znanych;
+  · SF przed E13 (jak dziś PROD): osoba z `/po-adresie` (612) z jawną uwagą; org/para = jasna odmowa, kod 1.
+
+Uruchomienie: `python3 -m unittest discover -s testy </dev/null`
+"""
+import argparse
+import io
+import sys
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from sf_kit import api, cli, profil  # noqa: E402
+from atrapa_profili_seco import U_KSECO, AtrapaSF  # noqa: E402
+
+PUSTE = {o: None for o in cli._OPCJE_USTAW_PROFIL}
+PUSTE.update(zastap_reguly=False, zastap_zakazy=False, zastap_przyklady=False)
+
+
+def _wolaj(atrapa: AtrapaSF, cel: str, **opcje):
+    k = api.Klient.__new__(api.Klient)
+    k._wywolaj = atrapa
+    args = argparse.Namespace(**{**PUSTE, "cel": cel, "jako": None, "json": False, "warstwa": False, "sucho": False,
+                                 "org": "seco", **opcje})
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch.object(cli.konfiguracja, "wczytaj", return_value=SimpleNamespace(slug="agata")), \
+            mock.patch.object(cli, "_klient", return_value=k), redirect_stdout(out), redirect_stderr(err):
+        kod = cli.polecenie_profil(args)
+    return kod, out.getvalue(), err.getvalue()
+
+
+class TestPokazSECO(unittest.TestCase):
+
+    def test_kseco_do_mai_para(self):
+        kod, out, _ = _wolaj(AtrapaSF(), "maia@seco.test", jako="klaudiusz-seco")
+        self.assertEqual(kod, 0)
+        self.assertIn("pisze: Klaudiusz SECO · najbardziej szczegółowa warstwa: para", out)
+        self.assertIn("- Nagłówek: Hej Maia, [para]", out)
+        self.assertIn("- Podpis: Klaudiusz (SECO) [para]", out)
+        self.assertIn("- Forma: ty [organizacja]", out)
+        self.assertIn("- Styl: krótko, po ludzku [organizacja]", out)
+        self.assertIn("- Zakazy: „Państwo” [organizacja]; „Szanowni” [organizacja]; „Dzień dobry” [para]", out)
+        self.assertNotIn("zapytaj koordynatora", out)
+
+    def test_agata_do_emila_osoba(self):
+        kod, out, _ = _wolaj(AtrapaSF(), "Emil@SECO.test")
+        self.assertEqual(kod, 0)
+        self.assertIn("- Nagłówek: Cześć Emil, [osoba]", out)
+        self.assertIn("- Zwrot (wołacz): Emilu [osoba]", out)
+        self.assertIn("- Kto pisze: Damian; agenci szkicują [osoba]", out)
+        self.assertNotIn("Dzień dobry", out)
+
+    def test_nowa_osoba_organizacja_i_pytanie(self):
+        kod, out, _ = _wolaj(AtrapaSF(), "nowy@seco.test", jako="klaudiusz-seco")
+        self.assertIn("- Nagłówek: Cześć, [organizacja]", out)
+        self.assertIn("zapytaj koordynatora", out)
+
+    def test_org_i_json(self):
+        kod, out, _ = _wolaj(AtrapaSF(), "org")
+        self.assertIn("Profil komunikacji: Organizacja (bez adresu)", out)
+        self.assertIn("- Sprawdzanie szkicu: ostrzez [organizacja]", out)
+        kod, out, _ = _wolaj(AtrapaSF(), "maia@seco.test", jako=U_KSECO, json=True)
+        self.assertIn('"warstwa": "para"', out)
+
+    def test_warstwa_surowa_z_numeracja(self):
+        kod, out, _ = _wolaj(AtrapaSF(), "org", warstwa=True)
+        self.assertIn("Warstwa organizacja: Organizacja · wersja 3 · id p-org", out)
+        self.assertIn("zakaz 1: „Państwo” (id z-org-1)", out)
+
+
+class TestUstaw(unittest.TestCase):
+
+    def test_sucho_nic_nie_zapisuje(self):
+        a = AtrapaSF()
+        kod, out, _ = _wolaj(a, "maia@seco.test", jako="klaudiusz-seco", naglowek="Cześć Maia,", sucho=True)
+        self.assertEqual((kod, a.zapisy), (0, []))
+        self.assertIn("naglowek: Hej Maia, → Cześć Maia,", out)
+
+    def test_patch_tylko_zmienione_z_wersja(self):
+        a = AtrapaSF()
+        kod, out, _ = _wolaj(a, "maia@seco.test", jako="klaudiusz-seco", naglowek="Cześć Maia,",
+                              podpis="Klaudiusz (SECO)", zakaz=["Pozdrawiam serdecznie :: za oficjalnie"])
+        self.assertEqual(kod, 0)
+        self.assertEqual(a.zapisy[0][0:2], ("PATCH", "profile-komunikacji/p-para"))
+        cialo = a.zapisy[0][2]
+        self.assertEqual(cialo["wersja"], 1)
+        self.assertNotIn("podpis", cialo, "pole bez zmiany nie idzie")
+        self.assertEqual([z.get("fraza") for z in cialo["zakazy"]], ["Dzień dobry", "Pozdrawiam serdecznie"])
+        self.assertIn("✓ zapisane (wersja 2)", out)
+
+    def test_nowa_warstwa_osoby_post(self):
+        a = AtrapaSF()
+        kod, out, _ = _wolaj(a, "nowy@seco.test", naglowek="Cześć Jan,", forma="ty")
+        self.assertEqual(kod, 0)
+        self.assertEqual(a.zapisy, [("POST", "profile-komunikacji", {"naglowek": "Cześć Jan,", "forma_zwrotu": "ty",
+                                                                       "zakres": "osoba", "email": "nowy@seco.test"})])
+
+    def test_nowa_para_post_z_nadawca(self):
+        a = AtrapaSF()
+        _wolaj(a, "emil@seco.test", jako="klaudiusz-seco", naglowek="Hej Emil,")
+        self.assertEqual(a.zapisy[0][2]["zakres"], "para")
+        self.assertEqual(a.zapisy[0][2]["nadawca_user_id"], U_KSECO)
+
+    def test_wylacz_zakaz_organizacji_w_parze(self):
+        a = AtrapaSF()
+        kod, _, _ = _wolaj(a, "maia@seco.test", jako="klaudiusz-seco", wylacz_zakaz=["z-org-1"])
+        self.assertEqual(kod, 0)
+        kod, out, _ = _wolaj(a, "maia@seco.test", jako="klaudiusz-seco")
+        self.assertIn("- Zakazy: „Szanowni” [organizacja]; „Dzień dobry” [para]", out)
+
+    def test_409_nic_nie_nadpisane(self):
+        a = AtrapaSF()
+        prawdziwe = a.__call__
+
+        def zmieniony_w_miedzyczasie(metoda, sciezka, **kw):
+            if metoda == "PATCH":
+                a.warstwy[0]["wersja"] = 99
+            return prawdziwe(metoda, sciezka, **kw)
+        a2 = mock.Mock(side_effect=zmieniony_w_miedzyczasie)
+        a2.zapisy = a.zapisy
+        kod, _, err = _wolaj(a2, "org", tryb="odmow")
+        self.assertEqual(kod, 1)
+        self.assertIn("nic nie nadpisałem", err)
+        self.assertEqual(a.warstwy[0]["tryb_sprawdzania"], "ostrzez")
+
+    def test_odmowy_przed_siecia(self):
+        for cel, opcje, fraza in (("maia@seco.test", {"tryb": "odmow"}, "tylko w profilu Organizacji"),
+                                  ("org", {"wylacz_zakaz": ["z-org-1"]}, "tylko w profilu osoby albo pary"),
+                                  ("maia@seco.test", {"forma": "per ty"}, "forma_zwrotu: dozwolone"),
+                                  ("org", {"jako": "klaudiusz-seco", "naglowek": "x"}, "nie ma nadawcy"),
+                                  ("to-nie-adres", {}, "to nie jest adres e-mail"),
+                                  ("maia@seco.test", {"jako": "ktos-obcy"}, "znani: agata, klaudiusz-seco")):
+            with self.subTest(opcje=opcje):
+                a = AtrapaSF()
+                kod, _, err = _wolaj(a, cel, **opcje)
+                self.assertEqual((kod, a.zapisy), (2, []))
+                self.assertIn(fraza, err)
+
+
+class TestPrzedE13(unittest.TestCase):
+
+    def test_osoba_z_612_z_uwaga(self):
+        kod, out, err = _wolaj(AtrapaSF(przed_e13=True), "emil@seco.test")
+        self.assertEqual(kod, 0)
+        self.assertIn("Warstwa osoba: emil@seco.test", out)
+        self.assertIn("naglowek: Cześć Emil,", out)
+        self.assertIn("etap E13", err)
+
+    def test_org_i_para_jasna_odmowa(self):
+        for cel, opcje in (("org", {}), ("maia@seco.test", {"jako": "klaudiusz-seco"}), ("org", {"tryb": "odmow"})):
+            with self.subTest(cel=cel, opcje=opcje):
+                kod, _, err = _wolaj(AtrapaSF(przed_e13=True), cel, **opcje)
+                self.assertEqual(kod, 1)
+                self.assertIn("E13", err)
+
+    def test_brak_profilu_osoby_neutralnie(self):
+        kod, out, _ = _wolaj(AtrapaSF(przed_e13=True), "nikt@seco.test")
+        self.assertIn("per Pan/Pani, „Dzień dobry,”, ton L1", out)
+
+
+class TestCzysteFunkcje(unittest.TestCase):
+
+    def test_zakaz_i_przyklady(self):
+        self.assertEqual(profil.zakaz_z_napisu("Szanowni :: korpo"), {"fraza": "Szanowni", "aktywny": True, "powod": "korpo"})
+        with self.assertRaises(profil.BladProfilu):
+            profil.zakaz_z_napisu(" :: sam powód")
+        args = SimpleNamespace(**{**PUSTE, "przyklad": ["a", "b", "c", "d"]})
+        with self.assertRaises(profil.BladProfilu):
+            profil.zmiany_z_polecenia(args, None, "osoba")
+
+    def test_slowniki_jak_e5(self):
+        self.assertEqual(profil.FORMY_ZWROTU, ("ty", "wy", "pan", "pani", "panstwo", "pan_pani"))
+        self.assertEqual(profil.TRYBY_SPRAWDZANIA, ("ostrzez", "odmow", "wylacz"))
+
+
+if __name__ == "__main__":
+    unittest.main()

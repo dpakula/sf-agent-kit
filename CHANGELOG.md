@@ -2,6 +2,17 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## Nieopublikowane — `sf-kit profil`: profil komunikacji warstwowy (SF-622 E6, tor SF-4)
+
+- Nowe `sf-kit profil <adres|org> [--jako NADAWCA]`: profil ROZSTRZYGNIĘTY (para nadawca × osoba → osoba →
+  Organizacja → domyślny platformy) z warstwą przy każdym polu — czytany przed każdą wiadomością. Z opcjami pól
+  ustawia WARSTWĘ celu (org / osoba / para): nagłówek, podpis, forma (także `wy`, `pan_pani`), zwrot, ton, styl, kto
+  pisze, kanały, zakazy (z gaszeniem zakazu Organizacji w osobie/parze), przykłady, reguły, tryb sprawdzania i polityka
+  terminów (tylko org). Tylko podane pola, blokada wersji (409), `--sucho`, `--warstwa`, `--json`.
+- Przeniesione z gałęzi 612 borysa (`kontakt pokaz|ustaw`, e9a7b8c), rozszerzone o model v1.1 i kontrakt API v1.0
+  SF-622 (API: E5 `borys/sf622-e5-api`). Do wdrożenia E13 w SF działa tylko profil osoby (trasa 612) — Kit mówi to
+  wprost; org i para kończą się jasną odmową. Migracja LUDZIE.md (`kontakt migruj`) — w E14/E16, nie tutaj.
+
 ## 0.25.31 (wydanie, data = dzień tagu) — kody „SF-4 E6: …” w zależnościach, `zadanie --tytul` (SF-779)
 
 - `sf-kit nastepne` (zależności `[czeka: …]` / „Zależy od:”) rozpoznaje kod zadania także w tytule z prefiksem numeru

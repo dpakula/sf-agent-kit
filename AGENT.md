@@ -1346,6 +1346,8 @@ nikt poza wskazanymi linkiem tego nie zobaczy.
 
 | polecenie | co robi |
 |---|---|
+| `sf-kit --org <slug> profil <adres\|org> [--jako NADAWCA] [--json]` | profil komunikacji ROZSTRZYGNIĘTY (para nadawca × osoba → osoba → Organizacja → domyślny platformy) z warstwą przy każdym polu: forma, nagłówek, podpis, ton (szczerość L1–L3), styl, kto pisze, zakazy, reguły — **czytaj PRZED każdą wiadomością, wpisem publicznym, mailem** i stosuj 1:1. `--jako` = pisze ktoś inny niż Ty (slug z listy nadawców). Osoba bez własnego profilu = Kit podpowiada zapytać koordynatora. Przed wdrożeniem SF-622 (E13) Kit pokazuje sam profil osoby z 612 i mówi to wprost (SF-622 E6) |
+| `sf-kit --org <slug> profil <adres\|org> [--jako NADAWCA] [--naglowek "…"] [--podpis "…"] [--forma ty\|wy\|pan\|pani\|panstwo\|pan_pani] [--zwrot "…"] [--ton L1\|L2\|L3] [--styl "…"] [--kto-pisze "…"] [--zakaz 'fraza :: powód']… [--usun-zakaz N] [--wylacz-zakaz ID] [--przyklad "…"] [--regula 'warunek => działanie']… [--tryb ostrzez\|odmow\|wylacz (tylko org)] [--sucho]` | ustaw WARSTWĘ: `org` (admin Organizacji), adres (osoba) albo adres + `--jako` (para). Tylko podane pola, pusty napis czyści pole; `--sucho` = „było → będzie” bez zapisu; `--warstwa` pokazuje surową warstwę z numeracją do `--usun-*`. Zmiana po Twoim odczycie = 409, nic nie nadpisane |
 | `sf-kit odpowiedz <link> --opis plik.md [--wewn]` | odpowiedź w istniejącej sprawie (domyślnie wiadomość na zewnątrz, `--wewn` = wewnętrzna); Organizacja z `?org=` w linku |
 | `sf-kit --org <slug> tresc-wersja <sprawa> <plik.md> [--zmiany plik]` | kolejna wersja treści: załącznik `nazwa-vN.md` + wpis „co się zmieniło" |
 | `sf-kit --org <slug> opis-sprawy <sprawa> --plik opis.md` | krótki opis sprawy; długi na sprawie, która już ma opis → odmowa (obejście `--mimo-to`) |
@@ -1427,6 +1429,8 @@ sf-kit tresc-wersja <sprawa> <plik.md> [--zmiany plik.md|-]  # treść w wersjac
 sf-kit opis-sprawy <sprawa> --plik plik.md [--mimo-to]       # zmiana opisu pod strażnikiem (SF-51)
 sf-kit publikuj <sprawa> --zgoda <wpis>                      # publikacja szkicu ze zgodą ownera/admina (SF-51)
 sf-kit zalacz <sprawa> <plik…> [--notka "…"]
+sf-kit --org <slug> profil <adres|org> [--jako NADAWCA]           # jak pisać do osoby — PRZED każdą wiadomością (SF-622)
+sf-kit --org <slug> profil <adres|org> [--jako …] [pola…] [--sucho]   # ustaw warstwę (tylko podane pola, blokada wersji)
 sf-kit sprawy [--limit 50]
 sf-kit wpis-edytuj <sprawa> <wpis> (--plik plik.md|- | --tresc "…") [--powod "…"]   # v0.11
 sf-kit wpis-wersje <sprawa> <wpis> [--pelne] [--json]                                 # v0.11

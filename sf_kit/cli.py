@@ -4566,6 +4566,154 @@ def polecenie_zalacz(args) -> int:
 # ── flow odpowiedzi i treści w wersjach (SF-51, ADVERTPR-948) ─────────────────
 
 
+#: Opcje `sf-kit profil`, których obecność = „ustaw” (bez nich — „pokaż”).
+_OPCJE_USTAW_PROFIL = ("nazwa", "relacja", "relacja_opis", "forma", "zwrot", "naglowek", "podpis", "ton", "styl",
+                       "kto_pisze", "jezyk", "kanal", "kanaly", "tryb", "polityka_terminow", "notatki", "zrodlo",
+                       "ustalono", "party", "regula", "usun_regule", "zastap_reguly", "zakaz", "usun_zakaz",
+                       "wylacz_zakaz", "zastap_zakazy", "przyklad", "zastap_przyklady")
+_PROFIL_PO_E13 = ("warstwy profilu (Organizacja, para) czekają na wdrożenie SF-622 w SF (etap E13) — dziś działa tylko "
+                  "profil osoby z 612")
+
+
+def polecenie_profil(args) -> int:
+    """`sf-kit profil <adres|org> [--jako NADAWCA]` pokaż / ustaw (SF-622 E6; przeniesione `kontakt` z 612).
+
+    Bez opcji pól: profil ROZSTRZYGNIĘTY (para → osoba → Organizacja → domyślny platformy) z warstwą przy każdym polu —
+    czytaj go PRZED każdą wiadomością. Z opcjami pól: zmiana WARSTWY celu (org / osoba / para z `--jako`), tylko
+    podane pola, z blokadą wersji (409 = ktoś zmienił w międzyczasie, nic nie nadpisane); `--sucho` = „było → będzie”."""
+    from . import profil as pr
+    konf = konfiguracja.wczytaj()
+    klient = _klient(konf, args)
+    try:
+        c = pr.cel(args.cel, getattr(args, "jako", None))
+        nadawca = pr.nadawca_z_listy(c.jako, klient.profil_nadawcy()) if c.jako else None
+    except pr.BladProfilu as blad:
+        print(str(blad), file=sys.stderr)
+        return 2
+    except BrakTrasy:
+        print(f"--jako: {_PROFIL_PO_E13}.", file=sys.stderr)
+        return 1
+    except BladAPI as blad:
+        print(f"Nie odczytałem listy nadawców: {blad}", file=sys.stderr)
+        return 1
+    if any(getattr(args, o, None) not in (None, False, []) for o in _OPCJE_USTAW_PROFIL):
+        return _profil_ustaw(klient, args, c, nadawca)
+    return _profil_pokaz(klient, args, c, nadawca)
+
+
+def _profil_warstwa(klient: Klient, c, nadawca: dict | None) -> dict | None:
+    """Surowa warstwa celu albo None (jeszcze nie ma). `BrakTrasy` dla org/para przed E13 leci do wołającego."""
+    if c.zakres == "organizacja":
+        return klient.profil_organizacji()
+    if c.zakres == "osoba":
+        return klient.profil_po_adresie(c.email)
+    uid = str(nadawca["user_id"])
+    for w in klient.profile(q=c.email, zakres="para", nadawca=uid).get("items") or []:
+        if (w.get("email") or "").lower() == c.email and str(w.get("nadawca_user_id")) == uid:
+            return w
+    return None
+
+
+def _profil_pokaz(klient: Klient, args, c, nadawca: dict | None) -> int:
+    from . import profil as pr
+    try:
+        if getattr(args, "warstwa", False):
+            w = _profil_warstwa(klient, c, nadawca)
+            if getattr(args, "json", False):
+                print(json.dumps(w, ensure_ascii=False, indent=2))
+            else:
+                print("\n".join(pr.opis_warstwy(w)) if w else f"Warstwa {c.zakres} jeszcze nie istnieje — "
+                      f"ustawisz ją: `{_jak_wolac()} profil {args.cel} --naglowek \"…\"`")
+            return 0
+        wynik = klient.profil_rozstrzygnij(c.email, str(nadawca["user_id"]) if nadawca else None)
+    except BrakTrasy:
+        if c.zakres != "osoba":
+            print(f"Nie pokażę profilu: {_PROFIL_PO_E13}.", file=sys.stderr)
+            return 1
+        # Przed E13: warstwa osoby z 612 (`/po-adresie`, na PROD od 03.11) — lepsze niż nic, z jawną uwagą.
+        try:
+            w = klient.profil_po_adresie(c.email)
+        except BladAPI as blad:
+            print(f"Nie odczytałem profilu: {blad}", file=sys.stderr)
+            return 1
+        print(f"(SF bez rozstrzygania warstw: {_PROFIL_PO_E13}; pokazuję profil osoby)", file=sys.stderr)
+        if getattr(args, "json", False):
+            print(json.dumps(w, ensure_ascii=False, indent=2))
+        elif w:
+            print("\n".join(pr.opis_warstwy(w)))
+        else:
+            print(f"Brak profilu dla {c.email}: pisz neutralnie — per Pan/Pani, „Dzień dobry,”, ton L1.")
+        return 0
+    except BladAPI as blad:
+        print(f"Nie odczytałem profilu: {blad}", file=sys.stderr)
+        return 1
+    if getattr(args, "json", False):
+        print(json.dumps(wynik, ensure_ascii=False, indent=2))
+        return 0
+    print("\n".join(pr.opis_rozstrzygnietego(wynik, kto=(nadawca or {}).get("nazwa"))))
+    if wynik.get("warstwa") in (None, "platforma", "organizacja") and c.email:
+        # Model SF-622 §2.4: osoba bez własnego profilu = piszesz wg Organizacji (albo platformy) i pytasz koordynatora.
+        print(f"(Osoba nie ma własnego profilu — piszesz wg warstwy {wynik.get('warstwa') or 'platforma'}; zapytaj koordynatora; ustawia: "
+              f"`{_jak_wolac()} profil {c.email} --naglowek \"…\"`)")
+    return 0
+
+
+def _profil_ustaw(klient: Klient, args, c, nadawca: dict | None) -> int:
+    from . import profil as pr
+    opis_celu = {"organizacja": "Organizacji", "osoba": c.email,
+                 "para": f"{c.email} × {(nadawca or {}).get('nazwa') or c.jako}"}[c.zakres]
+    try:
+        obecny = _profil_warstwa(klient, c, nadawca)
+        zmiany = pr.zmiany_z_polecenia(args, obecny, c.zakres)
+    except pr.BladProfilu as blad:
+        print(str(blad), file=sys.stderr)
+        return 2
+    except BrakTrasy:
+        print(f"Nie zapiszę: {_PROFIL_PO_E13}.", file=sys.stderr)
+        return 1
+    except BladAPI as blad:
+        print(f"Nie odczytałem profilu: {blad}", file=sys.stderr)
+        return 1
+    if obecny:
+        zmiany = pr.tylko_zmienione(obecny, zmiany)
+        if not zmiany:
+            print(f"Profil {opis_celu}: nic do zmiany (wersja {obecny.get('wersja')}).")
+            return 0
+    print(f"Profil {opis_celu}: " + (f"zmiana warstwy {c.zakres} (wersja {obecny.get('wersja')})" if obecny
+                                     else f"nowa warstwa {c.zakres}"))
+    for linia in pr.roznice(obecny, zmiany):
+        print(f"  {linia}")
+    uwaga = pr.sprawdz_kanaly({**(obecny or {}), **zmiany})
+    if uwaga:
+        print(f"Uwaga: {uwaga}", file=sys.stderr)
+    if getattr(args, "sucho", False):
+        print("(--sucho: nic nie zapisałem)")
+        return 0
+    try:
+        if obecny:
+            wynik = klient.profil_zmien(str(obecny["id"]), int(obecny["wersja"]), zmiany)
+        else:
+            dane = {**zmiany, "zakres": c.zakres}
+            if c.email:
+                dane["email"] = c.email
+            if nadawca:
+                dane["nadawca_user_id"] = str(nadawca["user_id"])
+            wynik = klient.profil_utworz(dane)
+    except BrakTrasy:
+        print(f"Nie zapiszę: {_PROFIL_PO_E13}.", file=sys.stderr)
+        return 1
+    except BladAPI as blad:
+        print(f"Nie zapisałem profilu: {blad}", file=sys.stderr)
+        if blad.kod == 409:
+            print(f"Ktoś zmienił albo założył ten profil po Twoim odczycie — nic nie nadpisałem. Sprawdź: "
+                  f"`{_jak_wolac()} profil {args.cel} --warstwa` i powtórz.", file=sys.stderr)
+        elif blad.kod == 403 and c.zakres == "organizacja":
+            print("Profil Organizacji (i tryb sprawdzania) ustawia administrator Organizacji.", file=sys.stderr)
+        return 1
+    print(f"✓ zapisane (wersja {wynik.get('wersja') if isinstance(wynik, dict) else '?'})")
+    return 0
+
+
 def polecenie_odpowiedz(args) -> int:
     """Odpowiedź w ISTNIEJĄCEJ sprawie — domyślnie wiadomość widoczna na zewnątrz,
     z `--wewn` notatka wewnętrzna. Organizacja bierze się z linku do sprawy (`?org=`).
@@ -7892,6 +8040,41 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     za.add_argument("pliki", nargs="+", metavar="PLIK")
     za.add_argument("--notka", default=None, help="jedno zdanie, co to za pliki")
     za.set_defaults(funkcja=polecenie_zalacz)
+
+    # ── profil komunikacji (SF-622 E6, tor SF-4; dawne `kontakt` z 612) ──────
+    pf = pod.add_parser("profil", help="[agent] profil komunikacji: jak pisać do osoby (pokaż) albo ustaw jego warstwę")
+    pf.add_argument("cel", metavar="ADRES|org",
+                    help="adres e-mail odbiorcy albo `org` (profil Organizacji); Organizacja = ta z --org")
+    pf.add_argument("--jako", default=None, metavar="NADAWCA",
+                    help="para: TEN nadawca × TA osoba (slug, uuid albo nazwa z listy nadawców Organizacji); przy "
+                         "pokaż domyślnie piszesz Ty")
+    pf.add_argument("--json", action="store_true", help="surowa odpowiedź SF")
+    pf.add_argument("--warstwa", action="store_true",
+                    help="surowa warstwa celu (to, co zmienia „ustaw”; numeracja zakazów i reguł do --usun-*)")
+    pf.add_argument("--sucho", action="store_true", help="przy ustaw: pokaż „było → będzie” bez zapisu")
+    gp = pf.add_argument_group("ustaw (tylko podane pola; pusty napis czyści pole)")
+    for opcja, pomoc in (("--nazwa", "imię i nazwisko / nazwa"), ("--relacja", f"{'/'.join(('zespol', 'wspolnik', 'klient', 'dostawca', 'partner', 'inna'))}"),
+                         ("--relacja-opis", "relacja zdaniem"), ("--forma", "ty/wy/pan/pani/panstwo/pan_pani"),
+                         ("--zwrot", "wołacz, np. „Emilu”"), ("--naglowek", "dosłowny początek wiadomości, np. „Cześć Emil,”"),
+                         ("--podpis", "np. „Damian” albo „Zespół ADVERTpro”"), ("--ton", "L1/L2/L3 (poziom szczerości)"),
+                         ("--styl", "ton zdaniem: „krótko, konkretnie”"), ("--kto-pisze", "np. „maile pisze Damian, agenci szkicują”"),
+                         ("--jezyk", "pl, en…"), ("--kanal", "kanał preferowany"), ("--kanaly", "dozwolone, po przecinku"),
+                         ("--tryb", "tylko org: ostrzez/odmow/wylacz (sprawdzanie szkiców)"),
+                         ("--polityka-terminow", "tylko org: najkrotsze/standard"), ("--notatki", "dla ludzi"),
+                         ("--zrodlo", "kto, kiedy, cytat"), ("--ustalono", "RRRR-MM-DD"), ("--party", "uuid klienta (pusty odpina)")):
+        gp.add_argument(opcja, default=None, help=pomoc)
+    gp.add_argument("--regula", action="append", metavar="'warunek => działanie'", help="dokłada regułę (powtarzalne)")
+    gp.add_argument("--usun-regule", action="append", type=int, metavar="N", help="usuwa N-tą aktywną regułę warstwy")
+    gp.add_argument("--zastap-reguly", action="store_true", help="--regula zastępuje całą listę")
+    gp.add_argument("--zakaz", action="append", metavar="'fraza[ :: powód]'",
+                    help="dokłada zakaz (całe słowo, bez wielkości liter; powtarzalne)")
+    gp.add_argument("--usun-zakaz", action="append", type=int, metavar="N", help="usuwa N-ty aktywny zakaz warstwy")
+    gp.add_argument("--wylacz-zakaz", action="append", metavar="ID",
+                    help="osoba/para: gasi zakaz z warstwy wyżej (id z `profil … --json`)")
+    gp.add_argument("--zastap-zakazy", action="store_true", help="--zakaz zastępuje całą listę")
+    gp.add_argument("--przyklad", action="append", metavar="ZDANIE", help="wzór dla agenta (najwyżej 3)")
+    gp.add_argument("--zastap-przyklady", action="store_true", help="--przyklad zastępuje całą listę")
+    pf.set_defaults(funkcja=polecenie_profil)
 
     # ── flow odpowiedzi i treści w wersjach (SF-51, ADVERTPR-948) ─────────────
     od = pod.add_parser("odpowiedz", help="[asystent] odpowiedz w ISTNIEJĄCEJ sprawie — "
