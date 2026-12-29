@@ -32,13 +32,13 @@ ODPOWIEDZ = {
         {"tenant_uuid": "11111111-1111-1111-1111-111111111111", "slug": "advertpro-co",
          "nazwa": "AdvertPro", "rola": "user", "kind": "agent", "agent_slug": "borys-sf",
          "uprawnienia_efektywne": ["tickets:read", "tickets:write", "tasks:read"]},
-        {"tenant_uuid": "22222222-2222-2222-2222-222222222222", "slug": "autera",
+        {"tenant_uuid": "22222222-2222-2222-2222-222222222222", "slug": "dealer",
          "nazwa": "Dealer Przykład", "rola": "member", "kind": "agent", "agent_slug": "borys-sf",
          "uprawnienia_efektywne": []},
         {"tenant_uuid": "33333333-3333-3333-3333-333333333333", "slug": "sf",
          "nazwa": "SalesForge", "rola": "user", "kind": "agent", "agent_slug": "borys-sf",
          "uprawnienia_efektywne": ["tickets:read", "tickets:write", "tasks:read"]},
-        {"tenant_uuid": "44444444-4444-4444-4444-444444444444", "slug": "szarlotka",
+        {"tenant_uuid": "44444444-4444-4444-4444-444444444444", "slug": "cukiernia",
          "nazwa": "Cukiernia Przykład", "rola": "member", "kind": "agent", "agent_slug": "borys-sf",
          "uprawnienia_efektywne": []},
     ],
@@ -119,9 +119,9 @@ class TestOdmow(unittest.TestCase):
     def test_org_bez_nadan_wskazana_wprost_to_odmowa(self):
         """Nawet wskazana palcem: praca bez nadań kończy się odmową serwera W POŁOWIE."""
         with self.assertRaises(tozsamosc.BrakWyboru) as e:
-            tozsamosc.wybierz(_toz(), wskazana="autera")
+            tozsamosc.wybierz(_toz(), wskazana="dealer")
         tresc = str(e.exception)
-        self.assertIn("autera", tresc)
+        self.assertIn("dealer", tresc)
         self.assertIn("nie masz żadnych uprawnień", tresc)
         # Odmowa ma pokazać, GDZIE agent prawa ma — inaczej człowiek zgaduje dalej.
         self.assertIn("advertpro-co", tresc)

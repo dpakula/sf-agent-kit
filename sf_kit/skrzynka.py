@@ -15,7 +15,7 @@ PO CO
 Agent dowiadywał się o rzeczach dotyczących jego pracy czterema półkanałami (mail, wiadomość
 konsoli z guardem tmux, box, `tmux-say`) i żaden nie miał cyklu „wysłana → dostarczona →
 odebrana → odpowiedziana". Trzy incydenty z jednej doby: 816 (sprawa z formularza bez maila
-i bez konsoli), 801 (wpis Kodeksa do Agaty nieodebrany), SECO-176 (GO Damiana po 40 minutach).
+i bez konsoli), 801 (wpis Kodeksa do Agaty nieodebrany), FIRMA-176 (GO Damiana po 40 minutach).
 
 Od 812 SF ma skrzynkę ze statusem PER ADRESAT. Kit robi z niej to, co robi z zadaniami:
 **pobiera w swoim takcie i potwierdza odbiór**. Most tic zostaje budzikiem dla sesji, które

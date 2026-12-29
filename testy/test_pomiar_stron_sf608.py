@@ -68,8 +68,8 @@ def klient_z(odpowiedzi: dict, wywolania: list) -> Klient:
 
 
 def uruchom(argv: list[str], klient: Klient) -> tuple[int, str, str]:
-    args = cli.zbuduj_parser().parse_args(["--org", "fixforum", *argv])
-    org = SimpleNamespace(slug="fixforum", uuid="org-uuid", nazwa="FixForum")
+    args = cli.zbuduj_parser().parse_args(["--org", "zrodlo", *argv])
+    org = SimpleNamespace(slug="zrodlo", uuid="org-uuid", nazwa="Zrodlo")
     out, err = io.StringIO(), io.StringIO()
     with mock.patch.object(cli.konfiguracja, "wczytaj", return_value=SimpleNamespace()), \
             mock.patch.object(cli, "_klient_i_organizacja", return_value=(klient, org)), \

@@ -27,7 +27,7 @@ from sf_kit.api import BladAPI  # noqa: E402
 from sf_kit.tozsamosc import BrakWyboru  # noqa: E402
 
 UUID_R = "58a67774-c077-4d2a-9fbd-e7a05da569e4"
-ORGI = [{"id": 17, "uuid": UUID_R, "slug": "radziborz", "name": "Radzibórz"}]
+ORGI = [{"id": 17, "uuid": UUID_R, "slug": "przystan", "name": "Przystań"}]
 WLASC = {"user_email": "w@x.pl", "role": "owner", "is_active": True}
 
 
@@ -45,7 +45,7 @@ class Super:
 
     def dodaj_czlonka(self, uuid, email, rola):
         self.wolania.append(("dodaj", email, rola))
-        return {"tenant_slug": "radziborz", "user_email": email, "role": rola, "is_active": True, "created": True}
+        return {"tenant_slug": "przystan", "user_email": email, "role": rola, "is_active": True, "created": True}
 
     def zapros_do_organizacji(self, uuid, email, rola):
         self.wolania.append(("zapros", email, rola))
@@ -106,29 +106,29 @@ def _uruchom(argv, *, osobisty=None, sup=None, profil="koordynator", sprawa_blad
 
 class TestListaIPonow(unittest.TestCase):
     def test_lista_kluczem_osobistym_z_id_liczbowym(self):
-        kod, out, err, os_, sup = _uruchom(["--org", "radziborz", "zapros", "--lista", "--wygasle"])
+        kod, out, err, os_, sup = _uruchom(["--org", "przystan", "zapros", "--lista", "--wygasle"])
         self.assertEqual(kod, 0, err)
         self.assertEqual(os_.wolania, [("lista", 17, True, UUID_R)])
         self.assertIn("9\tnowa@firma.pl\tuser\twyslane", out)
 
     def test_ponow_z_sladem(self):
         link = "https://sales-forge.pl/tickets/s-1601?org=advertpro-co"
-        kod, out, err, os_, _ = _uruchom(["--org", "radziborz", "zapros", "--ponow", "9", "--sprawa", link])
+        kod, out, err, os_, _ = _uruchom(["--org", "przystan", "zapros", "--ponow", "9", "--sprawa", link])
         self.assertEqual(kod, 0, err)
         self.assertEqual(os_.wolania[0], ("ponow", 17, 9, UUID_R), "ponowienie: klient osobisty w Org DOCELOWEJ")
         wpisy = [w for w in os_.wolania if w[0] == "wpis"]
         self.assertEqual(len(wpisy), 1)
         self.assertIn("ponowienie zaproszenia", wpisy[0][2])
         self.assertEqual(wpisy[0][3], "u-advertpro", "ślad: klient osobisty w Org SPRAWY")
-        self.assertIn("✓ zaproszenie 9 w radziborz wysłane ponownie", out)
+        self.assertIn("✓ zaproszenie 9 w przystan wysłane ponownie", out)
 
     def test_ponow_sucho(self):
-        kod, out, _, os_, _ = _uruchom(["--org", "radziborz", "zapros", "--ponow", "9", "--sucho"])
+        kod, out, _, os_, _ = _uruchom(["--org", "przystan", "zapros", "--ponow", "9", "--sucho"])
         self.assertEqual((kod, os_.wolania), (0, []))
         self.assertIn("Na sucho — ponowiłbym zaproszenie 9", out)
 
     def test_403_mowi_o_roli_i_super_kluczu(self):
-        kod, _, err, _, _ = _uruchom(["--org", "radziborz", "zapros", "--lista"],
+        kod, _, err, _, _ = _uruchom(["--org", "przystan", "zapros", "--lista"],
                                      osobisty=Osobisty(blad=BladAPI("403", kod=403)))
         self.assertEqual(kod, 1)
         self.assertIn("nie ma roli admin/owner", err)
@@ -136,44 +136,44 @@ class TestListaIPonow(unittest.TestCase):
 
     def test_wykluczanie_trybow_i_profil(self):
         for argv in (["zapros"], ["zapros", "a@b.pl", "--lista"], ["zapros", "--lista", "--ponow", "3"]):
-            kod, _, err, os_, sup = _uruchom(["--org", "radziborz", *argv])
+            kod, _, err, os_, sup = _uruchom(["--org", "przystan", *argv])
             self.assertEqual((kod, os_.wolania, sup.wolania), (2, [], []), argv)
-        kod, _, err, os_, _ = _uruchom(["--org", "radziborz", "zapros", "--lista"], profil="worker")
+        kod, _, err, os_, _ = _uruchom(["--org", "przystan", "zapros", "--lista"], profil="worker")
         self.assertEqual((kod, os_.wolania), (2, []))
 
 
 class TestSladISucho(unittest.TestCase):
     def test_dodaj_sucho_zero_zapisow(self):
-        kod, out, _, os_, sup = _uruchom(["--org", "radziborz", "czlonek", "a@x.pl", "--dodaj", "--sucho"])
+        kod, out, _, os_, sup = _uruchom(["--org", "przystan", "czlonek", "a@x.pl", "--dodaj", "--sucho"])
         self.assertEqual((kod, sup.wolania, os_.wolania), (0, [], []))
-        self.assertIn("Na sucho — dodanie członka: a@x.pl → radziborz (rola user)", out)
+        self.assertIn("Na sucho — dodanie członka: a@x.pl → przystan (rola user)", out)
 
     def test_0_25_46_sucho_mowi_o_obecnej_roli(self):
         sup = Super()
         sup.czlonkowie_superadmina = lambda uuid: [WLASC, {"user_email": "adm@x.pl", "role": "admin", "is_active": True}]
-        kod, out, _, _, _ = _uruchom(["--org", "radziborz", "czlonek", "adm@x.pl", "--dodaj", "--rola", "user", "--sucho"],
+        kod, out, _, _, _ = _uruchom(["--org", "przystan", "czlonek", "adm@x.pl", "--dodaj", "--rola", "user", "--sucho"],
                                      sup=sup)
         self.assertEqual((kod, sup.wolania), (0, []))
         self.assertIn("ZMIANA ROLI członka (dziś: admin)", out)
 
     def test_zapros_sucho_zero_zapisow(self):
-        kod, out, _, _, sup = _uruchom(["--org", "radziborz", "zapros", "n@x.pl", "--rola", "admin", "--sucho"])
+        kod, out, _, _, sup = _uruchom(["--org", "przystan", "zapros", "n@x.pl", "--rola", "admin", "--sucho"])
         self.assertEqual((kod, sup.wolania), (0, []))
         self.assertIn("/super-admin/tenants/" + UUID_R + "/invitations", out)
 
     def test_dodaj_ze_sladem(self):
-        kod, _, err, os_, sup = _uruchom(["--org", "radziborz", "czlonek", "a@x.pl", "--dodaj", "--sprawa", "ADVERTPR-1601"])
+        kod, _, err, os_, sup = _uruchom(["--org", "przystan", "czlonek", "a@x.pl", "--dodaj", "--sprawa", "ADVERTPR-1601"])
         self.assertEqual(kod, 0, err)
         self.assertEqual(sup.wolania, [("dodaj", "a@x.pl", "user")])
         (_, sid, tresc, org), = [w for w in os_.wolania if w[0] == "wpis"]
         self.assertEqual(org, "u-advertpro")
         self.assertEqual(sid, "s-1601")
-        for fraza in ("dodanie członka", "`radziborz`", "a@x.pl", "rola: user"):
+        for fraza in ("dodanie członka", "`przystan`", "a@x.pl", "rola: user"):
             self.assertIn(fraza, tresc)
 
     def test_zla_sprawa_zero_zapisow(self):
         for blad in (ValueError("nie ma"), BladAPI("404", kod=404)):
-            kod, _, err, os_, sup = _uruchom(["--org", "radziborz", "zapros", "n@x.pl", "--sprawa", "ADVERTPR-9"],
+            kod, _, err, os_, sup = _uruchom(["--org", "przystan", "zapros", "n@x.pl", "--sprawa", "ADVERTPR-9"],
                                              sprawa_blad=blad)
             self.assertEqual((kod, sup.wolania, os_.wolania), (2, [], []))
             self.assertIn("nie znalazłem sprawy ADVERTPR-9", err)
@@ -188,28 +188,28 @@ class TestSladISucho(unittest.TestCase):
                 mock.patch.object(cli, "_tozsamosc", return_value=SimpleNamespace()), \
                 mock.patch.object(cli.tozsamosc, "wybierz_dla_zapisu", side_effect=BrakWyboru("nie jesteś członkiem")), \
                 redirect_stdout(out), redirect_stderr(err):
-            args = cli.zbuduj_parser().parse_args(["--org", "radziborz", "zapros", "n@x.pl", "--sprawa", "ADVERTPR-9"])
+            args = cli.zbuduj_parser().parse_args(["--org", "przystan", "zapros", "n@x.pl", "--sprawa", "ADVERTPR-9"])
             self.assertEqual(args.funkcja(args), 2)
         self.assertEqual(sup.wolania, [])
         self.assertIn("sprawy do śladu nie wybiorę", err.getvalue())
 
     def test_slad_nieudany_kod_3_zmiana_jest(self):
-        kod, out, err, _, sup = _uruchom(["--org", "radziborz", "zapros", "n@x.pl", "--sprawa", "ADVERTPR-1601"],
+        kod, out, err, _, sup = _uruchom(["--org", "przystan", "zapros", "n@x.pl", "--sprawa", "ADVERTPR-1601"],
                                          osobisty=Osobisty(blad_wpisu=BladAPI("500", kod=500)))
         self.assertEqual(kod, 3)
         self.assertEqual(sup.wolania, [("zapros", "n@x.pl", "user")])
         self.assertIn("zmiana JEST, ale śladu na sprawie nie zapisałem", err)
 
     def test_json_mowi_o_sladzie(self):
-        kod, out, _, _, _ = _uruchom(["--org", "radziborz", "zapros", "n@x.pl", "--sprawa", "ADVERTPR-1601", "--json"])
+        kod, out, _, _, _ = _uruchom(["--org", "przystan", "zapros", "n@x.pl", "--sprawa", "ADVERTPR-1601", "--json"])
         self.assertEqual((kod, json.loads(out)["slad"]), (0, True))
 
 
 class TestModul(unittest.TestCase):
     def test_organizacja_z_id(self):
         sup = Super()
-        self.assertEqual(czlonkostwo.organizacja(sup, "radziborz"), (UUID_R, "radziborz", 17))
-        self.assertEqual(czlonkostwo.uuid_organizacji(sup, UUID_R), (UUID_R, "radziborz"))
+        self.assertEqual(czlonkostwo.organizacja(sup, "przystan"), (UUID_R, "przystan", 17))
+        self.assertEqual(czlonkostwo.uuid_organizacji(sup, UUID_R), (UUID_R, "przystan"))
 
     def test_api_trasy(self):
         from sf_kit.api import Klient

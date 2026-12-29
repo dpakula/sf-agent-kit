@@ -50,7 +50,7 @@ class TestWpisWidocznosc(unittest.TestCase):
     def _uruchom(self, odpowiedz, poziom="internal", obecny="konsola"):
         klient = mock.Mock()
         klient.zmien_widocznosc.return_value = odpowiedz
-        args = argparse.Namespace(sprawa="SECO-286", wpis="2ee41e5f", poziom=poziom, powod=None)
+        args = argparse.Namespace(sprawa="FIRMA-286", wpis="2ee41e5f", poziom=poziom, powod=None)
         with mock.patch.object(cli.konfiguracja, "wczytaj", return_value=mock.Mock()), \
                 mock.patch.object(cli, "_klient_dla_zapisu", return_value=(klient, None)), \
                 mock.patch.object(cli, "_sprawa_dla_zapisu", return_value=({"id": "s1"}, None)), \

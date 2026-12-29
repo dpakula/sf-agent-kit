@@ -18,8 +18,8 @@ class TestSprawaPoNumerze(unittest.TestCase):
     def test_numer_z_prefiksem_jednym_zadaniem_widzi_tez_leada(self):
         klient = mock.Mock()
         klient.sprawa_po_numerze.return_value = {"id": "L1", "kind": "lead", "ticket_number": 55}
-        self.assertEqual(asystent.znajdz_sprawe(klient, "MGPLAZA-55")["id"], "L1")
-        klient.sprawa_po_numerze.assert_called_once_with("MGPLAZA-55")
+        self.assertEqual(asystent.znajdz_sprawe(klient, "SALON-55")["id"], "L1")
+        klient.sprawa_po_numerze.assert_called_once_with("SALON-55")
         klient.sprawy.assert_not_called()
 
     def test_404_wraca_do_listy(self):

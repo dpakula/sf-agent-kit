@@ -35,7 +35,7 @@ from test_kolejka_1488 import _Klient  # noqa: E402
 
 SPRAWA = "t-1420"
 #: O6 — tytuł i fragment treści jak w SF 14.12 (`sf-kit zadanie cb60c629…`).
-O6 = {"id": "cb60c629-c017-4c53-b5e1-f898b2ca85de", "external_id": "szarlotka-o6-odbi-r-pow-oki-b",
+O6 = {"id": "cb60c629-c017-4c53-b5e1-f898b2ca85de", "external_id": "cukiernia-o6-odbi-r-pow-oki-b",
       "title": "O6 · Odbiór powłoki B i testu DOM A=B (Z6, Z7)", "status": "queued", "priority": "high",
       "version": 3, "created_at": "2026-12-07T10:21:18Z", "ticket_id": SPRAWA,
       "body_md": ("# ADVERTPR-1420 · O6\n\n  **Kamień:** K7 (zaplecze A|B na Bramie) · **Pakiet:** (e) Testy awarii i "
@@ -49,10 +49,10 @@ def _r(kod, status, i=None, tytul=None):
 
 RODZENSTWO = [_r("Z6", "completed"), _r("Z7", "completed"), _r("W4", "queued"), O6]
 
-#: O2 — przypadek z 14.12 (wpis e752d168 na ADVERTPR-1581: k-radziborz dostał O2, które czeka na B3). Tytuł i linia
+#: O2 — przypadek z 14.12 (wpis e752d168 na ADVERTPR-1581: k-przystan dostał O2, które czeka na B3). Tytuł i linia
 #: treści 1:1 z SF; w sprawie są DWA otwarte zadania z kodem B3 („B3 · Brama: zamówienia = wlasne” i „B3: alert kolejki
 #: awaryjnej”) oraz jedno zamknięte.
-O2 = {"id": "8106b115-8534-4295-8ae1-30e43a1a337e", "external_id": "szarlotka-o2-odbi-r-b2-b3",
+O2 = {"id": "8106b115-8534-4295-8ae1-30e43a1a337e", "external_id": "cukiernia-o2-odbi-r-b2-b3",
       "title": "O2 · Odbiór B2+B3: model w Bramie, zapis u siebie, dosyłka do SF", "status": "queued",
       "priority": "high", "version": 2, "created_at": "2026-12-07T10:20:00Z", "ticket_id": SPRAWA,
       "body_md": ("# ADVERTPR-1420 · TOR Nowy sklep · statek SZ-1 · O2\n\n**Kamień:** K7 (zaplecze A|B na Bramie) · "
@@ -188,7 +188,7 @@ class _KlientSprawy(_Klient):
 class TestNastepne(unittest.TestCase):
     def setUp(self):
         self.kat = Path(tempfile.mkdtemp())
-        self.konf = SimpleNamespace(slug="klaudiusz-radziborz", tryb="kolejka",
+        self.konf = SimpleNamespace(slug="klaudiusz-przystan", tryb="kolejka",
                                     rejestr_floty=str(self.kat / "brak.json"), tempo_katalog=str(self.kat),
                                     adres="https://sf.test")
         self.orgi = [Organizacja("u1", "advertpro-co", "ADVERTpro.co", uprawnienia=["a", "b", "c"])]

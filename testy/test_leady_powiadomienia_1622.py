@@ -1,8 +1,8 @@
 """`sf-kit leady --powiadomienia [--wszystkie-org]` — odbiorcy maila o nowym leadzie (ADVERTPR-1622).
 
-v1.0 (14.12.2026) - APro Agents / ireneusz · luka zgłoszona przez k-radziborza (tabela czujek leadów, ADVERTPR-1581)
+v1.0 (14.12.2026) - APro Agents / ireneusz · luka zgłoszona przez k-przystani (tabela czujek leadów, ADVERTPR-1581)
 
-SF ma `GET /tickets/widoki/leady/powiadomienia` (AIRONI-2: czyta każdy członek, klucz API z `tickets:read`), a Kit nie
+SF ma `GET /tickets/widoki/leady/powiadomienia` (STUDIO-2: czyta każdy członek, klucz API z `tickets:read`), a Kit nie
 miał polecenia — agent sprawdzał to ręcznym API.
 
 CZEGO PILNUJEMY
@@ -46,13 +46,13 @@ class Klient:
         return w
 
 
-ORGI = [SimpleNamespace(uuid="u1", slug="advertpro-co"), SimpleNamespace(uuid="u2", slug="szarlotka"),
-        SimpleNamespace(uuid="u3", slug="aironi")]
+ORGI = [SimpleNamespace(uuid="u1", slug="advertpro-co"), SimpleNamespace(uuid="u2", slug="cukiernia"),
+        SimpleNamespace(uuid="u3", slug="studio")]
 
 
 def _uruchom(argv, klient):
     out, err = io.StringIO(), io.StringIO()
-    with mock.patch.object(cli.konfiguracja, "wczytaj", return_value=SimpleNamespace(slug="k-radziborz")), \
+    with mock.patch.object(cli.konfiguracja, "wczytaj", return_value=SimpleNamespace(slug="k-przystan")), \
             mock.patch.object(cli, "_klient_i_organizacja", return_value=(klient, ORGI[0])), \
             mock.patch.object(cli, "_klient_bez_organizacji", return_value=klient), \
             mock.patch.object(cli, "_tozsamosc", return_value=SimpleNamespace(z_nadaniami=ORGI)), \
@@ -90,8 +90,8 @@ class TestPolecenie(unittest.TestCase):
         self.assertEqual(kl.pytania, ["u1", "u2", "u3"])
         wiersze = out.strip().splitlines()
         self.assertEqual(wiersze[0], "advertpro-co\ta@x.pl")
-        self.assertIn("szarlotka\t? — brak `tickets:read`", wiersze[1])
-        self.assertIn("aironi\t? — SF nie zna tej trasy", wiersze[2])
+        self.assertIn("cukiernia\t? — brak `tickets:read`", wiersze[1])
+        self.assertIn("studio\t? — SF nie zna tej trasy", wiersze[2])
         self.assertIn("2 z 3 Organizacji bez odczytu", err)
 
     def test_wszystkie_bez_odczytu_kod_1(self):
@@ -103,8 +103,8 @@ class TestPolecenie(unittest.TestCase):
         kl = Klient({"u1": ["a@x.pl"], "u2": [], "u3": BrakUprawnienia("403", kod=403)})
         kod, out, _ = _uruchom(["leady", "--powiadomienia", "--wszystkie-org", "--json"], kl)
         self.assertEqual(kod, 0)
-        self.assertEqual(json.loads(out), {"advertpro-co": {"emaile": ["a@x.pl"]}, "szarlotka": {"emaile": []},
-                                           "aironi": {"blad": "brak `tickets:read` w tej Organizacji", "kod": 403}})
+        self.assertEqual(json.loads(out), {"advertpro-co": {"emaile": ["a@x.pl"]}, "cukiernia": {"emaile": []},
+                                           "studio": {"blad": "brak `tickets:read` w tej Organizacji", "kod": 403}})
 
     def test_zakazy_bez_zapytan(self):
         for argv in (["leady", "ADVERTPR-1", "--powiadomienia"], ["leady", "--wszystkie-org"]):

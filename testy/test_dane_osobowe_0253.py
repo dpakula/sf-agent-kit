@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sf_kit import cli, dane_osobowe, uwagi  # noqa: E402
 
 KARTA = {
-    "numer": "MGPLAZA-55", "ticket_id": "0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0",
+    "numer": "SALON-55", "ticket_id": "0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0",
     "tytul": "Jazda próbna — jan.kowalski@firma.pl, tel. 601 234 567",
     "status": "new", "priorytet": "medium", "created_at": "2026-12-17T08:00:00+00:00",
     "osoba": {"nazwa": "Jan Kowalski", "email": "jan.kowalski@firma.pl", "telefon": "+48 601-234-567"},
@@ -62,7 +62,7 @@ class TestMaskowanieJakSF(unittest.TestCase):
 
 class TestKartaLeada(unittest.TestCase):
     def test_domyslnie_bez_emaila_i_telefonu(self):
-        kod, out, _ = _uruchom(["MGPLAZA-55"])
+        kod, out, _ = _uruchom(["SALON-55"])
         self.assertEqual(kod, 0)
         for jawne in ("jan.kowalski@firma.pl", "601", "234-567"):
             self.assertNotIn(jawne, out)
@@ -70,21 +70,21 @@ class TestKartaLeada(unittest.TestCase):
         self.assertIn("[e-mail]", out)
 
     def test_pelne_pokazuje_z_ostrzezeniem(self):
-        _, out, err = _uruchom(["MGPLAZA-55", "--pelne"])
+        _, out, err = _uruchom(["SALON-55", "--pelne"])
         self.assertIn("jan.kowalski@firma.pl", out)
         self.assertIn("pełne dane osobowe", err)
 
     def test_json_zasloniety(self):
-        _, out, _ = _uruchom(["MGPLAZA-55", "--json"])
+        _, out, _ = _uruchom(["SALON-55", "--json"])
         self.assertEqual(json.loads(out)["osoba"]["telefon"], "[numer]")
 
     def test_zgoda_nieudzielona_nie_liczy_sie_jak_udzielona(self):
-        _, out, _ = _uruchom(["MGPLAZA-55"])
+        _, out, _ = _uruchom(["SALON-55"])
         self.assertIn("Zgody: 1 udzielone z 2", out)
         self.assertIn("marketing (wersja 2): NIE udzielona", out)
 
     def test_lista_leadow_zasloniona(self):
-        lista = [{"id": "L1", "ticket_number": 55, "ticket_prefix": "MGPLAZA", "status": "new",
+        lista = [{"id": "L1", "ticket_number": 55, "ticket_prefix": "SALON", "status": "new",
                   "title": "Lead od jan@firma.pl", "osoba": KARTA["osoba"]}]
         _, out, _ = _uruchom([], lista=lista)
         self.assertNotIn("jan@firma.pl", out)
@@ -95,22 +95,22 @@ class TestPrzekazanieCrmZeStatusuSF(unittest.TestCase):
     """0.25.3 pkt 2 (fałszywy alarm 02.12): „Przekazanie do CRM: brak” przy leadzie, który JEST w CRM."""
 
     def test_status_crm_przy_stanie_kolejki_brak_mowi_jest_w_crm(self):
-        karta = {**KARTA, "status_crm": {"crm": "autobahn", "stan": "w_toku", "etap": "Kontakt",
+        karta = {**KARTA, "status_crm": {"crm": "crmx", "stan": "w_toku", "etap": "Kontakt",
                                          "handlowiec": "Ola", "lead_id": "4711"}}
-        _, out, _ = _uruchom(["MGPLAZA-55"], karta=karta)
-        self.assertIn("Status w CRM (autobahn): w toku", out)
+        _, out, _ = _uruchom(["SALON-55"], karta=karta)
+        self.assertIn("Status w CRM (crmx): w toku", out)
         self.assertIn("lead JEST w CRM", out)
         self.assertNotIn("Przekazanie do CRM: brak\n", out)
 
     def test_bez_statusu_brak_nie_udaje_pewnosci(self):
-        _, out, _ = _uruchom(["MGPLAZA-55"])
+        _, out, _ = _uruchom(["SALON-55"])
         self.assertIn("To NIE znaczy „nie wysłano”", out)
-        self.assertIn("sf-kit sprawa MGPLAZA-55", out)
+        self.assertIn("sf-kit sprawa SALON-55", out)
 
     def test_status_czeka_na_pierwszy_odczyt(self):
-        karta = {**KARTA, "status_crm": {"crm": "autobahn", "stan": None},
+        karta = {**KARTA, "status_crm": {"crm": "crmx", "stan": None},
                  "przekazanie": {"stan": "wyslane", "wysylki": []}}
-        _, out, _ = _uruchom(["MGPLAZA-55"], karta=karta)
+        _, out, _ = _uruchom(["SALON-55"], karta=karta)
         self.assertIn("czeka na pierwszy odczyt z CRM", out)
         self.assertIn("Przekazanie do CRM: wyslane", out)
 

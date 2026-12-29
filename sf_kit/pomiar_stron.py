@@ -268,7 +268,7 @@ def _sekundy(v) -> str:
 
 
 def linia_czatu(c: dict | None) -> str:
-    """Rozmowy czatu Radziborza serwisu (sprawy `czat` z mostu SF-452). `None` = serwis bez domeny albo SF bez kontraktu."""
+    """Rozmowy czatu Przystani serwisu (sprawy `czat` z mostu SF-452). `None` = serwis bez domeny albo SF bez kontraktu."""
     if not c:
         return "  czat: brak danych (serwis bez domeny albo czat nie idzie mostem do SF)"
     return (f"  czat ({c.get('domena')}): rozmowy {c.get('rozmowy', 0)} · wiadomości {c.get('wiadomosci', 0)} · "

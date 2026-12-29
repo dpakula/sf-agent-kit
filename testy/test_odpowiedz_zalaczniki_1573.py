@@ -5,7 +5,7 @@ v1.0.0 (08.12.2026) - APro Agents / borys-sf
 CZEGO PILNUJĘ
 ═════════════
 1. `odpowiedz` bez `--wewn` zapisuje WIADOMOŚĆ (`entry_type=message`), nie notatkę publiczną. Tylko wiadomość
-   klient dostaje mailem; 30.11 listy do potwierdzenia na SECO-286 poszły notatką publiczną z plikami
+   klient dostaje mailem; 30.11 listy do potwierdzenia na FIRMA-286 poszły notatką publiczną z plikami
    (wpis 5b56a16a) i klient ich nie dostał.
 2. `odpowiedz --zalacz PLIK…` = JEDNA wiadomość z plikami (trasa `with-attachments`, `entry_type=message`,
    `is_internal=false`); z `--wewn` notatka wewnętrzna z plikami.
@@ -31,7 +31,7 @@ from sf_kit import cli  # noqa: E402
 from sf_kit.api import BladAPI, BrakTrasy, Klient  # noqa: E402
 
 TICKET = "f372127f-8d12-4fbb-81ba-7297a9dba875"
-LINK = f"https://sf.dpakula.pl/tickets/{TICKET}?org=seco"
+LINK = f"https://sf.dpakula.pl/tickets/{TICKET}?org=firma"
 ID = "4b02a624-4cac-40c4-bc2a-2784ec57b967"
 
 
@@ -224,7 +224,7 @@ class TestZalacznikDoBiezacego(unittest.TestCase):
         self.assertEqual(cli.cel_zalacznika("./", "lista.xlsx", ID), Path("lista.xlsx"))
 
     def test_zgloszenie_z_08_12_do_kropka_zapisuje_w_biezacym(self):
-        """`sf-kit --org seco zalacznik <id> --do .` — prawdziwy Klient, podmieniona tylko sieć."""
+        """`sf-kit --org firma zalacznik <id> --do .` — prawdziwy Klient, podmieniona tylko sieć."""
         klient = Klient(baza="https://sf.example", klucz="sk_live_x", organizacja="org")
         stary = os.getcwd()
         with tempfile.TemporaryDirectory() as kat:

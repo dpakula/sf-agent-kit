@@ -157,7 +157,7 @@ class TestZlecJson(unittest.TestCase):
         k.wiadomosc_do.side_effect = doreczenie
         agent = SimpleNamespace(slug="kodeks", user_id="u")
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(cli, "_koordynator", return_value=(k, SimpleNamespace(slug="autera"))), \
+        with mock.patch.object(cli, "_koordynator", return_value=(k, SimpleNamespace(slug="dealer"))), \
                 mock.patch.object(cli.konfiguracja, "wczytaj", return_value=SimpleNamespace(adres="https://sf.test")), \
                 mock.patch.object(koordynator, "flota", return_value=[]), \
                 mock.patch.object(koordynator, "znajdz_agenta", return_value=agent), \

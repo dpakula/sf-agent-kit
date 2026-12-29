@@ -2931,7 +2931,7 @@ def rozjazd_poziomu(prosba: str, odpowiedz) -> str | None:
     """SF-551: komunikat, gdy SF zapisał INNY poziom niż ten, o który Kit prosił (`None` = zgodnie albo SF nie powiedział).
 
     Do 0.20.2 Kit drukował „✓ … → internal” z WŁASNEGO argumentu, a serwer zostawiał `konsola` — reguła SF-449 cz. 5
-    (decyzja Damiana 01.11, SECO-259): wpis konta floty w Organizacji klienta, który nie jest publiczny, ma zawsze
+    (decyzja Damiana 01.11, FIRMA-259): wpis konta floty w Organizacji klienta, który nie jest publiczny, ma zawsze
     `konsola`. Prawdę mówi odpowiedź serwera (`visibility`), więc to ją czytamy.
     """
     zapisany = (odpowiedz or {}).get("visibility") if isinstance(odpowiedz, dict) else None
@@ -5654,7 +5654,7 @@ def polecenie_odpowiedz(args) -> int:
         return _odpowiedz_na_blok(klient, sprawa, args.blok, tresc, args)
     # ADVERTPR-1573: na zewnątrz idzie WIADOMOŚĆ (`message`), nie notatka publiczna. Tylko wiadomość
     # dostaje klient mailem (klucz `ticket.comment_added`); notatka publiczna = sam dzwonek, a pliki
-    # w niej klientowi nie dochodzą (SECO-286, 30.11). `--wewn` zostaje notatką.
+    # w niej klientowi nie dochodzą (FIRMA-286, 30.11). `--wewn` zostaje notatką.
     widocznosc = "internal" if args.wewn else "external"
     rodzaj = "note" if args.wewn else "message"
     if not args.wewn and tresc:
@@ -6256,7 +6256,7 @@ def _odbiorcy_w_org(klient) -> dict:
 
 
 def _powiadomienia_leadow(konf, args) -> int:
-    """ADVERTPR-1622 (k-radziborz, 14.12): odbiorcy maila o nowym leadzie per Organizacja — do tabeli stanu czujek leadów
+    """ADVERTPR-1622 (k-przystan, 14.12): odbiorcy maila o nowym leadzie per Organizacja — do tabeli stanu czujek leadów
     (ADVERTPR-1581). Tylko odczyt; ustawia je administrator Organizacji w panelu (PUT jest decyzją człowieka)."""
     if args.lead:
         print("--powiadomienia dotyczy całej Organizacji, nie jednego leada — usuń numer leada.", file=sys.stderr)
@@ -7024,7 +7024,7 @@ def polecenie_organizator(args) -> int:
 
 
 def polecenie_rozmowy(args) -> int:
-    """ADVERTPR-1754 (0.25.8): rozmowy z czatu Radziborza (`GET /rozmowy-czatu`) i stan konta czatu (`GET /kanaly/konta`).
+    """ADVERTPR-1754 (0.25.8): rozmowy z czatu Przystani (`GET /rozmowy-czatu`) i stan konta czatu (`GET /kanaly/konta`).
 
     Bez opcji: stan konta czatu, potem lista rozmów. `--kanal` = tylko konto czatu. Tylko odczyt; przejęcie/oddanie
     rozmowy robi konsultant w panelu. Kody: 0 = odczytano, 1 = SF odmówił listy (albo konta przy `--kanal`),
@@ -9451,7 +9451,7 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     pz.set_defaults(funkcja=polecenie_przypisz)
     cz = pod.add_parser("czlonek", help="[wykonawca] id konta członka Organizacji po slugu agenta, e-mailu albo id; "
                                         "--dodaj e-mail = dodaj istniejące konto (koordynator, super-klucz)")
-    cz.add_argument("kto", help="slug agenta (np. klaudiusz-radziborz), e-mail albo id konta; z --dodaj: e-mail konta")
+    cz.add_argument("kto", help="slug agenta (np. klaudiusz-przystan), e-mail albo id konta; z --dodaj: e-mail konta")
     cz.add_argument("--dodaj", action="store_true",
                     help="koordynator: dodaj konto (musi istnieć) do Organizacji z --org — POST /super-admin/tenants/"
                          "{uuid}/members, idempotentnie; nowy adres → `zapros`. Super-klucz ze zmiennej SF_KIT_SUPER_KEY "

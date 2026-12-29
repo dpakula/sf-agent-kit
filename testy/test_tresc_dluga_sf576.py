@@ -1,6 +1,6 @@
 """Kit 0.21.1: `--tresc` z tekstem dłuższym niż limit nazwy pliku (SF-576).
 
-v1.0.0 (24.11.2026) - APro Agents / borys-sf · SF-576 (zgłosił klaudiusz-seco)
+v1.0.0 (24.11.2026) - APro Agents / borys-sf · SF-576 (zgłosił klaudiusz-firma)
 
 CO SIĘ DZIAŁO
 · `sf-kit wpis --do agata --tresc "<~400 znaków>"` kończył się tracebackiem `OSError: [Errno 36] File name too long`.
@@ -25,10 +25,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sf_kit import cli, nawyki  # noqa: E402
 
-ZGLOSZENIE = ("SECO-334: flota NIE ma dostępu do strefy przyklad-sklep.test w dhosting (brak w AProCredentials, Pęku, "
+ZGLOSZENIE = ("FIRMA-334: flota NIE ma dostępu do strefy przyklad-sklep.test w dhosting (brak w AProCredentials, Pęku, "
               "pamięci floty i sprawach). Konto ma Damian albo Jan, rozstrzygnie Damian. Gotowa linia strefy, szkic dla "
               "Jana i ważna uwaga (SOA zmienione dziś, serial 2026112401) są w wpisie na ADVERTPR-1362. Po dopisaniu "
-              "sprawdzam dig i podaję godzinę. — klaudiusz-seco")
+              "sprawdzam dig i podaję godzinę. — klaudiusz-firma")
 
 
 class TrescDlugaSF576(unittest.TestCase):

@@ -2,7 +2,7 @@
 
 v0.1 (24.11.2026) - APro Agents / borys-sf
 
-USTERKI, KTÓRYCH TO PILNUJE (zgłoszenie klaudiusza-radziborza 24.11, ADVERTPR-1420 z 473 wpisami)
+USTERKI, KTÓRYCH TO PILNUJE (zgłoszenie klaudiusza-przystani 24.11, ADVERTPR-1420 z 473 wpisami)
 1. `os --limit 500` → 422 z API (limit ≤ 200), a jedna strona nie sięgała początku osi.
 2. `os --json` i `blok --json` oddawały treść uciętą przez SF do 400 znaków.
 3. Brak odczytu JEDNEGO wpisu w całości po id/skrócie — zostawało `--wszystkie` na setki ekranów.

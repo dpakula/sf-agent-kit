@@ -94,20 +94,20 @@ class MaszynaTestowa:
 class TestSlugWSf(unittest.TestCase):
 
     def test_wskazana_organizacja_daje_jej_slug(self):
-        toz = _toz(_org("sf", "kimi-mac"), _org("autera", "kimi-inny"))
-        self.assertEqual(tozsamosc.slug_w_sf(toz, "autera"), "kimi-inny")
+        toz = _toz(_org("sf", "kimi-mac"), _org("dealer", "kimi-inny"))
+        self.assertEqual(tozsamosc.slug_w_sf(toz, "dealer"), "kimi-inny")
 
     def test_bez_wskazania_wspolny_slug(self):
-        toz = _toz(_org("sf", "kimi-mac"), _org("autera", "kimi-mac"))
+        toz = _toz(_org("sf", "kimi-mac"), _org("dealer", "kimi-mac"))
         self.assertEqual(tozsamosc.slug_w_sf(toz), "kimi-mac")
 
     def test_bez_wskazania_rozne_slugi_to_brak_odpowiedzi(self):
         """Slug siedzi na członkostwie — przy dwóch różnych nie wybieramy za człowieka."""
-        toz = _toz(_org("sf", "kimi-mac"), _org("autera", "kimi-inny"))
+        toz = _toz(_org("sf", "kimi-mac"), _org("dealer", "kimi-inny"))
         self.assertIsNone(tozsamosc.slug_w_sf(toz))
 
     def test_organizacja_bez_nadan_nie_glosuje(self):
-        toz = _toz(_org("sf", "kimi-mac"), _org("autera", "kimi-inny", prawa=()))
+        toz = _toz(_org("sf", "kimi-mac"), _org("dealer", "kimi-inny", prawa=()))
         self.assertEqual(tozsamosc.slug_w_sf(toz), "kimi-mac")
 
 

@@ -5,7 +5,7 @@ v0.1 (29.09.2026) - APro Agents / borys-sf · projekt: wpis 26017d47 na ADVERTPR
 PO CO
 ═════
 Do 0.14 Kit instalowało się `git clone` i działał „na Windows tylko w WSL". Kursanci
-ForMarketing to w większości Windows i ludzie, którzy nie wiedzą, co to git. Od 0.15.0:
+Szkolenia to w większości Windows i ludzie, którzy nie wiedzą, co to git. Od 0.15.0:
 
     macOS/Linux:  curl -fsSL https://raw.githubusercontent.com/dpakula/sf-agent-kit/main/install.sh | sh
     Windows:      irm https://raw.githubusercontent.com/dpakula/sf-agent-kit/main/install.ps1 | iex

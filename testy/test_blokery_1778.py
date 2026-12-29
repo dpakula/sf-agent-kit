@@ -1,4 +1,4 @@
-"""ADVERTPR-1778 (uwaga k-radziborza cb873928): `nastepne`, worker i czujka szarży pomijają zadania z niespełnioną
+"""ADVERTPR-1778 (uwaga k-przystani cb873928): `nastepne`, worker i czujka szarży pomijają zadania z niespełnioną
 zależnością — NAJPIERW pole SF (relacja „blokuje” z `zlec --po`), treść pomocniczo.
 
 v1.0.0 (26.12.2026) - APro Agents / ireneusz-localhost · Kit 0.25.43

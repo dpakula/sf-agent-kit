@@ -32,7 +32,7 @@ WARIANT = {"id": "w-1", "external_id": "TORT-M", "name": "Tort czekoladowy", "va
 PRODUKT = {"id": "p-1", "external_id": "TORT", "name": "Tort czekoladowy", "brand": "Cukiernia Przykład", "is_active": True,
            "updated_at": "2026-12-20T10:00:00Z", "liczba_wariantow": 3, "cena_min": "99.00", "cena_max": "159.00",
            "currency": "PLN", "stan_znany": "4", "stan_nieznanych_wariantow": 2}
-ZAMOWIENIE = {"id": "z-1", "external_id": "A-77", "shop_slug": "szarlotka", "status_label": "opłacone", "total": "129.00",
+ZAMOWIENIE = {"id": "z-1", "external_id": "A-77", "shop_slug": "cukiernia", "status_label": "opłacone", "total": "129.00",
               "currency": "PLN", "placed_at": "2026-12-21T09:00:00Z", "customer_id": "c-9",
               "customer_label": "Jan Kowalski", "items_count": 1}
 
@@ -47,7 +47,7 @@ class Atrapa:
         self.wolania.append(("integracje",))
         if self.integracje_pada:
             raise self.integracje_pada
-        return [{"id": UID_INT, "shop_slug": "szarlotka", "name": "Cukiernia Przykład"}]
+        return [{"id": UID_INT, "shop_slug": "cukiernia", "name": "Cukiernia Przykład"}]
 
     def katalog_sklepu(self, **kw):
         self.wolania.append(("katalog", kw))
@@ -139,11 +139,11 @@ class TestKatalog(ZAtrapa):
         self.wolaj(katalog=True, integracja=UID_INT)
         self.assertNotIn(("integracje",), self.kl.wolania, "UUID bez listy integracji (owner/admin)")
         self.assertEqual(self.katalogi()[-1]["integracja_id"], UID_INT)
-        self.wolaj(katalog=True, integracja="szarlotka")
+        self.wolaj(katalog=True, integracja="cukiernia")
         self.assertEqual(self.katalogi()[-1]["integracja_id"], UID_INT)
         self.kl.integracje_pada = BladAPI("404", kod=404)
         n = len(self.katalogi())
-        kod, _, err = self.wolaj(liczby=True, integracja="szarlotka")
+        kod, _, err = self.wolaj(liczby=True, integracja="cukiernia")
         self.assertEqual((kod, len(self.katalogi())), (2, n))
         self.assertIn("owner/admin", err)
 

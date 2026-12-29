@@ -45,7 +45,7 @@ class SF:
 
     def kim_jestem(self):
         return {"konto": {"id": "u-agent"}, "organizacje": [{"tenant_uuid": "o-adv", "slug": "advertpro-co"},
-                                                             {"tenant_uuid": "o-seco", "slug": "seco"}]}
+                                                             {"tenant_uuid": "o-firma", "slug": "firma"}]}
 
     def zadania_sprawy(self, ticket_id):
         return self.zadania
@@ -156,7 +156,7 @@ class TestPoWyjsciu(unittest.TestCase):
         self.assertEqual(k.w_organizacji("o-2").tozsamosc_odpowiedz, {"konto": {"id": "u"}})
 
     def test_organizacja_klienta_sam_slad(self):
-        sf = SF(organizacja="o-seco")
+        sf = SF(organizacja="o-firma")
         wyniki, linie = self._wolaj("Wyślę ofertę jutro do 14:00.", sf)
         self.assertEqual(sf.zalozone, [])
         self.assertIn("spoza floty", wyniki[0]["uwaga"])

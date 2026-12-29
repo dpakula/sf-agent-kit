@@ -2,12 +2,12 @@
 
 v0.1 (23.11.2026) - APro Agents / borys-sf
 
-USTERKI, KTÓRYCH TO PILNUJE (zgłoszenie klaudiusza-seco 20.11, ADVERTPR-1362 z 243 wpisami)
+USTERKI, KTÓRYCH TO PILNUJE (zgłoszenie klaudiusza-firma 20.11, ADVERTPR-1362 z 243 wpisami)
 1. Karta sprawy (`GET /tickets/{id}`) oddaje 200 NAJSTARSZYCH wpisów. `sprawa`, `sprawa --json`
    i kontekst workera pokazywały „ostatnie wpisy” z 19.11, a wpis z 20.11 nie istniał.
 2. `blok <id>` drukował `tresc` z rdzenia, ucinaną przez SF do 400 znaków (wpis miał 5290).
 3. `wpis-wersje --pelne` spłaszczał meldunek z 38 wierszy do jednej linii.
-4. Link `https://…/tickets/numer/SECO-329?org=…` kończył się „nie rozumiem”.
+4. Link `https://…/tickets/numer/FIRMA-329?org=…` kończył się „nie rozumiem”.
 
 Atrapy podmieniają klienta; sieci nie ma.
 Uruchomienie: `python3 -m unittest testy.test_pelna_tresc_1395` (albo `discover -s testy`)
@@ -184,16 +184,16 @@ def test_pelne_zachowuje_wiersze_a_skrot_splaszcza():
 # ── 4. link po numerze ─────────────────────────────────────────────────────────────────
 
 def test_link_po_numerze_daje_numer_i_organizacje():
-    link = "https://sales-forge.pl/tickets/numer/SECO-329?org=58a67774-c077-4d2a-9fbd-e7a05da569e4"
-    assert flow.numer_z_linku(link) == "SECO-329"
+    link = "https://sales-forge.pl/tickets/numer/FIRMA-329?org=58a67774-c077-4d2a-9fbd-e7a05da569e4"
+    assert flow.numer_z_linku(link) == "FIRMA-329"
     assert flow.organizacja_z_linku(link) == "58a67774-c077-4d2a-9fbd-e7a05da569e4"
     assert flow.sprawa_z_linku(link) is None       # to nie uuid — nie udajemy identyfikatora
 
 
 def test_rozwin_link_numeru_ustawia_org_gdy_nie_podano():
-    args = argparse.Namespace(sprawa="https://sales-forge.pl/tickets/numer/seco-329?org=seco", org=None)
+    args = argparse.Namespace(sprawa="https://sales-forge.pl/tickets/numer/firma-329?org=firma", org=None)
     flow.rozwin_link_numeru(args)
-    assert (args.sprawa, args.org) == ("seco-329", "seco")
+    assert (args.sprawa, args.org) == ("firma-329", "firma")
 
 
 def test_jawne_org_wygrywa_z_linkiem():

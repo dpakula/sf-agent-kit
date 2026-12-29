@@ -21,18 +21,18 @@ from sf_kit import cli, koordynator  # noqa: E402
 class TestUrgent(unittest.TestCase):
     def test_urgent_idzie_jako_high_instant_z_uwaga(self):
         k = mock.Mock()
-        k.zaloz_zadanie.return_value = {"id": "z1", "external_id": "SECO-T-1", "status": "queued"}
+        k.zaloz_zadanie.return_value = {"id": "z1", "external_id": "FIRMA-T-1", "status": "queued"}
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(cli, "_koordynator", return_value=(k, SimpleNamespace(slug="seco"))), \
+        with mock.patch.object(cli, "_koordynator", return_value=(k, SimpleNamespace(slug="firma"))), \
                 mock.patch.object(cli.konfiguracja, "wczytaj", return_value=SimpleNamespace(adres="https://sf.test")), \
                 mock.patch.object(koordynator, "flota", return_value=[]), \
                 mock.patch.object(koordynator, "znajdz_agenta",
-                                  return_value=SimpleNamespace(slug="klaudiusz-seco", user_id="u")), \
+                                  return_value=SimpleNamespace(slug="klaudiusz-firma", user_id="u")), \
                 mock.patch.object(koordynator, "sprawdz_sprawe_dla_wykonawcy"), \
                 mock.patch.object(cli.asystent, "znajdz_sprawe", return_value={"id": "s1", "ticket_number": 290}), \
                 redirect_stdout(out), redirect_stderr(err):
             args = cli.zbuduj_parser().parse_args(
-                ["zlec", "--sprawa", "SECO-290", "--agent-slug", "klaudiusz-seco", "--priorytet", "urgent",
+                ["zlec", "--sprawa", "FIRMA-290", "--agent-slug", "klaudiusz-firma", "--priorytet", "urgent",
                  "--tytul", "T", "--tresc", "x", "--szacunek-h", "1"])
             kod = args.funkcja(args)
         self.assertEqual(kod, 0, err.getvalue())

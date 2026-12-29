@@ -224,7 +224,7 @@ class TestKontrolaTypow(unittest.TestCase):
     """
 
     def test_HTML_jest_odrzucany_z_PODPOWIEDZIA(self):
-        """Najważniejszy przypadek: osoba z ForMarketing robi makiety HTML."""
+        """Najważniejszy przypadek: osoba z Szkolenia robi makiety HTML."""
         with tempfile.TemporaryDirectory() as k:
             plik = _plik(Path(k), "makieta.html", b"<html>")
             with self.assertRaises(ValueError) as p:

@@ -501,7 +501,7 @@ def notka_wstrzymania(komentarze: Iterable[dict] | None) -> str | None:
     return tresc[:140] if czy_wstrzymane(str(najnowszy.get("content"))) else None
 
 
-# ── blokery z pola zależności SF (ADVERTPR-1778, uwaga k-radziborza cb873928; Kit 0.25.43) ─────────────────────
+# ── blokery z pola zależności SF (ADVERTPR-1778, uwaga k-przystani cb873928; Kit 0.25.43) ─────────────────────
 #
 # `zlec --po ID` zapisuje relację SF-399 „ID blokuje zadanie”. Dotąd Kit czytał zależności tylko z tytułu
 # (`[czeka: X]`) i treści („Zależy od:”) — zadanie z relacją bez dopisku w treści szło do `nastepne` i do licznika

@@ -1,6 +1,6 @@
 """`sf-kit czlonek --dodaj` i `sf-kit zapros` — członkostwo przez koordynatora (luka z 23.12, ADVERTPR-1601, Kit 0.25.39).
 
-v1.0 (26.12.2026) - APro Agents / ireneusz · polecenie Agaty (klaudiusz-advertpro → radziborz biblioteką `sf_add_member`)
+v1.0 (26.12.2026) - APro Agents / ireneusz · polecenie Agaty (klaudiusz-advertpro → przystan biblioteką `sf_add_member`)
 
 CZEGO PILNUJEMY
 1. Trasy i ciała: `--dodaj` → POST /super-admin/tenants/{uuid}/members {email, role}; `zapros` → POST …/invitations;
@@ -32,7 +32,7 @@ from sf_kit.api import BladAPI, Klient  # noqa: E402
 
 RADZ_UUID = "58a67774-c077-4d2a-9fbd-e7a05da569e4"
 ORGI = [{"uuid": "289cef06-b8b9-4a0c-967f-2533b08e82c4", "slug": "advertpro-co", "name": "ADVERTpro.co"},
-        {"uuid": RADZ_UUID, "slug": "radziborz", "name": "Radzibórz"}]
+        {"uuid": RADZ_UUID, "slug": "przystan", "name": "Przystań"}]
 
 
 def _czl(email, rola, aktywny=True):
@@ -65,7 +65,7 @@ class SF:
         self.wolania.append(("dodaj", uuid, email, rola))
         if self.blad_zapisu:
             raise self.blad_zapisu
-        return {"tenant_uuid": uuid, "tenant_slug": "radziborz", "user_email": email, "user_seq_id": 7,
+        return {"tenant_uuid": uuid, "tenant_slug": "przystan", "user_email": email, "user_seq_id": 7,
                 "role": rola, "is_active": True, "created": self.created}
 
     def zapros_do_organizacji(self, uuid, email, rola):
@@ -93,23 +93,23 @@ def _uruchom(argv, sf=None, profil="koordynator"):
 
 class TestTrasy(unittest.TestCase):
     def test_dodaj_slug_na_uuid_i_rola_domyslna(self):
-        kod, out, _, sf = _uruchom(["--org", "radziborz", "czlonek", "--dodaj", "k-adv@dpakula.pl"])
+        kod, out, _, sf = _uruchom(["--org", "przystan", "czlonek", "--dodaj", "k-adv@dpakula.pl"])
         self.assertEqual(kod, 0)
         self.assertEqual(sf.zapisy(), [("dodaj", RADZ_UUID, "k-adv@dpakula.pl", "user")])
-        self.assertIn("k-adv@dpakula.pl → radziborz: dodany (rola user", out)
+        self.assertIn("k-adv@dpakula.pl → przystan: dodany (rola user", out)
 
     def test_dodaj_idempotentne_i_json(self):
         kod, out, _, sf = _uruchom(["--org", RADZ_UUID, "czlonek", "--dodaj", "a@b.pl", "--rola", "coordinator",
                                     "--json"], SF(created=False))
         self.assertEqual(kod, 0)
         d = json.loads(out)
-        self.assertEqual((d["operacja"], d["org"], d["role"], d["created"]), ("dodaj", "radziborz", "coordinator", False))
+        self.assertEqual((d["operacja"], d["org"], d["role"], d["created"]), ("dodaj", "przystan", "coordinator", False))
 
     def test_zapros(self):
-        kod, out, _, sf = _uruchom(["--org", "radziborz", "zapros", "nowa@firma.pl", "--rola", "admin"])
+        kod, out, _, sf = _uruchom(["--org", "przystan", "zapros", "nowa@firma.pl", "--rola", "admin"])
         self.assertEqual(kod, 0)
         self.assertEqual(sf.zapisy(), [("zapros", RADZ_UUID, "nowa@firma.pl", "admin")])
-        self.assertIn("zaproszenie 41 → nowa@firma.pl do radziborz (rola admin", out)
+        self.assertIn("zaproszenie 41 → nowa@firma.pl do przystan (rola admin", out)
 
     def test_uuid_spoza_listy_przyjety(self):
         inny = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
@@ -132,13 +132,13 @@ class TestTrasy(unittest.TestCase):
 class TestOdmowyBezZapisu(unittest.TestCase):
     def test_profil_nie_koordynator(self):
         for profil in ("worker", "asystent"):
-            kod, _, err, sf = _uruchom(["--org", "radziborz", "zapros", "x@y.pl"], profil=profil)
+            kod, _, err, sf = _uruchom(["--org", "przystan", "zapros", "x@y.pl"], profil=profil)
             self.assertEqual((kod, sf.wolania), (2, []))
             self.assertIn("tylko dla koordynatora", err)
 
     def test_zly_email_nieznana_org_brak_org(self):
-        for argv, fraza in ((["--org", "radziborz", "czlonek", "--dodaj", "bez-malpy"], "nie wygląda na adres"),
-                            (["--org", "radzi", "zapros", "x@y.pl"], "Może: radziborz?"),
+        for argv, fraza in ((["--org", "przystan", "czlonek", "--dodaj", "bez-malpy"], "nie wygląda na adres"),
+                            (["--org", "przys", "zapros", "x@y.pl"], "Może: przystan?"),
                             (["zapros", "x@y.pl"], "podaj Organizację jawnie")):
             kod, _, err, sf = _uruchom(argv)
             self.assertEqual((kod, sf.zapisy()), (2, []), argv)
@@ -148,7 +148,7 @@ class TestOdmowyBezZapisu(unittest.TestCase):
         with self.assertRaises(czlonkostwo.Odmowa):
             czlonkostwo.sprawdz_role("owner")
         with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            cli.zbuduj_parser().parse_args(["--org", "radziborz", "zapros", "x@y.pl", "--rola", "owner"])
+            cli.zbuduj_parser().parse_args(["--org", "przystan", "zapros", "x@y.pl", "--rola", "owner"])
 
     def test_brak_super_klucza(self):
         konf = SimpleNamespace(profil="koordynator", adres="https://sf.example", slug="agata")
@@ -156,13 +156,13 @@ class TestOdmowyBezZapisu(unittest.TestCase):
         with mock.patch.object(cli.konfiguracja, "wczytaj", return_value=konf), \
                 mock.patch.object(czlonkostwo, "super_klucz", side_effect=czlonkostwo.Odmowa("brak super-klucza")), \
                 mock.patch.object(Klient, "_wywolaj") as w, redirect_stderr(err), redirect_stdout(io.StringIO()):
-            args = cli.zbuduj_parser().parse_args(["--org", "radziborz", "czlonek", "--dodaj", "a@b.pl"])
+            args = cli.zbuduj_parser().parse_args(["--org", "przystan", "czlonek", "--dodaj", "a@b.pl"])
             self.assertEqual(args.funkcja(args), 2)
         w.assert_not_called()
         self.assertIn("Nic nie wysłałem: brak super-klucza", err.getvalue())
 
     def test_lista_403_to_nie_super(self):
-        kod, _, err, sf = _uruchom(["--org", "radziborz", "zapros", "x@y.pl"], SF(blad_listy=BladAPI("403", kod=403)))
+        kod, _, err, sf = _uruchom(["--org", "przystan", "zapros", "x@y.pl"], SF(blad_listy=BladAPI("403", kod=403)))
         self.assertEqual((kod, sf.zapisy()), (1, []))
         self.assertIn("nie ma praw superadmina", err)
 
@@ -174,14 +174,14 @@ class TestOdmowyBezZapisu(unittest.TestCase):
 
 class TestBledySF(unittest.TestCase):
     def test_members_404_podpowiada_zapros(self):
-        kod, _, err, _ = _uruchom(["--org", "radziborz", "czlonek", "--dodaj", "a@b.pl"],
+        kod, _, err, _ = _uruchom(["--org", "przystan", "czlonek", "--dodaj", "a@b.pl"],
                                   SF(blad_zapisu=BladAPI("404", kod=404)))
         self.assertEqual(kod, 1)
-        self.assertIn("sf-kit --org radziborz zapros a@b.pl --rola user", err)
+        self.assertIn("sf-kit --org przystan zapros a@b.pl --rola user", err)
 
     def test_invitations_409_429_403(self):
         for kod_sf, fraza in ((409, "czlonek --dodaj a@b.pl"), (429, "dzienny limit"), (403, "SF odmówił (403)")):
-            kod, _, err, _ = _uruchom(["--org", "radziborz", "zapros", "a@b.pl"],
+            kod, _, err, _ = _uruchom(["--org", "przystan", "zapros", "a@b.pl"],
                                       SF(blad_zapisu=BladAPI(str(kod_sf), kod=kod_sf)))
             self.assertEqual(kod, 1)
             self.assertIn(fraza, err)
@@ -191,71 +191,71 @@ class TestSkladPrzedDodaniem(unittest.TestCase):
     """Watcher a71ca818: „dodaj dla pewności” bez --rola zdegradowałby admina do user."""
 
     def test_aktywny_admin_bez_roli_zero_zapisow(self):
-        kod, out, _, sf = _uruchom(["--org", "radziborz", "czlonek", "Admin@X.pl", "--dodaj"],
+        kod, out, _, sf = _uruchom(["--org", "przystan", "czlonek", "Admin@X.pl", "--dodaj"],
                                    SF(sklad=[_czl("w@x.pl", "owner"), _czl("admin@x.pl", "admin")]))
         self.assertEqual((kod, sf.zapisy()), (0, []))
         self.assertIn("już jest aktywnym członkiem (rola admin) — nic nie zmieniłem", out)
 
     def test_ta_sama_rola_zero_zapisow(self):
-        kod, out, _, sf = _uruchom(["--org", "radziborz", "czlonek", "a@x.pl", "--dodaj", "--rola", "admin"],
+        kod, out, _, sf = _uruchom(["--org", "przystan", "czlonek", "a@x.pl", "--dodaj", "--rola", "admin"],
                                    SF(sklad=[_czl("w@x.pl", "owner"), _czl("a@x.pl", "admin")]))
         self.assertEqual((kod, sf.zapisy()), (0, []))
         self.assertIn("nic do zmiany", out)
 
     def test_inna_rola_jawna_zmienia(self):
-        kod, _, _, sf = _uruchom(["--org", "radziborz", "czlonek", "a@x.pl", "--dodaj", "--rola", "user"],
+        kod, _, _, sf = _uruchom(["--org", "przystan", "czlonek", "a@x.pl", "--dodaj", "--rola", "user"],
                                  SF(sklad=[_czl("w@x.pl", "owner"), _czl("a@x.pl", "admin")], created=False))
         self.assertEqual((kod, sf.zapisy()), (0, [("dodaj", RADZ_UUID, "a@x.pl", "user")]))
 
     def test_wylaczony_bez_roli_wraca_z_dawna_rola(self):
-        kod, _, _, sf = _uruchom(["--org", "radziborz", "czlonek", "a@x.pl", "--dodaj"],
+        kod, _, _, sf = _uruchom(["--org", "przystan", "czlonek", "a@x.pl", "--dodaj"],
                                  SF(sklad=[_czl("w@x.pl", "owner"), _czl("a@x.pl", "coordinator", aktywny=False)], created=False))
         self.assertEqual((kod, sf.zapisy()), (0, [("dodaj", RADZ_UUID, "a@x.pl", "coordinator")]))
 
     def test_wlasciciel_odmowa_zawsze(self):
         for argv in (["czlonek", "o@x.pl", "--dodaj"], ["czlonek", "o@x.pl", "--dodaj", "--rola", "admin"]):
-            kod, _, err, sf = _uruchom(["--org", "radziborz", *argv], SF(sklad=[_czl("o@x.pl", "owner")]))
+            kod, _, err, sf = _uruchom(["--org", "przystan", *argv], SF(sklad=[_czl("o@x.pl", "owner")]))
             self.assertEqual((kod, sf.zapisy()), (2, []), argv)
             self.assertIn("WŁAŚCICIELEM", err)
 
     def test_json_bez_zmiany(self):
-        kod, out, _, sf = _uruchom(["--org", "radziborz", "czlonek", "a@x.pl", "--dodaj", "--json"],
+        kod, out, _, sf = _uruchom(["--org", "przystan", "czlonek", "a@x.pl", "--dodaj", "--json"],
                                    SF(sklad=[_czl("w@x.pl", "owner"), _czl("a@x.pl", "admin")]))
         d = json.loads(out)
         self.assertEqual((kod, d["ok"], d["zmiana"], sf.zapisy()), (0, True, False, []))
 
     def test_blad_odczytu_skladu_zero_zapisow(self):
-        kod, _, err, sf = _uruchom(["--org", "radziborz", "czlonek", "a@x.pl", "--dodaj", "--rola", "admin"],
+        kod, _, err, sf = _uruchom(["--org", "przystan", "czlonek", "a@x.pl", "--dodaj", "--rola", "admin"],
                                    SF(blad_skladu=BladAPI("500", kod=500)))
         self.assertEqual((kod, sf.zapisy()), (1, []))
         self.assertIn("nie odczytałem składu", err)
 
     def test_409_na_members_to_wlasciciel(self):
-        kod, _, err, _ = _uruchom(["--org", "radziborz", "czlonek", "a@x.pl", "--dodaj", "--rola", "user"],
+        kod, _, err, _ = _uruchom(["--org", "przystan", "czlonek", "a@x.pl", "--dodaj", "--rola", "user"],
                                   SF(blad_zapisu=BladAPI("409", kod=409)))
         self.assertEqual(kod, 1)
         self.assertIn("przekazanie własności", err)
 
     def test_pusty_albo_niepelny_sklad_zero_zapisow(self):
         for sklad in ([], [{"email": "a@x.pl", "rola": "admin"}], [_czl("o@x.pl", "owner"), {"user_email": "b@x.pl"}]):
-            kod, _, err, sf = _uruchom(["--org", "radziborz", "czlonek", "a@x.pl", "--dodaj"], SF(sklad=sklad))
+            kod, _, err, sf = _uruchom(["--org", "przystan", "czlonek", "a@x.pl", "--dodaj"], SF(sklad=sklad))
             self.assertEqual((kod, sf.zapisy()), (1, []), sklad)
             self.assertIn("pusty albo niepełny skład", err)
 
     def test_0_25_42_konto_tylko_z_telefonem_nie_blokuje(self):
         telefon = {"user_email": None, "telefon_maska": "+48 *** *** 123", "role": "user", "is_active": True}
-        kod, _, _, sf = _uruchom(["--org", "radziborz", "czlonek", "a@x.pl", "--dodaj"],
+        kod, _, _, sf = _uruchom(["--org", "przystan", "czlonek", "a@x.pl", "--dodaj"],
                                  SF(sklad=[_czl("w@x.pl", "owner"), telefon]))
         self.assertEqual((kod, sf.zapisy()), (0, [("dodaj", RADZ_UUID, "a@x.pl", "user")]))
 
     def test_0_25_43_wlasciciel_tylko_z_telefonem(self):
         wlasciciel = {"user_email": None, "telefon_maska": "+48 *** *** 9", "role": "owner", "is_active": True}
-        kod, _, _, sf = _uruchom(["--org", "radziborz", "czlonek", "a@x.pl", "--dodaj"],
+        kod, _, _, sf = _uruchom(["--org", "przystan", "czlonek", "a@x.pl", "--dodaj"],
                                  SF(sklad=[wlasciciel, _czl("b@x.pl", "admin")]))
         self.assertEqual((kod, sf.zapisy()), (0, [("dodaj", RADZ_UUID, "a@x.pl", "user")]))
 
     def test_0_25_42_sklad_bez_wlasciciela_to_blad_odczytu(self):
-        kod, _, err, sf = _uruchom(["--org", "radziborz", "czlonek", "a@x.pl", "--dodaj"],
+        kod, _, err, sf = _uruchom(["--org", "przystan", "czlonek", "a@x.pl", "--dodaj"],
                                    SF(sklad=[_czl("b@x.pl", "admin")]))
         self.assertEqual((kod, sf.zapisy()), (1, []))
         self.assertIn("albo właściciela", err)

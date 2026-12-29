@@ -119,7 +119,7 @@ class TestInvalidUrl(unittest.TestCase):
 
 
 INTEGRACJE = [
-    {"id": "11111111-1111-1111-1111-111111111111", "shop_slug": "szarlotka", "name": "Cukiernia Przykład",
+    {"id": "11111111-1111-1111-1111-111111111111", "shop_slug": "cukiernia", "name": "Cukiernia Przykład",
      "platform": "apro", "integration_key": "TAJNE-KLUCZ", "is_active": True,
      "last_event_at": "2026-11-23T22:32:29Z", "licznik": {"okno_godzin": 24, "przyjete": 120, "odrzucone": 2}},
     {"id": "22222222-2222-2222-2222-222222222222", "shop_slug": "inny", "name": "Inny",
@@ -154,14 +154,14 @@ class TestSklepLustro(ZAtrapa):
         self.assertEqual(self.klient.wolania_zdarzen, [])
 
     def test_filtr_po_slugu_i_zdarzenia(self):
-        kod, wyj, _ = self.wolaj(cli.polecenie_sklep_lustro, **_args(integracja="Szarlotka", zdarzenia=True, limit=5))
+        kod, wyj, _ = self.wolaj(cli.polecenie_sklep_lustro, **_args(integracja="Cukiernia", zdarzenia=True, limit=5))
         self.assertEqual(kod, 0)
         self.assertNotIn("Inny", wyj)
         self.assertIn("order.created", wyj)
         self.assertEqual(self.klient.wolania_zdarzen, [("11111111-1111-1111-1111-111111111111", 5, False)])
 
     def test_odrzuty_z_powodem(self):
-        kod, wyj, _ = self.wolaj(cli.polecenie_sklep_lustro, **_args(integracja="szarlotka", odrzuty=True))
+        kod, wyj, _ = self.wolaj(cli.polecenie_sklep_lustro, **_args(integracja="cukiernia", odrzuty=True))
         self.assertEqual(kod, 0)
         self.assertIn("brak_zamowienia", wyj)
         self.assertNotIn("order.created", wyj)

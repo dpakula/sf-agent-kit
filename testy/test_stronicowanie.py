@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sf_kit.api import STRON_NAJWYZEJ, Klient  # noqa: E402
 
-MOJ_SLUG = "codex-formarketing"
+MOJ_SLUG = "codex-szkolenia"
 
 
 class KlientZAtrapaSieci(Klient):

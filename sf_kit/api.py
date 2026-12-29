@@ -461,7 +461,7 @@ class Klient:
             if "/tasks/" in gdzie and metoda == "PATCH":
                 # ADVERTPR-1561 (0.24.2): SF mówi DOKŁADNIE, która z reguł `tasks:own` nie przeszła („pozwala
                 # ustawić: …”, „nie jest przypisane do ciebie”, „wyłącznie status”). Do 0.24.1 Kit zgadywał
-                # „jedno z dwojga” i powód serwera ginął — dariusz (on_hold, 12.12) i k-seco (07.12) szukali
+                # „jedno z dwojga” i powód serwera ginął — dariusz (on_hold, 12.12) i k-firma (07.12) szukali
                 # przyczyny po omacku. Zgadywanie zostaje tylko jako zapas, gdy serwer nic nie powiedział.
                 powod = _detail(tresc)
                 podpowiedz = (f" Serwer: {powod}" if powod else
@@ -897,9 +897,9 @@ class Klient:
         return odp if isinstance(odp, dict) else {}
 
     def powiadomienia_leadow(self) -> list[str]:
-        """`GET /tickets/widoki/leady/powiadomienia` (AIRONI-2) — odbiorcy maila o nowym leadzie z formularza w Organizacji
+        """`GET /tickets/widoki/leady/powiadomienia` (STUDIO-2) — odbiorcy maila o nowym leadzie z formularza w Organizacji
         klucza. Czyta każdy członek; klucz API potrzebuje `tickets:read`. Pusta lista = SF nie wysyła maila o leadzie.
-        ADVERTPR-1622 (k-radziborz): tabela stanu czujek leadów (ADVERTPR-1581) bez ręcznego API."""
+        ADVERTPR-1622 (k-przystan): tabela stanu czujek leadów (ADVERTPR-1581) bez ręcznego API."""
         odp = self._wywolaj("GET", "tickets/widoki/leady/powiadomienia")
         emaile = odp.get("emaile") if isinstance(odp, dict) else None
         return [str(e) for e in emaile] if isinstance(emaile, list) else []
@@ -1016,7 +1016,7 @@ class Klient:
         return odp if isinstance(odp, dict) else {}
 
     def rozmowy_czatu(self, *, stan: str | None = None, limit: int = 50, offset: int = 0) -> dict:
-        """`GET /rozmowy-czatu` (SF-452 E2, ADVERTPR-1754) — rozmowy z czatu Radziborza, najświeższe najpierw.
+        """`GET /rozmowy-czatu` (SF-452 E2, ADVERTPR-1754) — rozmowy z czatu Przystani, najświeższe najpierw.
 
         `stan`: otwarte | trwa | czeka_na_czlowieka | zakonczona (brak = wszystkie); klucz API: `tickets:read`.
         Odpowiedź `{"pozycje": [...], "razem": N}`. To NIE jest `/rozmowy` (okno koordynatora, SF-44)."""
@@ -1133,7 +1133,7 @@ class Klient:
         return self._wywolaj("GET", sciezka)
 
     def wlacz_zgody(self, site_id: str) -> dict:
-        """`POST /sites/{id}/zgody` (GARAZSPA-2, PROD) — włącz okno zgód z konfiguracją domyślną SF; drugi raz = bez zmian."""
+        """`POST /sites/{id}/zgody` (ABC-2, PROD) — włącz okno zgód z konfiguracją domyślną SF; drugi raz = bez zmian."""
         odp = self._wywolaj("POST", f"sites/{urllib.parse.quote(site_id, safe='')}/zgody")
         return odp if isinstance(odp, dict) else {}
 

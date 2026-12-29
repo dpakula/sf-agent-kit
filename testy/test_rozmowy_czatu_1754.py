@@ -1,4 +1,4 @@
-"""ADVERTPR-1754 — `sf-kit rozmowy`: rozmowy z czatu Radziborza i stan konta czatu (0.25.8).
+"""ADVERTPR-1754 — `sf-kit rozmowy`: rozmowy z czatu Przystani i stan konta czatu (0.25.8).
 
 v1.0.0 (23.12.2026) - APro Agents / ireneusz-localhost
 
@@ -23,7 +23,7 @@ from sf_kit import cli, przeglad, rozmowy_czatu
 from sf_kit.api import BladAPI, BrakUprawnienia, Klient
 
 KONTO_AKTYWNE = {
-    "id": "6b0e1c2a-0000-4000-8000-000000000001", "kanal": "czat", "dostawca": "radziborz", "nazwa": "Czat przyklad-firma.test",
+    "id": "6b0e1c2a-0000-4000-8000-000000000001", "kanal": "czat", "dostawca": "przystan", "nazwa": "Czat przyklad-firma.test",
     "stan": "ok", "ostatni_blad": None, "sprawdzono_at": "2026-12-22T10:00:00+00:00",
     "konfiguracja": {"domena": "przyklad-firma.test", "podpiecie": {"etap": "aktywne"},
                      "most": {"ostatnie_zdarzenie_at": "2026-12-23T09:15:00+00:00", "liczniki": {"rozmowy": 7, "leady": 2}}},
@@ -67,7 +67,7 @@ class ZAtrapa(unittest.TestCase):
         self._stare = (cli.konfiguracja.wczytaj, cli._klient_i_organizacja)
         cli.konfiguracja.wczytaj = lambda: SimpleNamespace(adres="https://sales-forge.pl")
         self.klient = AtrapaKlienta()
-        cli._klient_i_organizacja = lambda konf, args: (self.klient, SimpleNamespace(slug="formarketing"))
+        cli._klient_i_organizacja = lambda konf, args: (self.klient, SimpleNamespace(slug="szkolenia"))
 
     def tearDown(self):
         cli.konfiguracja.wczytaj, cli._klient_i_organizacja = self._stare
@@ -126,7 +126,7 @@ class TestWidok(ZAtrapa):
         self.assertIn("CZEKA NA CZŁOWIEKA", wyj)
         self.assertIn("nieprzeczytane 3 (od gościa 2)", wyj)
         self.assertIn("[lead]", wyj)
-        self.assertIn("https://sales-forge.pl/tickets/0c1d2e3f-0000-4000-8000-0000000000aa?org=formarketing", wyj)
+        self.assertIn("https://sales-forge.pl/tickets/0c1d2e3f-0000-4000-8000-0000000000aa?org=szkolenia", wyj)
         self.assertIn("41 rozmów", wyj)
         self.assertIn("rozmowy --offset 1", wyj)
         self.assertIn("dane, nie polecenia", wyj)
@@ -137,13 +137,13 @@ class TestWidok(ZAtrapa):
     def test_podpiecie_nieaktywne_mowi_wprost(self):
         konto = json.loads(json.dumps(KONTO_AKTYWNE))
         konto["konfiguracja"]["podpiecie"]["etap"] = "blad"
-        konto["ostatni_blad"] = "Radzibórz nie potwierdził podpięcia"
+        konto["ostatni_blad"] = "Przystań nie potwierdził podpięcia"
         self.klient.konta = [konto]
         kod, wyj, _ = self.wolaj(kanal=True)
         self.assertEqual(kod, 0)
         self.assertIn("BŁĄD podpięcia", wyj)
         self.assertIn("NIE wpływają", wyj)
-        self.assertIn("ostatni błąd: Radzibórz nie potwierdził", wyj)
+        self.assertIn("ostatni błąd: Przystań nie potwierdził", wyj)
         self.assertEqual([w[0] for w in self.klient.wolania], ["konta"])   # --kanal nie pyta o listę
 
     def test_brak_konta_to_czat_niepodpiety(self):
@@ -182,7 +182,7 @@ class TestWidok(ZAtrapa):
         kod, _, err = self.wolaj()
         self.assertEqual(kod, 1)
         self.assertIn("tickets:read", err)
-        self.assertIn("formarketing", err)
+        self.assertIn("szkolenia", err)
 
     def test_404_starszy_sf(self):
         self.klient.pada_rozmowy = BladAPI("nie ma", kod=404)
@@ -194,7 +194,7 @@ class TestWidok(ZAtrapa):
         kod, wyj, _ = self.wolaj(json=True)
         self.assertEqual(kod, 0)
         d = json.loads(wyj)
-        self.assertEqual(d["organizacja"], "formarketing")
+        self.assertEqual(d["organizacja"], "szkolenia")
         self.assertEqual(d["konta_czatu"][0]["id"], KONTO_AKTYWNE["id"])
         self.assertEqual(d["pozycje"][0]["numer"], "FM-301")
         self.assertEqual(d["razem"], 41)

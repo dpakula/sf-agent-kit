@@ -144,7 +144,7 @@ TYPY_PRZYJMOWANE = {
 }
 
 #: Czego najczęściej próbuje ktoś robiący makiety — i co z tym zrobić. HTML jest tu pierwszy
-#: nie przypadkiem: to jest DOKŁADNIE to, co osoba z ForMarketing ma wysyłać, a serwer tego
+#: nie przypadkiem: to jest DOKŁADNIE to, co osoba z Szkolenia ma wysyłać, a serwer tego
 #: nie przyjmuje. Spakowana makieta przechodzi i jest przy okazji lepsza, bo makieta to
 #: zwykle kilka plików (HTML + CSS + obrazy), a nie jeden.
 PODPOWIEDZI = {

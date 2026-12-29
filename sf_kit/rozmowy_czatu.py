@@ -1,4 +1,4 @@
-"""Rozmowy z czatu Radziborza i stan konta czatu — `sf-kit rozmowy` (ADVERTPR-1754, 0.25.8).
+"""Rozmowy z czatu Przystani i stan konta czatu — `sf-kit rozmowy` (ADVERTPR-1754, 0.25.8).
 
 v1.0.0 (23.12.2026) - APro Agents / ireneusz-localhost · ADVERTPR-1754 (zgłoszenie klaudiusza-advertpro przy FM-52)
 
@@ -6,7 +6,7 @@ Czyta dwie istniejące trasy SF (sprawdzone na PROD c5860555), bez nowej trasy i
 * `GET /api/v1/rozmowy-czatu?stan&limit&offset` (SF-452 E2) — rozmowy Organizacji, najświeższe najpierw; klucz API
   potrzebuje `tickets:read`. Pola pozycji: `ticket_id`, `numer`, `stan`, `domena`, `ostatnia_at`, `liczba_wiadomosci`,
   `oznaczenia`, `eskalacja`, `ostatnia_tresc` (140 znaków), `nieprzeczytane`, `nieprzeczytane_od_goscia`.
-* `GET /api/v1/kanaly/konta?kanal=czat` (SF-393, dostawca `radziborz`) — konto czatu należy do Organizacji, więc
+* `GET /api/v1/kanaly/konta?kanal=czat` (SF-393, dostawca `przystan`) — konto czatu należy do Organizacji, więc
   każdy członek widzi je z rolą `odczyt`. Stan podpięcia: `konfiguracja.podpiecie.etap`, ostatnie zdarzenie mostu:
   `konfiguracja.most.ostatnie_zdarzenie_at`. Rejestr przed migracją oddaje 503.
 
@@ -25,7 +25,7 @@ LIMIT_MIN, LIMIT_MAX = 1, 100
 KANAL = "czat"
 
 _STAN_PO_LUDZKU = {"trwa": "trwa", "czeka_na_czlowieka": "CZEKA NA CZŁOWIEKA", "zakonczona": "zakończona"}
-#: Etapy podpięcia konta Radziborza (`radziborz.ETAPY` w SF) — tylko `aktywne` przyjmuje zdarzenia rozmów.
+#: Etapy podpięcia konta Przystani (`przystan.ETAPY` w SF) — tylko `aktywne` przyjmuje zdarzenia rozmów.
 _ETAP_PO_LUDZKU = {"szkic": "szkic (kreator nie skończony)", "zamowione": "zamówione", "w_toku": "podpinanie w toku",
                    "aktywne": "aktywne", "blad": "BŁĄD podpięcia", "odpinanie": "odpinanie w toku",
                    "odpiete": "odpięte"}

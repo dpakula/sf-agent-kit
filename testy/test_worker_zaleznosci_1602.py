@@ -27,7 +27,7 @@ from sf_kit.api import BladAPI, WynikSzukania  # noqa: E402
 from testy.test_worker import konfiguracja  # noqa: E402
 
 SPRAWA = "t-1420"
-O6 = {"id": "o6", "external_id": "szarlotka-o6", "title": "O6 · Odbiór powłoki B", "status": "queued",
+O6 = {"id": "o6", "external_id": "cukiernia-o6", "title": "O6 · Odbiór powłoki B", "status": "queued",
       "ticket_id": SPRAWA, "body_md": "**Zależy od:** Z6, Z7, W4 · **Bramka:** brak"}
 D05 = {"id": "d05", "external_id": "czeka-na-start-d05", "title": "[czeka na start] D05: x", "status": "queued",
        "ticket_id": "t-1425", "body_md": ""}
@@ -86,14 +86,14 @@ class TestPrzebieg(unittest.TestCase):
         self.assertEqual(self.wziete, ["wolne"])
         tekst = "\n".join(self.log)
         self.assertIn("pomijam czeka-na-start-d05: bramka startu", tekst)
-        self.assertIn("pomijam szarlotka-o6: czeka na W4 (queued)", tekst)
+        self.assertIn("pomijam cukiernia-o6: czeka na W4 (queued)", tekst)
 
     def test_o2_przypadek_14_12_demon_nie_bierze(self):
         from testy.test_zaleznosci_637 import B3_14_12, O2 as O2_SF
         k = Klient([O2_SF, WOLNE], B3_14_12)
         self._takt(k)
         self.assertEqual(self.wziete, ["wolne"])
-        self.assertIn("pomijam szarlotka-o2-odbi-r-b2-b3: czeka na B3 (completed/queued)", "\n".join(self.log))
+        self.assertIn("pomijam cukiernia-o2-odbi-r-b2-b3: czeka na B3 (completed/queued)", "\n".join(self.log))
 
     def test_spelnione_bierze_o6(self):
         k = Klient([O6, WOLNE], [_r("Z6", "completed"), _r("Z7", "completed"), _r("W4", "completed")])
@@ -136,10 +136,10 @@ class TestPrzebieg(unittest.TestCase):
         rodz = [_r("Z6", "completed"), _r("Z7", "completed"), _r("W4", "queued")]
         self._takt(Klient([O6], rodz))
         self._takt(Klient([O6], rodz))
-        self.assertEqual(sum("pomijam szarlotka-o6" in l for l in self.log), 1)
+        self.assertEqual(sum("pomijam cukiernia-o6" in l for l in self.log), 1)
         rodz[2] = _r("W4", "in_progress")
         self._takt(Klient([O6], rodz))
-        self.assertEqual(sum("pomijam szarlotka-o6" in l for l in self.log), 2)
+        self.assertEqual(sum("pomijam cukiernia-o6" in l for l in self.log), 2)
 
     def test_odlozone_backoffem_odpadaja_przed_bramkami(self):
         k = Klient([WOLNE, O6], [_r("W4", "queued")])

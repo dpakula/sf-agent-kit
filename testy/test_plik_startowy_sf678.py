@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from sf_kit import asystent, cli, onboarding, plik_startowy, start, tozsamosc  # noqa: E402
 
 DANE = dict(nazwa="Jose", email="asystent@example.pl", profil="asystent", agent="jose",
-            pracuje_dla="klient@example.pl", org_nazwa="ForMarketing", org_slug="formarketing",
+            pracuje_dla="klient@example.pl", org_nazwa="Szkolenia", org_slug="szkolenia",
             uprawnienia=["tickets:read", "tickets:write"], rola="user", kit="0.25.3")
 
 
@@ -22,7 +22,7 @@ class TestSekcja(unittest.TestCase):
         s = plik_startowy.sekcja(**DANE)
         self.assertIn("Jesteś **Jose**, asystent osoby **klient@example.pl**", s)
         self.assertIn("asystent@example.pl", s)
-        self.assertIn("**ForMarketing** (`--org formarketing`)", s)
+        self.assertIn("**Szkolenia** (`--org szkolenia`)", s)
         self.assertIn("`sf-kit --agent jose whoami`", s)
         self.assertIn("Nie szukasz innych agentów ani sesji", s)
 
@@ -76,7 +76,7 @@ class TestSamokontrola(unittest.TestCase):
 
 class TestPrzygotuj(unittest.TestCase):
     def _przygotuj(self, k: Path, toz_md: str):
-        return start.przygotuj(k, org_slug="formarketing", org_nazwa="ForMarketing", readme=Path("/x/AGENT.md"),
+        return start.przygotuj(k, org_slug="szkolenia", org_nazwa="Szkolenia", readme=Path("/x/AGENT.md"),
                                agent="jose", profil="asystent", tozsamosc=toz_md)
 
     def test_trzy_pliki_tozsamosc_pod_naglowkiem_i_odprawa(self):

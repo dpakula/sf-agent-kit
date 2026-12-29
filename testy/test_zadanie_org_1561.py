@@ -2,7 +2,7 @@
 
 v1.0 (14.12.2026) - APro Agents / ireneusz
 
-k-seco 07.12: `nastepne` wzięło zadanie w Org seco, potem `zadanie <id> --status on_hold|completed` → 403, zadania
+k-firma 07.12: `nastepne` wzięło zadanie w Org firma, potem `zadanie <id> --status on_hold|completed` → 403, zadania
 zostały in_progress. dariusz 12.12: `--status on_hold` na D05 → 403. SF (tasks/router.py) mówi dokładnie dlaczego
 (`tasks:own` pozwala: in_progress, queued, completed, failed; „nie jest przypisane do ciebie”) — Kit to gubił.
 
@@ -93,23 +93,23 @@ class TestOnHold(unittest.TestCase):
 
 class TestInnaOrganizacja(unittest.TestCase):
     def test_znaleziony_w_innej_i_dziala_tam(self):
-        k = _klient("org-seco")
+        k = _klient("org-firma")
         kod, out, err = _uruchom(["zadanie", UUID, "--status", "completed"], k,
-                                 inne=[Org(uuid="org-seco", slug="seco")])
+                                 inne=[Org(uuid="org-firma", slug="firma")])
         self.assertEqual(kod, 0, err)
-        self.assertIn("Organizacji seco", err)
+        self.assertIn("Organizacji firma", err)
         k.ustaw_status.assert_not_called()                      # na kliencie domyślnym nic
         self.assertIn("completed", out)
 
     def test_jawne_org_nie_szuka_dalej(self):
-        k = _klient("org-seco")
-        kod, _, err = _uruchom(["--org", "advertpro-co", "zadanie", UUID], k, inne=[Org(uuid="org-seco", slug="seco")])
+        k = _klient("org-firma")
+        kod, _, err = _uruchom(["--org", "advertpro-co", "zadanie", UUID], k, inne=[Org(uuid="org-firma", slug="firma")])
         self.assertEqual(kod, 1)
         self.assertIn("Nie znalazłem", err)
         k.w_organizacji.assert_not_called()
 
     def test_nigdzie_nie_ma(self):
-        kod, _, err = _uruchom(["zadanie", UUID], _klient(None), inne=[Org(uuid="org-seco", slug="seco")])
+        kod, _, err = _uruchom(["zadanie", UUID], _klient(None), inne=[Org(uuid="org-firma", slug="firma")])
         self.assertEqual(kod, 1)
         self.assertIn("przejrzane Organizacje: 2", err)
 

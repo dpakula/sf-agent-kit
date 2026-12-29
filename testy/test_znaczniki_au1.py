@@ -25,8 +25,8 @@ README = Path("/opt/sf-kit/README.md")
 NOTATKI = "## Moje notatki\n\nNie kasuj mnie.\n"
 
 
-def _przygotuj(katalog, slug="formarketing"):
-    return start.przygotuj(katalog, org_slug=slug, org_nazwa="ForMarketing", readme=README, agent=None)
+def _przygotuj(katalog, slug="szkolenia"):
+    return start.przygotuj(katalog, org_slug=slug, org_nazwa="Szkolenia", readme=README, agent=None)
 
 
 class TestStartOsieroconyZnacznik(unittest.TestCase):

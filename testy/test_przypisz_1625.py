@@ -33,7 +33,7 @@ from sf_kit.api import BladAPI, BrakUprawnienia  # noqa: E402
 RADZ = "4ce4e05a-8081-4a11-b5c3-18ad6c1c1a4d"
 AGATA = "11111111-1111-4111-8111-111111111111"
 HUMAN = "22222222-2222-4222-8222-222222222222"
-AGENCI = [{"user_id": RADZ, "agent_slug": "klaudiusz-radziborz", "full_name": "Klaudiusz Radziborz", "email": "kr@x.pl"},
+AGENCI = [{"user_id": RADZ, "agent_slug": "klaudiusz-przystan", "full_name": "Klaudiusz Przystan", "email": "kr@x.pl"},
           {"user_id": AGATA, "agent_slug": "agata", "full_name": "Agata", "email": "agata@x.pl"},
           {"user_id": "33333333-3333-4333-8333-333333333333", "agent_slug": "radoslaw-localhost",
            "full_name": "Radosław", "email": "r@x.pl"}]
@@ -97,7 +97,7 @@ def _przypisz(argv, k):
 class TestIdCzlonka(unittest.TestCase):
     def test_slug_email_uuid(self):
         k = SF()
-        self.assertEqual(koordynator.id_czlonka(k, "klaudiusz-radziborz")["user_id"], RADZ)
+        self.assertEqual(koordynator.id_czlonka(k, "klaudiusz-przystan")["user_id"], RADZ)
         self.assertEqual(koordynator.id_czlonka(k, "damian@x.pl")["user_id"], HUMAN)
         self.assertEqual(koordynator.id_czlonka(k, AGATA)["slug"], "agata")
         self.assertEqual(koordynator.id_czlonka(k, HUMAN)["user_id"], HUMAN)        # człowiek bez sluga
@@ -122,14 +122,14 @@ class TestPrzypisz(unittest.TestCase):
 
     def test_dopnij_kilku(self):
         k = SF()
-        kod, out, _ = _przypisz(["ADVERTPR-1622", "klaudiusz-radziborz", "damian@x.pl"], k)
+        kod, out, _ = _przypisz(["ADVERTPR-1622", "klaudiusz-przystan", "damian@x.pl"], k)
         self.assertEqual(kod, 0)
         self.assertEqual(k.zapisy, [("POST", RADZ), ("POST", HUMAN)])
         self.assertIn("✓ ADVERTPR-1622", out)
 
     def test_glowny_put_bez_dubli(self):
         k = SF(przypisani=[AGATA, RADZ])
-        kod, _, _ = _przypisz(["ADVERTPR-1622", "klaudiusz-radziborz", "--glowny"], k)
+        kod, _, _ = _przypisz(["ADVERTPR-1622", "klaudiusz-przystan", "--glowny"], k)
         self.assertEqual(kod, 0)
         self.assertEqual(k.zapisy, [("PUT", (RADZ, AGATA))])
 
@@ -141,7 +141,7 @@ class TestPrzypisz(unittest.TestCase):
 
     def test_literowka_zero_zapisow(self):
         k = SF()
-        kod, _, err = _przypisz(["ADVERTPR-1622", "klaudiusz-radziborz", "radoslaw"], k)
+        kod, _, err = _przypisz(["ADVERTPR-1622", "klaudiusz-przystan", "radoslaw"], k)
         self.assertEqual((kod, k.zapisy), (2, []))
         self.assertIn("Nic nie zmieniłem", err)
         self.assertIn("radoslaw-localhost", err)
@@ -165,7 +165,7 @@ class TestPrzypisz(unittest.TestCase):
 class TestCzlonekIZlec(unittest.TestCase):
     def test_czlonek_wiersz_i_json(self):
         org = SimpleNamespace(slug="advertpro-co")
-        for argv, sprawdz in ((["czlonek", "klaudiusz-radziborz"], lambda o: o.startswith(f"{RADZ}\tklaudiusz-radziborz\t")),
+        for argv, sprawdz in ((["czlonek", "klaudiusz-przystan"], lambda o: o.startswith(f"{RADZ}\tklaudiusz-przystan\t")),
                               (["czlonek", "agata", "--json"], lambda o: json.loads(o)["user_id"] == AGATA)):
             out = io.StringIO()
             with mock.patch.object(cli.konfiguracja, "wczytaj", return_value=SimpleNamespace()), \

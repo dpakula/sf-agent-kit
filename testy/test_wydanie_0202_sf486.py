@@ -93,8 +93,8 @@ class TestLeadPoNumerze(unittest.TestCase):
         self.assertEqual(klient.sprawy.call_count, 1)
 
     def test_parser_zna_leady(self):
-        a = cli.zbuduj_parser().parse_args(["--org", "autera", "leady", "AUTERA-53", "--json"])
-        self.assertEqual((a.lead, a.json, a.funkcja), ("AUTERA-53", True, cli.polecenie_leady))
+        a = cli.zbuduj_parser().parse_args(["--org", "dealer", "leady", "DEALER-53", "--json"])
+        self.assertEqual((a.lead, a.json, a.funkcja), ("DEALER-53", True, cli.polecenie_leady))
 
 
 class TestKategoria(unittest.TestCase):

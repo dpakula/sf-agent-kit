@@ -45,7 +45,7 @@ class AtrapaKlienta:
 
 def _args(**kw):
     baza = {"serwis": "stok-przyklad", "status": None, "model": None, "salon": None, "rocznik": None, "paliwo": None,
-            "cena_do": None, "limit": 100, "strona": 1, "agregaty": False, "json": False, "org": "autera"}
+            "cena_do": None, "limit": 100, "strona": 1, "agregaty": False, "json": False, "org": "dealer"}
     baza.update(kw)
     return SimpleNamespace(**baza)
 
@@ -68,7 +68,7 @@ class ZAtrapa(unittest.TestCase):
         self._stare = (cli.konfiguracja.wczytaj, cli._klient_i_organizacja)
         cli.konfiguracja.wczytaj = lambda: SimpleNamespace(adres="https://sales-forge.pl")
         self.klient = AtrapaKlienta()
-        cli._klient_i_organizacja = lambda konf, args: (self.klient, SimpleNamespace(slug="autera"))
+        cli._klient_i_organizacja = lambda konf, args: (self.klient, SimpleNamespace(slug="dealer"))
 
     def tearDown(self):
         cli.konfiguracja.wczytaj, cli._klient_i_organizacja = self._stare
@@ -125,7 +125,7 @@ class TestWynik(ZAtrapa):
         kod, _, err = self.wolaj()
         self.assertEqual(kod, 1)
         self.assertIn("--org", err)
-        self.assertIn("autera", err)
+        self.assertIn("dealer", err)
 
 
 class TestPomoc(unittest.TestCase):

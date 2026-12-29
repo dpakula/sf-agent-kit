@@ -29,7 +29,7 @@ class ZapisDoPekuBezTerminala(unittest.TestCase):
 
 
 class Komunikat403(unittest.TestCase):
-    def _blad(self, tresc, org="formarketing"):
+    def _blad(self, tresc, org="szkolenia"):
         return api.Klient._na_wyjatek(403, "POST", "tickets", tresc, org)
 
     def test_klucz_bez_uprawnienia_mowi_co_i_kogo_prosic(self):
@@ -37,7 +37,7 @@ class Komunikat403(unittest.TestCase):
         self.assertIsInstance(b, api.BrakUprawnienia)
         tekst = str(b)
         self.assertIn("`tickets:write`", tekst)
-        self.assertIn("formarketing", tekst)
+        self.assertIn("szkolenia", tekst)
         self.assertIn("administratora Organizacji", tekst)
 
     def test_dwa_uprawnienia_do_wyboru_i_polski_ksztalt(self):

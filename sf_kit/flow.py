@@ -44,7 +44,7 @@ _UUID = ("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
 WZORZEC_LINKU = re.compile(rf"https?://[^\s/?#]+/tickets/(?P<id>{_UUID})(?P<query>[?][^\s#]*)?")
 
 #: 0.20.3 (ADVERTPR-1395): link „po numerze”, który SF wydaje w powiadomieniach i na ekranie
-#: sprawy: `/tickets/numer/SECO-329?org=…`. Niesie numer, nie identyfikator — numer rozwiązuje
+#: sprawy: `/tickets/numer/FIRMA-329?org=…`. Niesie numer, nie identyfikator — numer rozwiązuje
 #: `asystent.znajdz_sprawe` w Organizacji z `?org=` (slug albo uuid, `Organizacja.pasuje`).
 WZORZEC_LINKU_NUMERU = re.compile(
     r"https?://[^\s/?#]+/tickets/numer/(?P<numer>[A-Za-z][A-Za-z0-9]*-\d+)/?(?P<query>[?][^\s#]*)?")
@@ -81,7 +81,7 @@ def organizacja_z_linku(tekst: str) -> str | None:
 
 
 def numer_z_linku(tekst: str) -> str | None:
-    """`SECO-329` z linku `/tickets/numer/SECO-329?org=…` — albo `None`, gdy to nie ten link."""
+    """`FIRMA-329` z linku `/tickets/numer/FIRMA-329?org=…` — albo `None`, gdy to nie ten link."""
     trafienie = WZORZEC_LINKU_NUMERU.fullmatch((tekst or "").strip())
     return trafienie.group("numer") if trafienie else None
 

@@ -1,6 +1,6 @@
 """Katalog lustra sklepu w SF — tylko odczyt (`sf-kit sklep-lustro --katalog|--liczby|--produkt|--wariant`).
 
-v1.0.0 (24.12.2026) - APro Agents / ireneusz-localhost · ADVERTPR-1772 (uwaga k-radziborza, GO Agaty)
+v1.0.0 (24.12.2026) - APro Agents / ireneusz-localhost · ADVERTPR-1772 (uwaga k-przystani, GO Agaty)
 
 Trasy modułu `shop` z PROD (c5860555), bez nowych tras i bez migracji:
 - `GET /shop/products/grouped` — PRODUKTY (kontenery) z agregatem wariantów, `warstwa_grupujaca`,
@@ -29,7 +29,7 @@ def _cena(w: dict) -> str:
 
 
 def _liczba(w) -> str:
-    """Decimal z SF jako tekst bez zbędnych zer: „8.000” → „8”, „2.500” → „2.5” (odczyt seweryna, Szarlotka 24.12)."""
+    """Decimal z SF jako tekst bez zbędnych zer: „8.000” → „8”, „2.500” → „2.5” (odczyt seweryna, Cukiernia 24.12)."""
     s = str(w)
     if "." in s and s.replace(".", "", 1).lstrip("-").isdigit():
         s = s.rstrip("0").rstrip(".")

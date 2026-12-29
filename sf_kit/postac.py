@@ -24,14 +24,14 @@ v0.1 (15.10.2026) - APro Agents / klaudiusz-general (ADVERTPR-1075)
 SKĄD LICZBY
 ═══════════
 Kit NICZEGO tu nie liczy. Wszystkie wartości, rozbicia i podpowiedzi „co zrobić” daje
-`scripts/lib/wskazniki.py --json` (repo AProAgents), który czyta jeden manifest wskaźników
+`scripts/lib/wskazniki.py --json` (repo zespołu), który czyta jeden manifest wskaźników
 (`homes/agata/config/wskazniki.json`). Zmiana wzoru albo tekstu podpowiedzi = zmiana manifestu,
 a ekran pokaże ją bez wydania Kitu. Drugi wzór tutaj byłby drugą prawdą — dokładnie tym,
 czego manifest ma zapobiegać (zasada z 13.10: „liczy się w jednym miejscu”).
 
 Ten sam ekran wołają /mood i /samopoczucie Agaty (`sf-kit status --kolor nigdy`) — jeden rysunek.
 W SalesForge ten sam ekran ma być panelem konsoli (SF-289); do tego czasu działa tylko tam,
-gdzie leży repo AProAgents z `wskazniki.py`.
+gdzie leży repo zespołu z `wskazniki.py`.
 
 KTO
 ═══
@@ -78,7 +78,7 @@ class BrakWskaznikow(Exception):
 # ───────────────────────── źródło danych ─────────────────────────
 
 def znajdz_wskazniki(jawna: str | None = None) -> Path | None:
-    """`--wskazniki` > env SF_KIT_WSKAZNIKI > w górę od $HOME (domy agentów leżą w repo AProAgents).
+    """`--wskazniki` > env SF_KIT_WSKAZNIKI > w górę od $HOME (domy agentów leżą w repo zespołu).
 
     0.18.0 (borys-sf, bramka wydania): BEZ szukania od bieżącego katalogu. `pobierz()` URUCHAMIA znaleziony plik,
     a `sf-kit status` wpisany w sklonowanym cudzym repo wykonałby jego `scripts/lib/wskazniki.py` — ta sama klasa
@@ -575,7 +575,7 @@ def ekran(*, kto: str | None, wskazniki: str | None = None, kolor: str = "auto",
         sciezka = znajdz_wskazniki(wskazniki)
         if not sciezka:
             raise BrakWskaznikow(
-                "Ekran statusu potrzebuje scripts/lib/wskazniki.py z repo AProAgents (jedno źródło wzorów).\n"
+                "Ekran statusu potrzebuje scripts/lib/wskazniki.py z repo zespołu (jedno źródło wzorów).\n"
                 "Podaj ścieżkę: `sf-kit status --wskazniki <…/scripts/lib/wskazniki.py>` albo env SF_KIT_WSKAZNIKI.\n"
                 "Panel w SalesForge (bez repo) — SF-289.")
         dom, manifest = dom_i_manifest(sciezka, kto)

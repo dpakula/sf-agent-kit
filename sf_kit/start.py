@@ -47,7 +47,7 @@ ZNACZNIK_START = "<!-- sf-kit:start — tę sekcję zapisuje `sf-kit start`; zmi
 ZNACZNIK_KONIEC = "<!-- sf-kit:end -->"
 #: Claude Code ma DWA narzędzia powłoki i reguły są osobne (dokumentacja „permissions”, sekcja
 #: PowerShell): na Windows bez Git for Windows polecenia idą przez PowerShell i `Bash(…)` ich nie
-#: obejmuje — kursant ForMarketing dostałby pytanie przy każdym poleceniu Kita (0.15.2).
+#: obejmuje — kursant Szkolenia dostałby pytanie przy każdym poleceniu Kita (0.15.2).
 REGULY = ("Bash(sf-kit:*)", "PowerShell(sf-kit *)")
 #: SF-678: GEMINI.md — Gemini CLI czyta go z katalogu pracy tak jak Claude Code CLAUDE.md (Codex i Kimi: AGENTS.md).
 PLIKI_INSTRUKCJI = ("CLAUDE.md", "AGENTS.md", "GEMINI.md")

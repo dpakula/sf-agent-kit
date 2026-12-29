@@ -32,7 +32,7 @@ SLAJDY = [  # celowo nie po kolei: numer bierze się z order_index
     {"id": "s2", "order_index": 1, "type": "content", "title": "Nieznany blok",
      "blocks": [{"type": "nowy_typ", "props": {"opis": "tekst", "tlo": OBRAZ}}], "tekst_lektora": ""},
 ]
-KURS = {"id": KID, "title": "Szkolenie wstępne BHP (Ergonomica)", "status": "published", "created_at": "2026-11-10T00:10:00Z",
+KURS = {"id": KID, "title": "Szkolenie wstępne BHP (Przyklad)", "status": "published", "created_at": "2026-11-10T00:10:00Z",
         "updated_at": "2026-11-25T10:00:00Z", "zrodlo": {"typ": "plik", "nazwa": "bhp.pptx", "magic_ai": True},
         "slides": SLAJDY}
 

@@ -52,8 +52,8 @@ class TestKimPisze(unittest.TestCase):
 
 
 def _przygotuj(katalog, **kw):
-    return start.przygotuj(katalog, org_slug=kw.get("slug", "formarketing"),
-                           org_nazwa="ForMarketing", readme=README, agent=kw.get("agent"))
+    return start.przygotuj(katalog, org_slug=kw.get("slug", "szkolenia"),
+                           org_nazwa="Szkolenia", readme=README, agent=kw.get("agent"))
 
 
 class TestPlikiStartu(unittest.TestCase):
@@ -69,7 +69,7 @@ class TestPlikiStartu(unittest.TestCase):
         _przygotuj(self.k)
         for nazwa in ("CLAUDE.md", "AGENTS.md"):
             tresc = (self.k / nazwa).read_text(encoding="utf-8")
-            self.assertIn("--org formarketing", tresc)
+            self.assertIn("--org szkolenia", tresc)
             self.assertIn(str(README), tresc)
             self.assertIn("pokaż sprawy", tresc)
             # README leży poza katalogiem pracy — odczyt pliku Claude Code blokuje (e2e 30.09),
@@ -164,7 +164,7 @@ class TestPolecenieStart(unittest.TestCase):
             self.assertFalse((Path(dom) / "CLAUDE.md").exists())
 
     def _start(self, kind):
-        org = tozsamosc.Organizacja(uuid="u-1", slug="formarketing", nazwa="ForMarketing")
+        org = tozsamosc.Organizacja(uuid="u-1", slug="szkolenia", nazwa="Szkolenia")
         toz = _toz(kind)
         with tempfile.TemporaryDirectory() as k, \
                 mock.patch.object(cli.konfiguracja, "wczytaj", return_value=object()), \
@@ -180,7 +180,7 @@ class TestPolecenieStart(unittest.TestCase):
     def test_start_zapisuje_z_organizacja_z_sf(self):
         kod, claude_md, out = self._start("agent")
         self.assertEqual(kod, 0)
-        self.assertIn("--org formarketing", claude_md)
+        self.assertIn("--org szkolenia", claude_md)
         self.assertIn("Tekstu startowego nie trzeba", out)
 
     def test_klucz_osobisty_kaze_podpisywac_przez_asystenta(self):
@@ -234,8 +234,8 @@ class TestSprawaZLinku(unittest.TestCase):
 
     def test_jawne_org_wygrywa_z_linkiem(self):
         _, _, org, _, _ = self._uruchom(
-            ["--org", "formarketing", "sprawa", f"https://sf.dpakula.pl/tickets/{self.UUID}?org=x"])
-        self.assertEqual(org, ["formarketing"])
+            ["--org", "szkolenia", "sprawa", f"https://sf.dpakula.pl/tickets/{self.UUID}?org=x"])
+        self.assertEqual(org, ["szkolenia"])
 
     def test_niezrozumiale_wskazanie_to_komunikat_nie_traceback(self):
         kod, _, _, _, err = self._uruchom(["sprawa", "https://example.com/cos"])

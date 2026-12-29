@@ -9,7 +9,7 @@ a stamtąd do logów modelu i do notatek. Agent do pracy z leadem potrzebuje wie
 a nie znać adresu i numeru: odpowiedź do klienta idzie przez SalesForge (`odpowiedz`), który zna kontakt sam.
 
 TE SAME ZNACZNIKI CO SF
-`[e-mail]` i `[numer]` — wzorce przepisane 1:1 z `backend/app/modules/zrodla/autobahn_leady.py` (SF PROD 81fb5cf8).
+`[e-mail]` i `[numer]` — wzorce przepisane 1:1 z modułu leadów CRM w SF (`backend/app/modules/zrodla/`) (SF PROD 81fb5cf8).
 Dwa różne zapisy tej samej zasłony (Kit maskował do części przed „@”) czytałyby się jak dwie różne reguły.
 
 CZEGO TU NIE MA (świadomie)
@@ -23,7 +23,7 @@ import re
 E_MAIL = "[e-mail]"
 NUMER = "[numer]"
 
-#: Wzorce jak w SF (`autobahn_leady.py`): adres z domeną, numer od 7 znaków (cyfry, spacje, myślniki, opcjonalny „+”).
+#: Wzorce jak w SF (moduł leadów CRM): adres z domeną, numer od 7 znaków (cyfry, spacje, myślniki, opcjonalny „+”).
 _ADRES = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
 _NUMER = re.compile(r"\+?\d[\d\s-]{5,}\d")
 

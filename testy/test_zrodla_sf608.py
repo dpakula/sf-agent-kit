@@ -77,8 +77,8 @@ def odpowiedzi(**zmiany):
 
 
 def uruchom(argv, klient):
-    args = cli.zbuduj_parser().parse_args(["--org", "formarketing", *argv])
-    org = SimpleNamespace(slug="formarketing", uuid="org-uuid", nazwa="ForMarketing")
+    args = cli.zbuduj_parser().parse_args(["--org", "szkolenia", *argv])
+    org = SimpleNamespace(slug="szkolenia", uuid="org-uuid", nazwa="Szkolenia")
     out, err = io.StringIO(), io.StringIO()
     with mock.patch.object(cli.konfiguracja, "wczytaj", return_value=SimpleNamespace()), \
             mock.patch.object(cli, "_klient_i_organizacja", return_value=(klient, org)), \
@@ -140,7 +140,7 @@ class TestPolecenie(unittest.TestCase):
         self.assertEqual(len(wywolania), 5)                         # rejestr + 4 części
         self.assertTrue(all("dni=30" in s for _, s in wywolania[1:4]))
         dane = json.loads(out)
-        self.assertEqual((dane["wersja"], dane["dni"], dane["organizacja"]), ("zrodla-1.0.0", 30, "formarketing"))
+        self.assertEqual((dane["wersja"], dane["dni"], dane["organizacja"]), ("zrodla-1.0.0", 30, "szkolenia"))
         z = dane["zrodla"][0]
         self.assertEqual((z["id"], z["kampanie"]["leady_sf_razem"], len(z["podzial"]["kampanie"][0]["zestawy"])), (META, 12, 1))
         for zakazane in ("@", "created_by", "konto", "Kowalski", "Nowak"):

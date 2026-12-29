@@ -12,7 +12,15 @@ Repozytorium Kita jest publiczne, a paczkę czyta klient i jego asystent. W teks
 WYJĄTEK (0.25.70, decyzja koordynatora D-622-slug-stoku): sekcja AGENT.md § 10g `pojazdy` niesie JEDEN prawdziwy slug
 stoku i zdanie, skąd go brać (slug stoku traktujemy jak slug Organizacji). Punkty 2 i 4 pomijają tylko tę sekcję;
 punkt 1 (numery spraw, adresy, maszyny) obejmuje ją jak resztę.
+
+0.25.72 (uwagi bramki 29.12):
+5. § 10g zawężona: wolno w niej tylko nazwy z decyzji D-622 (`DOZWOLONE_10G`, skróty) — inna nazwa klienta w § 10g = błąd;
+6. KOD I TESTY (`sf_kit/**/*.py`, `testy/**/*.py`) bez nazw klientów — także komentarze i dane atrap; wyjątek tylko dla
+   identyfikatora, który działa (trasa SF, nazwa projektu narzędzia): `WYJATKI_KODU` = (plik, skrót) z uzasadnieniem;
+7. OPISY COMMITÓW od ostatniego tagu (`git log --format=%B <tag>..HEAD`) bez nazw klientów — opis trafia do publicznej
+   historii na stałe. Bez `.git` albo bez tagu test się pomija (bramka na archiwum sprawdza pliki, nie historię).
 """
+import subprocess
 import hashlib
 import json
 import os
@@ -54,6 +62,52 @@ STOK_PRZYKLADOWY = {"moj-stok", "<nazwa-stoku>", "<stok>", "<serwis>", "…", "{
 
 def skrot(slowo):
     return hashlib.sha256(slowo.encode("utf-8")).hexdigest()[:16]
+
+
+#: D-622-slug-stoku: jedyne nazwy klientów dozwolone w AGENT.md § 10g (slug stoku, dwie Organizacje, nazwa CRM).
+DOZWOLONE_10G = {"f1777572b442a40e", "7a25d123ef35fb86", "5ddc3fd6a455addd", "98b7a845825459ef"}
+
+#: Identyfikatory, które DZIAŁAJĄ i nie mogą być zmyślone (plik, skrót słowa) → dlaczego.
+WYJATKI_KODU = {
+    ("sf_kit/kontrakt.py", "89000d329e1267a8"): "trasa SF `/delegacje/…/kursy/*` w opisie kontraktu (nazwa z API SF)",
+    ("sf_kit/skrzynka.py", "acba0de24c5f5e11"): "nazwa projektu narzędzia powiadomień (`iris-notify -p`)",
+}
+
+
+def sekcja_10g(tekst: str) -> str:
+    m = re.search(r"(?ms)^### 10g\..*?(?=^### )", tekst)
+    return m.group(0) if m else ""
+
+
+def pliki_kodu(korzen=KORZEN):
+    """Kod i testy Kita (bez tego pliku — on niesie tylko skróty)."""
+    for katalog in ("sf_kit", "testy"):
+        for p in sorted((korzen / katalog).rglob("*.py")):
+            if "__pycache__" in p.parts or p.name == Path(__file__).name:
+                continue
+            yield p.relative_to(korzen).as_posix(), p.read_text(encoding="utf-8")
+
+
+def nazwy_z_listy():
+    """[(tryb, nazwa)] z `SF_KIT_NAZWY_KLIENTOW` albo pusta lista."""
+    plik = os.environ.get("SF_KIT_NAZWY_KLIENTOW")
+    if not plik:
+        return []
+    wynik = []
+    for linia in Path(plik).read_text(encoding="utf-8").splitlines():
+        linia = linia.strip().lower()
+        if linia and not linia.startswith("#"):
+            wynik.append(("^", linia[1:]) if linia.startswith("^") else ("=", linia))
+    return wynik
+
+
+def ostatni_tag(korzen=KORZEN) -> str | None:
+    try:
+        wynik = subprocess.run(["git", "-C", str(korzen), "describe", "--tags", "--abbrev=0"], capture_output=True,
+                               text=True, timeout=20, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return wynik.stdout.strip() or None if wynik.returncode == 0 else None
 
 
 def bez_sekcji_10g(tekst: str) -> str:
@@ -158,6 +212,56 @@ class TestPlikiTekstowe(unittest.TestCase):
         for rel, tekst in self.PLIKI:
             for n in sorted(x for x in nazwy if len(x) >= 2 and x not in pospolite):
                 self.assertIsNone(re.search(rf"(?<![\w.-]){re.escape(n)}(?![\w-])", tekst, re.I), f"{rel}: {n}")
+
+
+class TestKodTestyIHistoria(unittest.TestCase):
+    """0.25.72: § 10g zawężona, kod i testy, opisy commitów."""
+
+    def test_sekcja_10g_tylko_nazwy_z_decyzji(self):
+        tekst = (KORZEN / "AGENT.md").read_text(encoding="utf-8")
+        inne = {s for s in trafienia_klientow(sekcja_10g(tekst)) if skrot(s) not in DOZWOLONE_10G}
+        self.assertEqual(inne, set(), "AGENT.md § 10g: nazwa klienta spoza decyzji D-622")
+
+    def test_kod_i_testy_bez_nazw_klientow(self):
+        for rel, tekst in pliki_kodu():
+            for nr, linia in enumerate(tekst.splitlines(), 1):
+                zle = {s for s in trafienia_klientow(linia) if (rel, skrot(s)) not in WYJATKI_KODU}
+                self.assertEqual(zle, set(), f"{rel}:{nr} (pozycje {sorted(skrot(s) for s in zle)})")
+
+    @unittest.skipUnless(os.environ.get("SF_KIT_NAZWY_KLIENTOW"), "pełna lista klientów: ustaw SF_KIT_NAZWY_KLIENTOW")
+    def test_kod_i_testy_bez_nazw_z_listy(self):
+        """Pełna lista łapie też fragmenty słów (np. ścieżki z podkreślnikiem); wyjątki jak wyżej."""
+        for tryb, nazwa in nazwy_z_listy():
+            wzor = rf"(?<![^\W\d_]){re.escape(nazwa)}" + ("" if tryb == "^" else r"(?![^\W\d_])")
+            for rel, tekst in pliki_kodu():
+                for nr, linia in enumerate(tekst.splitlines(), 1):
+                    for m in re.finditer(wzor, linia, re.I):
+                        slowo = re.match(r"[^\W\d_]+", linia[m.start():]).group(0).lower()   # całe trafione słowo
+                        if (rel, skrot(slowo)) not in WYJATKI_KODU:
+                            self.fail(f"{rel}:{nr}: nazwa klienta z listy (pozycja {skrot(nazwa)})")
+
+    def test_wyjatki_kodu_dalej_potrzebne(self):
+        """Wyjątek bez trafienia = do usunięcia (inaczej lista rośnie po cichu)."""
+        kod = dict(pliki_kodu())
+        for (rel, s), dlaczego in WYJATKI_KODU.items():
+            self.assertIn(s, {skrot(w) for w in trafienia_klientow(kod.get(rel, ""))}, f"{rel}: {dlaczego}")
+
+    def test_opisy_commitow_od_ostatniego_tagu(self):
+        tag = ostatni_tag()
+        if not tag:
+            self.skipTest("bez .git albo bez tagu — historia nie do sprawdzenia (archiwum)")
+        wynik = subprocess.run(["git", "-C", str(KORZEN), "log", "--format=%H%n%B%n--", f"{tag}..HEAD"],
+                               capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+        self.assertEqual(wynik.returncode, 0, wynik.stderr)
+        lista = nazwy_z_listy()
+        for blok in wynik.stdout.split("\n--\n"):
+            if not blok.strip():
+                continue
+            sha, _, opis = blok.strip().partition("\n")
+            self.assertEqual(trafienia_klientow(opis), set(), f"opis commita {sha[:8]}: nazwa klienta")
+            for tryb, nazwa in lista:
+                wzor = rf"(?<![^\W\d_]){re.escape(nazwa)}" + ("" if tryb == "^" else r"(?![^\W\d_])")
+                self.assertIsNone(re.search(wzor, opis, re.I), f"opis commita {sha[:8]}: pozycja {skrot(nazwa)}")
 
 
 class TestMechanizm(unittest.TestCase):

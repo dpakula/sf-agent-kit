@@ -92,7 +92,7 @@ class TestOdpowiedziWWatkach(unittest.TestCase):
         k = mock.MagicMock()
         k.w_organizacji.return_value = k
         k.feed_osoby.return_value = [{"primary_type": "ticket", "primary_id": SPRAWA,
-                                      "primary_label": "SECO-0273 · bot"}]
+                                      "primary_label": "FIRMA-0273 · bot"}]
         k.os_obiektu.return_value = {"entries": wpisy}
         with mock.patch.object(konsola, "datetime") as dt:
             from datetime import datetime, timezone
@@ -107,7 +107,7 @@ class TestOdpowiedziWWatkach(unittest.TestCase):
         ])
         self.assertEqual(problemy, [])
         self.assertEqual(len(w), 1)
-        self.assertEqual((w[0]["sprawa"], w[0]["rodzic_id"], w[0]["odpowiedz"]), ("SECO-0273", RODZIC, "ok wysylaj"))
+        self.assertEqual((w[0]["sprawa"], w[0]["rodzic_id"], w[0]["odpowiedz"]), ("FIRMA-0273", RODZIC, "ok wysylaj"))
         self.assertIn(f"--w-odpowiedzi {RODZIC[:8]}", konsola.wiersz_watku(w[0]))
 
     def test_odebrana_w_watku(self):
