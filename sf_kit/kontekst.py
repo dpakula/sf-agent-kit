@@ -1,5 +1,8 @@
 """Kontekst sprawy dla wykonawcy — pliki do `inbox/<external_id>/` i blok w prompcie (SF-38).
 
+v1.1.0 (25.12.2026) - APro Agents / ireneusz-localhost
+  1.1.0 — SF-755: karta z OKNEM ostatnich wpisów (kontrakt A, `karta(…, ostatnie=)`), pliki przez
+          `GET …/zalaczniki`, gdy okno nie obejmuje całej sprawy; dziennik dociągany tylko przy pełnej karcie.
 v1.0.0 (25.09.2026) - APro Agents / borys-sf
 
 PO CO — INCYDENT 24.09 (ADVERTPR-927)
@@ -69,9 +72,109 @@ def _zalaczniki(sprawa: dict) -> list[dict]:
     return wynik
 
 
+#: SF-755: ile ostatnich wpisów niesie karta do kontekstu zadania i do `sf-kit sprawa` (jak panel: 50).
+#: Wpisy systemowe (zmiany statusu) też się liczą, więc okno jest kilka razy większe niż `ILE_WPISOW`.
+OKNO_KARTY = 50
+
+
+#: Sufit wpisów pełnej karty po stronie SF (200 NAJSTARSZYCH, `WPISOW_W_KARCIE` niżej). SF-755, sonda PROD 25.12
+#: 23:3x: `?wpisy=ostatnie` tnie ostatnie N Z TYCH 200 — na 1601 (1082 wpisy) „okno ostatnich 50” kończyło się 13.12.
+#: Powyżej sufitu ogon bierzemy z dziennika (`GET …/entries`, od najstarszego, z `razem`). Zgłoszone na SF-755.
+SUFIT_KARTY = 200
+
+
+#: Okno dziennika po stronie SF (`timeline_adapter.SUFIT_ODCZYTU`): `GET …/entries` stronicuje NAJWYŻEJ tyle najnowszych
+#: pozycji, a `razem` liczy całą sprawę (bramka 0.25.33, watcher f0f7a476: na 1420 `razem` 6413, offset 6363 = 0 pozycji).
+SUFIT_DZIENNIKA = 2000
+#: Ile razy cofamy się o stronę, gdy strona ogona wyszła pusta (okno krótsze przez ukryte wpisy).
+KROKOW_OGONA = 5
+OSTRZEZENIE_OGONA = ("UWAGA: ostatnich wpisów tej sprawy NIE udało się odczytać z dziennika SF — okno karty może "
+                     "pokazywać starsze wpisy jako „ostatnie” (błąd SF, SF-755). Całość: `sf-kit sprawa <numer> --wszystkie`.")
+
+
+def _ogon_dziennika(klient, ticket_id: str, ile: int) -> list[dict] | None:
+    """`ile` OSTATNICH pozycji dziennika (kolejność SF, od najstarszej). `None` = nie wyszło — wołający OSTRZEGA.
+
+    0.25.35 (bramka f0f7a476, korekta Agaty 26.12: „wg pkt 2 watchera, NIE z karty”): SF stronicuje okno
+    `SUFIT_DZIENNIKA` najnowszych pozycji, a `razem` liczy całą sprawę — od `razem - ile` na 1420 wychodziła PUSTA strona,
+    a 0.25.31–33 wracały po cichu do okna karty (200 najstarszych). Karta `?wpisy=ostatnie` ma ten sam błąd na każdej
+    sprawie > 200 wpisów (watcher baf41a02), więc jej nie używamy. Ogon = `offset = max(0, min(razem, 2000) − 200)`,
+    `limit = 200`, z tego ostatnie `ile`. Pusta strona (okno krótsze przez ukryte wpisy) → cofamy się po 200, najwyżej
+    `KROKOW_OGONA` razy. Dwa żądania (licznik + strona) na typowej sprawie."""
+    krok = WPISOW_W_KARCIE
+    ile = max(1, min(int(ile), krok))
+    try:
+        razem = (klient.wpisy_sprawy(ticket_id, limit=1, offset=0) or {}).get("razem")
+        if not isinstance(razem, int):
+            return None
+        if razem <= 0:
+            return []
+        offset = max(0, min(razem, SUFIT_DZIENNIKA) - krok)
+        for _ in range(KROKOW_OGONA):
+            odp = klient.wpisy_sprawy(ticket_id, limit=krok, offset=offset) or {}
+            pozycje = [p for p in odp.get("pozycje") or [] if isinstance(p, dict) and p.get("typ") != "grupa"]
+            if pozycje:
+                return pozycje[-ile:]
+            if offset == 0:
+                return None
+            offset = max(0, offset - krok)
+    except Exception:                              # noqa: BLE001 — wołający zostaje przy karcie i OSTRZEGA
+        return None
+    return None
+
+
+def karta(klient, ticket_id: str, *, ostatnie: int | None) -> dict:
+    """Karta sprawy: `ostatnie=N` = okno N ostatnich wpisów (SF-755 kontrakt A), `None` = komplet.
+
+    Atrapa klienta bez parametru `ostatnie` (starsze testy, cudze integracje) dostaje zwykłe wywołanie.
+    Sprawa dłuższa niż `SUFIT_KARTY` (okno serwera jest wtedy z 200 najstarszych) → wpisy okna z ogona dziennika."""
+    if ostatnie is None:
+        return klient.sprawa(ticket_id)
+    try:
+        wynik = klient.sprawa(ticket_id, ostatnie=ostatnie)
+    except TypeError as blad:
+        if "ostatnie" not in str(blad):
+            raise
+        return klient.sprawa(ticket_id)
+    strona = wynik.get("wpisy_strona") if isinstance(wynik, dict) else None
+    if (ostatnie > 1 and isinstance(strona, dict) and strona.get("kursor_wczesniej")
+            and int(strona.get("razem") or 0) > SUFIT_KARTY):
+        ogon = _ogon_dziennika(klient, ticket_id, ostatnie)
+        if ogon:
+            wynik["entries"] = ogon
+            wynik["wpisy_strona"] = {**strona, "zwrocono": len(ogon), "zrodlo": "dziennik"}
+        else:
+            # 0.25.35 (bramka f0f7a476): NIE udajemy, że okno karty to ostatnie wpisy — mówimy to wprost.
+            wynik["wpisy_strona"] = {**strona, "ostrzezenie": OSTRZEZENIE_OGONA}
+    return wynik
+
+
+def okno_niepelne(sprawa: dict) -> bool:
+    """Karta z oknem, przed którym są jeszcze wpisy (`wpisy_strona.kursor_wczesniej`)."""
+    strona = sprawa.get("wpisy_strona")
+    return isinstance(strona, dict) and bool(strona.get("kursor_wczesniej"))
+
+
+def zalaczniki_sprawy(klient, sprawa: dict) -> list[dict]:
+    """Załączniki CAŁEJ sprawy. Karta z oknem niesie pliki tylko swoich wpisów — wtedy `GET …/zalaczniki`
+    (bez treści wpisów); serwer bez tej trasy albo błąd → pliki z karty, jak dotąd."""
+    if okno_niepelne(sprawa):
+        trasa = getattr(klient, "zalaczniki_sprawy", None)
+        if callable(trasa):
+            try:
+                pozycje = trasa(str(sprawa.get("id")))
+            except Exception:                      # noqa: BLE001 — pliki z okna są lepsze niż żadne
+                pozycje = None
+            if isinstance(pozycje, list):
+                pozycje = sorted(pozycje, key=lambda z: z.get("entry_created_at") or "")
+                return [z for z in pozycje
+                        if not (z.get("url") and not z.get("storage_path") and not z.get("filename"))]
+    return _zalaczniki(sprawa)
+
+
 def _pobierz(klient, sprawa: dict, cel: Path, pakiet: Pakiet) -> None:
     razem = 0
-    for numer, zal in enumerate(_zalaczniki(sprawa), start=1):
+    for numer, zal in enumerate(zalaczniki_sprawy(klient, sprawa), start=1):
         nazwa = _bezpieczna_nazwa(zal.get("original_filename") or zal.get("filename") or "")
         sciezka = cel / f"{numer:02d}-{nazwa}"
         rozmiar = int(zal.get("file_size") or 0)
@@ -109,8 +212,8 @@ def uzupelnij_dziennik(klient, sprawa: dict) -> int | None:
     Oddaje `razem` z dziennika, gdy dociągał, albo `None`, gdy nie było potrzeby lub odczyt
     padł — wtedy karta zostaje, jaka była (kontekst jest dodatkiem, nie warunkiem).
     """
-    if len(sprawa.get("entries") or []) < WPISOW_W_KARCIE:
-        return None
+    if sprawa.get("wpisy_strona") or len(sprawa.get("entries") or []) < WPISOW_W_KARCIE:
+        return None                                # SF-755: karta z oknem ma już OSTATNIE wpisy
     pelne: list[dict] = []
     razem = None
     try:
@@ -174,13 +277,16 @@ def _tekst(sprawa: dict, pakiet: Pakiet, katalog_roboczy: Path) -> str:
     wpisy = [e for e in sorted(sprawa.get("entries") or [], key=lambda e: e.get("created_at") or "")
              if e.get("entry_type") in ("message", "note", "attachment", "created")]
     starsze = max(0, len(wpisy) - ILE_WPISOW)
+    strona = sprawa.get("wpisy_strona") if okno_niepelne(sprawa) else None
     linie = [
         "--- KONTEKST SPRAWY (pobrany przez Kit przed startem; masz go, nie zgaduj) ---",
         f"Sprawa {numer}: {sprawa.get('title') or ''}".rstrip(),
         f"Status: {sprawa.get('status')} · priorytet: {sprawa.get('priority')}",
         "", "Opis sprawy:", opis or "(brak opisu)", "",
+        *([strona["ostrzezenie"]] if strona and strona.get("ostrzezenie") else []),
         f"Ostatnie wpisy ({len(wpisy) - starsze} z {len(wpisy)}"
-        + (f"; starsze: `sf-kit sprawa {sprawa.get('id')} --wszystkie`" if starsze else "") + "):",
+        + (f" w oknie {strona.get('zwrocono')} ostatnich z {strona.get('razem')} wpisów sprawy" if strona else "")
+        + (f"; starsze: `sf-kit sprawa {sprawa.get('id')} --wszystkie`" if starsze or strona else "") + "):",
         *[_wpis_tekstem(e) for e in wpisy[starsze:]],
     ]
     if pakiet.pliki:
@@ -207,7 +313,7 @@ def przygotuj(klient, zadanie: dict, *, katalog_roboczy: str | Path) -> Pakiet:
     cel = katalog_roboczy / KATALOG / nazwa
     pakiet = Pakiet(katalog=cel)
     try:
-        sprawa = klient.sprawa(str(ticket_id))
+        sprawa = karta(klient, str(ticket_id), ostatnie=OKNO_KARTY)
     except Exception as blad:                      # noqa: BLE001
         # Każdy wyjątek, nie tylko `BladAPI`: kontekst jest DODATKIEM i jego brak nie ma prawa
         # wywrócić zadania, które przed SF-38 wykonałoby się bez niego. Typ wyjątku idzie

@@ -273,7 +273,7 @@ class TestPomoc(unittest.TestCase):
         tekst = " ".join("\n".join(tr for _, tr in przeglad.temat(przeglad.czytaj_agent_md(
             Path(cli.__file__).resolve().parent.parent / "AGENT.md"), "10k. Szukanie")).split())
         for fraza in ("GET /api/v1/szukaj", "POST /api/v1/retrieval/szukaj", "POST /api/v1/calendar/terminy",
-                      "**przesuwa** termin", "GET /api/v1/kontekst", "Rejestr ustaleń", "w ADVERTpro.co wyłączony",
+                      "**przesuwa** termin", "GET /api/v1/kontekst", "Rejestr ustaleń", "gdzie jest wyłączony, SF odpowiada 404",
                       "`ustalenia:revoke`", "30 zapytań na minutę"):
             self.assertIn(fraza, tekst, fraza)
 

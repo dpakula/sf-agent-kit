@@ -1,6 +1,6 @@
 # SF Kit: założenia
 
-Wersja 1 (09.11.2026, SF-506 pkt 2). Kit 0.20.1. Dokument mówi, czym Kit ma być. Jak go używać, opisują
+Wersja 1 (09.11.2026). Kit 0.20.1. Dokument mówi, czym Kit ma być. Jak go używać, opisują
 `README.md` (dla ludzi) i `AGENT.md` (dla agenta).
 
 ## Dla kogo
@@ -9,11 +9,11 @@ Dla **osoby nietechnicznej, która pracuje z agentem**: Claude Code, Codex, Gemi
 musi znać API, curla ani formatu JSON. Rozmawia z agentem po ludzku, a agent obsługuje SalesForge za pomocą
 Kita.
 
-W drugiej kolejności Kit służy agentom floty (worker, koordynator), które pracują w SalesForge bez człowieka
+W drugiej kolejności Kit służy agentom (worker, koordynator), które pracują w SalesForge bez człowieka
 przy klawiaturze. Mają te same polecenia i te same zasady.
 
 Kit nie jest przeznaczony dla programistów, którzy piszą własną integrację. Oni korzystają z API SalesForge
-bezpośrednio (np. nakładka handlowców, SF-501). Kit to wejście od strony agenta, API to wejście od strony
+bezpośrednio (np. nakładka handlowców). Kit to wejście od strony agenta, API to wejście od strony
 kodu.
 
 ## Obietnica
@@ -35,10 +35,10 @@ W praktyce oznacza to trzy rzeczy:
 | **Klucz osobisty** | Każdy człowiek i każdy agent ma własny klucz. Wpis w SF podpisuje ten, kto go zrobił. Nie pożyczamy kluczy. |
 | **Zero sekretów w czacie** | Klucz trafia do `sf-kit init` albo do pliku konfiguracji, nigdy do rozmowy z agentem. Kit wycina sekrety z błędów i uwag. |
 | **Każda czynność zostawia ślad w SF** | Praca, decyzja i plik lądują na sprawie (wpis, załącznik, wersja treści). Co zostało tylko w terminalu, tego nie było. |
-| **Sprawa ≠ Wiadomość** | Wiadomość to wątek maila od klienta (`kind=message`), dostaje tylko wersję treści do wysyłki. Praca, pliki i wpisy robocze idą na Sprawę (ADVERTPR-1273). |
+| **Sprawa ≠ Wiadomość** | Wiadomość to wątek maila od klienta (`kind=message`), dostaje tylko wersję treści do wysyłki. Praca, pliki i wpisy robocze idą na Sprawę. |
 | **Uprawnienia daje członkostwo** | Kod 403 nie oznacza złego klucza, tylko brak nadania w danej Organizacji. Kit mówi, czego brakuje i kogo poprosić. |
 | **Wynik czyta człowiek** | Wpisy po polsku i po ludzku: najpierw sedno, szczegóły techniczne pod spodem. |
-| **Jeden słownik** | Kit, Baza wiedzy Org `sf` i opis SalesForge używają tych samych pojęć. Serwis (witryna na lata, moduł Stron) to nie deck (wytwór na określony czas dla określonych odbiorców, rejestr deków): `sf-kit pomoc deck`, AGENT.md § 13a (SF-623). |
+| **Jeden słownik** | Kit, Baza wiedzy Org `sf` i opis SalesForge używają tych samych pojęć. Serwis (witryna na lata, moduł Stron) to nie deck (wytwór na określony czas dla określonych odbiorców, rejestr deków): `sf-kit pomoc deck`, AGENT.md § 13a. |
 | **Brak = uwaga, nie obejście** | Jeśli Kit czegoś nie potrafi, `sf-kit uwaga "…"` zakłada sprawę w Org `sf` z wersją, systemem i ostatnim błędem. |
 
 ## Mapa flow: czytać · pracować · pytać
@@ -97,7 +97,7 @@ określonych profili mają znacznik: [K] koordynator, [W] worker.
 | obserwujący, tagi | `obserwujacy --dodaj`, `tag` [K] | ✅ |
 | zamknąć zadanie / czekam | `zadanie --status completed` / `on_hold` | ✅ |
 | potwierdzić odbiór wiadomości | `inbox --odebrane` | ✅ |
-| wysłać maila ze sprawy | — | ❌ brak (B2, SF-504) |
+| wysłać maila ze sprawy | — | ❌ brak (B2) |
 | zlecić / odebrać / krok [K] | `zlec`, `odbierz`, `krok`, `konsola blok` / `zamknij` | ✅ `zlec` bez `plans:write` w Org klienta (B7) |
 | konta, nadania, klucze [K] | `agent-dodaj`, `nadaj`, `agent-napraw`, `klucz-wystaw` | ✅ |
 | praca w tle [W] | `worker`, `usluga`, `heartbeat` | ✅ |
@@ -120,14 +120,14 @@ Na pytania „co u mnie?”, „jak stoi sprawa X?” i „gdzie jest Y?” agen
 | # | brak | propozycja | kiedy |
 |---|---|---|---|
 | B1 | szukanie spraw po treści | `sprawy --szukaj "fraza"` (API już ma `search`) | 0.20.2 |
-| B2 | mail ze sprawy (szkic / wysyłka) | `poczta szkic` / `poczta wyslij` po kontrakcie SF-504 | po SF-504 |
-| B3 | jedno polecenie instalacji + samouczek | `curl … \| bash` → `init` → `whoami` → `start --samouczek` (10 min, 4 ćwiczenia) | SF-506 pkt 3 |
+| B2 | mail ze sprawy (szkic / wysyłka) | `poczta szkic` / `poczta wyslij` po kontrakcie API poczty | po kontrakcie |
+| B3 | jedno polecenie instalacji + samouczek | `curl … \| bash` → `init` → `whoami` → `start --samouczek` (10 min, 4 ćwiczenia) | pakiet instalacyjny |
 | B4 | `blok` ucina treść bez słowa | dopisek „skrót — całość: `sf-kit wpis-wersje <id>`” albo pełna treść z `--pelna` | 0.20.2 |
-| B5 | praca z Wiadomości na Sprawę | `nowa-sprawa --z-wiadomosci <link>` (opis z linkiem, relacja); odmowa wpisów roboczych na `kind=message` | 0.20.2 (1273 C+D) |
+| B5 | praca z Wiadomości na Sprawę | `nowa-sprawa --z-wiadomosci <link>` (opis z linkiem, relacja); odmowa wpisów roboczych na `kind=message` | 0.20.2 |
 | B6 | „co u mnie” jednym poleceniem | `sf-kit co-u-mnie`: moje sprawy + zadania + nieodebrane wiadomości + bloki czekające na mnie | 0.20.2 |
 | B7 | `zlec` w Org klienta | nadanie `plans:write` albo komunikat z gotowym zdaniem do admina | rollout (pkt 5) |
-| B8 | członkostwo testera w Org `sf` | Wójt i Ala: członkostwo z zakładaniem spraw, inaczej `uwaga` zapisuje się tylko lokalnie | pakiet alfatestera (pkt 4) |
-| B9 | flota na starych wersjach | 0.20.x u wszystkich agentów, tabela adopcji `kit_version` | SF-506 pkt 5 |
+| B8 | członkostwo testera w Org `sf` | alfatester: członkostwo z zakładaniem spraw, inaczej `uwaga` zapisuje się tylko lokalnie | pakiet alfatestera (pkt 4) |
+| B9 | flota na starych wersjach | 0.20.x u wszystkich agentów, tabela adopcji `kit_version` | wdrożenie |
 
 Jak ustalać kolejność: najpierw to, na czym potknie się alfatester w pierwszych 10 minutach (B3, B8), potem to,
 o co zapyta pierwszego dnia (B6, B1), na końcu wygoda (B4) i zależności zewnętrzne (B2).
@@ -135,6 +135,6 @@ o co zapyta pierwszego dnia (B6, B1), na końcu wygoda (B4) i zależności zewn�
 ## Jak sprawdzamy, że obietnica działa
 
 - **Test czystym agentem** (`uruchamianie/TEST-CZYSTY-AGENT.md`, wt 10.11): 5 zadań, miara 5/5 bez pomocy.
-- **Alfatest Wójta i Ali** (od 10.11 do 14.11): każda przeszkoda trafia do `sf-kit uwaga`. Sukces oznacza
+- **Alfatest** (od 10.11 do 14.11): każda przeszkoda trafia do `sf-kit uwaga`. Sukces oznacza
   zero obejść curlem i zero sekretów w czacie.
 - **Adopcja**: `kit_version` w GET /agents, wszyscy aktywni agenci na 0.20.x.

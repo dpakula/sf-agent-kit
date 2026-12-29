@@ -24,9 +24,9 @@ chodzi — inaczej Kit odmówi (i dobrze: wybranie „któregoś" znaczyłoby pr
 Wszędzie niżej dopisz `--agent <slug>` albo ustaw `SF_KIT_HOME`:
 
 ```bash
-./sf-kit --agent kodeks-dpakula worker
+./sf-kit --agent moj-agent worker
 # albo
-SF_KIT_HOME=~/.config/sf-kit/kodeks-dpakula ./sf-kit worker
+SF_KIT_HOME=~/.config/sf-kit/moj-agent ./sf-kit worker
 ```
 
 Przy jednym agencie nic nie dopisujesz — działa jak dotąd.
@@ -42,7 +42,7 @@ tmux new -s worker -d 'cd ~/sf-agent-kit && ./sf-kit worker'
 Z kilkoma agentami — osobna sesja na każdego, nazwana jego slugiem:
 
 ```bash
-tmux new -s worker-kodeks-dpakula -d 'cd ~/sf-agent-kit && ./sf-kit --agent kodeks-dpakula worker'
+tmux new -s worker-moj-agent -d 'cd ~/sf-agent-kit && ./sf-kit --agent moj-agent worker'
 ```
 
 Podglądnięcie, co robi:

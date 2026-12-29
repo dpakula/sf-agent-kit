@@ -1,5 +1,9 @@
 """Tryb `kolejka`: agent sam bierze następne zadanie po skończeniu poprzedniego (ADVERTPR-1488, Kit 0.23).
 
+v0.3.0 (25.12.2026) - APro Agents / ireneusz-localhost · Kit 0.25.33 (ADVERTPR-1782, uwaga cezarego): `czy_biore` —
+    JEDNA odpowiedź „czy `nastepne` wzięłoby to zadanie” dla `nastepne`, workera i czujki szarży (`kolejka
+    --do-wziecia`); notka wstrzymania w najnowszym komentarzu zadania („czeka na”, „wstrzymane”, „do decyzji”);
+    zależność z kwalifikatorem wykonawcy („E192 (Brama, k-general)”) nie jest spełniona cudzym E192 w tej sprawie.
 v0.2.1 (29.12.2026) - APro Agents / cezary-dpakula · SF-779 (zgłoszenie k-generala): kod zadania z tytułu „SF-4 E6: …”
     (prefiks numeru sprawy/toru przed kodem) — dotąd `set()`, więc `[czeka: E6, E5]` przy E7 kończyło się „E6 (nie ma
     w sprawie)”, choć E6 i E5 są w sprawie (SF-622)
@@ -244,6 +248,11 @@ _ZAKRES_RE = re.compile(rf"^({_KOD})\s*[–—-]\s*({_KOD})$")
 _CZEKA_TYTUL_RE = re.compile(r"^\[\s*czeka\s*:\s*([^\]]*)\]", re.IGNORECASE)
 #: „Zależy od:” (z ogonkami albo bez, w pogrubieniu) — segment do „ · ”, końca zdania albo linii.
 _ZALEZY_RE = re.compile(r"zale[żz]y\s+od\s*[*_]*\s*:\s*[*_]*\s*(.+?)(?=\s+·\s+|\.\s|\.$|$)", re.IGNORECASE | re.MULTILINE)
+#: ADVERTPR-1782: kod z dopiskiem w nawiasie — „E192 (Brama, k-general)”. Dopisek może nazywać wykonawcę.
+_KOD_Z_DOPISKIEM_RE = re.compile(rf"(?<![\w/-])({_KOD})\s*\(([^)]*)\)")
+#: Slug agenta w dopisku: małe litery z łącznikiem (`k-general`, `borys-sf`, `cezary-dpakula`). Jednowyrazowe słowo
+#: („model”, „Brama”) slugiem jest tylko wtedy, gdy taki wykonawca występuje wśród zadań sprawy.
+_SLUG_RE = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$")
 OTWARTE = ("queued", "in_progress", "on_hold")
 
 
@@ -262,6 +271,18 @@ def _rozwin(pozycja: str) -> list[str] | None:
     return None
 
 
+def dopiski_zaleznosci(zadanie: dict) -> dict[str, set[str]]:
+    """`{KOD: {słowa dopisku}}` z „zależy od: E192 (Brama, k-general), P1 (model)” — ADVERTPR-1782. Kody bez dopisku
+    nie mają wpisu. Słowa małymi literami, bez pustych."""
+    wynik: dict[str, set[str]] = {}
+    for seg in _ZALEZY_RE.findall(zadanie.get("body_md") or ""):
+        for kod, dopisek in _KOD_Z_DOPISKIEM_RE.findall(seg):
+            slowa = {w.strip().lower() for w in re.split(r"[,;/\s]+", dopisek) if w.strip()}
+            if slowa:
+                wynik.setdefault(kod.upper(), set()).update(slowa)
+    return wynik
+
+
 def zaleznosci(zadanie: dict) -> tuple[list[str], list[str]]:
     """(kody zadań, pozycje opisowe z `[czeka: …]`). Kody z tytułu i z pola „Zależy od:” treści, bez powtórzeń."""
     kody: list[str] = []
@@ -278,6 +299,7 @@ def zaleznosci(zadanie: dict) -> tuple[list[str], list[str]]:
             else:
                 kody += rozwiniete
     for seg in _ZALEZY_RE.findall(zadanie.get("body_md") or ""):
+        seg = _KOD_Z_DOPISKIEM_RE.sub(lambda m: m.group(1), seg)      # „E192 (Brama, k-general)” → „E192”
         for poz in re.split(r"[,;/]|\si\s", seg):
             rozwiniete = _rozwin(poz)
             kody += rozwiniete if rozwiniete is not None else _KOD_RE.findall(poz)
@@ -311,20 +333,50 @@ def niespelnione_zaleznosci(zadanie: dict, rodzenstwo: list[dict] | None, *, bla
     if rodzenstwo is None:
         return f"zależy od {', '.join(kody)}, a zadań sprawy nie odczytałem ({blad or 'brak sprawy'})"
     po_kodzie: dict[str, list[dict]] = {}
+    wykonawcy = {str(z.get("assigned_agent_slug") or "").lower() for z in rodzenstwo} - {""}
     for z in rodzenstwo:
         if str(z.get("id")) == str(zadanie.get("id")):
             continue
         for k in _kody_zadania(z):
             po_kodzie.setdefault(k.lower(), []).append(z)
+    dopiski = dopiski_zaleznosci(zadanie)
     braki: list[str] = []
     for kod in kody:
         lista = po_kodzie.get(kod.lower(), [])
+        # ADVERTPR-1782: „E192 (Brama, k-general)” — liczy się E192 TEGO wykonawcy. Na 1420 E192 borysa (inny tor)
+        # był completed i P11 cezarego przeszło, choć E192 k-generala nie było. Kod się powtarza między torami.
+        kogo = {w for w in dopiski.get(kod.upper(), set()) if _SLUG_RE.match(w) or w in wykonawcy}
+        if kogo and lista:
+            swoje = [z for z in lista if str(z.get("assigned_agent_slug") or "").lower() in kogo]
+            if not swoje:
+                inni = sorted({str(z.get("assigned_agent_slug") or "?") for z in lista})
+                braki.append(f"{kod} (w sprawie jest {kod} wykonawcy {', '.join(inni)}, a zależność wskazuje "
+                             f"{', '.join(sorted(kogo))})")
+                continue
+            lista = swoje
         stany = [str(z.get("status") or "") for z in lista]
         if not lista:
             braki.append(f"{kod} (nie ma w sprawie)")
         elif any(s in OTWARTE for s in stany) or "completed" not in stany:
             braki.append(f"{kod} ({'/'.join(sorted(set(stany)))})")
     return f"czeka na {', '.join(braki)}" if braki else None
+
+
+def _klucz_pamieci(ticket_id: str, kody: list[str]) -> tuple[str, tuple[str, ...]]:
+    """Klucz pamięci odczytu zadań sprawy: sprawa + KODY. 0.25.31 (SF-755) czyta tylko zadania z kodami zależności
+    (`zadania_z_kodami`), więc wynik dla P11 (E192, P1, M4) nie jest listą sprawy dla P15 (M3, P2, P13, Z4) — sama
+    sprawa jako klucz dawała P15 fałszywe „nie ma w sprawie” (znalezione na PROD 25.12, poprawka 0.25.33)."""
+    return ticket_id, tuple(sorted({k.upper() for k in kody}))
+
+
+def zadania_z_kodami(klient, ticket_id: str, zadanie: dict) -> dict:
+    """Zadania sprawy do sprawdzenia zależności `zadanie` — SF-755: tylko te z kodami zależności w tytule
+    (`Klient.zadania_sprawy_dla_kodow`), nie cała lista sprawy co takt. Klient bez tej metody (atrapa, starszy
+    Kit w integracji) → pełna lista, jak dotąd."""
+    po_kodach = getattr(klient, "zadania_sprawy_dla_kodow", None)
+    if callable(po_kodach):
+        return po_kodach(ticket_id, zaleznosci(zadanie)[0])
+    return klient.zadania_sprawy_stronami(ticket_id)
 
 
 def odsiej_zaleznosci(zadania: Iterable[dict], zadania_sprawy) -> tuple[list[dict], list[tuple[dict, str]]]:
@@ -339,9 +391,10 @@ def odsiej_zaleznosci(zadania: Iterable[dict], zadania_sprawy) -> tuple[list[dic
         if kody and not opisowe:
             tid = str(z.get("ticket_id") or "")
             if tid:
-                if tid not in pamiec:
-                    pamiec[tid] = zadania_sprawy(z)
-                rodzenstwo, blad = pamiec[tid]
+                klucz = _klucz_pamieci(tid, kody)
+                if klucz not in pamiec:
+                    pamiec[klucz] = zadania_sprawy(z)
+                rodzenstwo, blad = pamiec[klucz]
         powod = niespelnione_zaleznosci(z, rodzenstwo, blad=blad)
         if powod:
             pominiete.append((z, powod))
@@ -350,31 +403,328 @@ def odsiej_zaleznosci(zadania: Iterable[dict], zadania_sprawy) -> tuple[list[dic
     return brac, pominiete
 
 
-def powod_niebrania(zadanie: dict, zadania_sprawy, pamiec: dict) -> str | None:
-    """Bramka startu (1615) albo niespełnione zależności (SF-637) — powód albo `None` (wolno brać).
-    `zadania_sprawy(z)` → (lista|None, błąd|None), wołane tylko przy zależnościach; `pamiec` = wyniki per sprawa."""
+# ── notka wstrzymania (ADVERTPR-1782) ────────────────────────────────────────────────────────────────
+#
+# INCYDENT 25.12: zadanie queued wstrzymane słownie przez koordynatora (9c7866c1) i oddane z notką „czeka na decyzje”
+# (191ae33a, SF-629) — `nastepne` je brało, czujka szarży liczyła je jako pracę („stoisz X min”). Koordynator nie ma
+# w SF pola „wstrzymane w kolejce”; ślad zostaje w KOMENTARZU zadania (`--notka`, `odbierz`, wpis wykonawcy).
+# ZASADA: liczy się NAJNOWSZY komentarz — zdjęcie wstrzymania to po prostu nowszy komentarz.
+# 0.25.35 (bramka f0f7a476, pkt 2 watchera): słowa w dowolnym miejscu łapały zdania o przeciwnym sensie („nie jest już
+# wstrzymane”, „Nie czeka na nikogo”, „PILNE: klient czeka na wynik”, „żeby nie brać danych do logów”). Teraz:
+#   1. jawny znacznik na POCZĄTKU komentarza: `WSTRZYMANE:` = nie biorę, `WZNOWIONE:` = biorę (wygrywa ze słowami);
+#   2. bez znacznika — słowo wstrzymania tylko NA POCZĄTKU ZDANIA („Czeka na decyzję…”, „Wstrzymane do…”, „STOP, …”,
+#      „Poczekaj…”, „Na razie odłóż”); „Nie czeka na…” przeciwnie (zdanie zaczyna się od „nie”, a nie od frazy).
+_ZNACZNIK_RE = re.compile(r"^(WSTRZYMAN[EO]|WZNOWION[EO])\b", re.IGNORECASE)
+_POCZATEK_WSTRZYMANIA_RE = re.compile(
+    r"^(?:czeka(?:j[aą])?\s+na\b|wstrzyma\w*|do\s+decyzji\b|nie\s+bra[ćc]\b|nie\s+bierz\b|zablokowan\w*|stop\b|"
+    r"poczekaj\w*|od[łl][óo][żz]\w*|na\s+razie\s+(?:od[łl][óo][żz]|nie\s+bra[ćc]|nie\s+bierz|wstrzyma)\w*)",
+    re.IGNORECASE)
+_ZNACZNIKI_ZDANIA = re.compile(r"^[\s*_>#`~\-–—•]+")
+
+
+def _zdania(tresc: str) -> list[str]:
+    return [_ZNACZNIKI_ZDANIA.sub("", z) for z in re.split(r"(?<=[.!?;:])\s+|\n+", tresc) if z.strip()]
+
+
+def czy_wstrzymane(tresc: str) -> bool:
+    """Czy komentarz wstrzymuje zadanie (znacznik albo fraza na początku zdania) — patrz zasada wyżej."""
+    poczatek = _ZNACZNIKI_ZDANIA.sub("", tresc or "")
+    znacznik = _ZNACZNIK_RE.match(poczatek)
+    if znacznik:
+        return znacznik.group(1).upper().startswith("WSTRZYMAN")
+    return any(_POCZATEK_WSTRZYMANIA_RE.match(z) for z in _zdania(tresc or ""))
+
+
+def komentarze_z_odpowiedzi(odp) -> list[dict]:
+    """Lista komentarzy ze szczegółu zadania (`GET /tasks/{id}` → `comments`); cokolwiek innego = pusta lista."""
+    lista = odp.get("comments") if isinstance(odp, dict) else None
+    return [k for k in lista if isinstance(k, dict)] if isinstance(lista, list) else []
+
+
+def notka_wstrzymania(komentarze: Iterable[dict] | None) -> str | None:
+    """Treść najnowszego komentarza zadania, gdy go wstrzymuje (`czy_wstrzymane`); inaczej `None`."""
+    lista = [k for k in komentarze or [] if isinstance(k, dict) and (k.get("content") or "").strip()]
+    if not lista:
+        return None
+    najnowszy = max(lista, key=lambda k: str(k.get("created_at") or ""))
+    tresc = " ".join(str(najnowszy.get("content")).split())
+    return tresc[:140] if czy_wstrzymane(str(najnowszy.get("content"))) else None
+
+
+# ── blokery z pola zależności SF (ADVERTPR-1778, uwaga k-radziborza cb873928; Kit 0.25.43) ─────────────────────
+#
+# `zlec --po ID` zapisuje relację SF-399 „ID blokuje zadanie”. Dotąd Kit czytał zależności tylko z tytułu
+# (`[czeka: X]`) i treści („Zależy od:”) — zadanie z relacją bez dopisku w treści szło do `nastepne` i do licznika
+# czujki szarży. Zasada: NAJPIERW pole SF (relacja), treść pomocniczo. Bloker = zadanie, które nie jest `completed`
+# ani `cancelled`; bloker niewidoczny dla klucza = nie biorę (nie wiem, czy skończony). Błąd ODCZYTU relacji nie
+# blokuje (zostają zależności z treści) — chwilowa awaria SF nie może zatrzymać całej floty.
+
+RODZAJ_BLOKUJE = "blokuje"
+TYPY_ZADANIA = ("task", "zadanie")
+BLOKER_ZROBIONY = ("completed", "cancelled", "canceled")
+
+
+def niespelnione_blokery(zadanie: dict, relacje: list[dict] | None, status_zadania) -> str | None:
+    """Powód albo `None`. `relacje` = pozycje `GET /relacje?byt=task:<id>`; `status_zadania(id)` → (status, tytuł)."""
+    tid = str(zadanie.get("id") or "")
+    czekam: list[str] = []
+    for r in relacje or []:
+        cel, zr = r.get("cel") or {}, r.get("zrodlo") or {}
+        if r.get("rodzaj") != RODZAJ_BLOKUJE or str(cel.get("id")) != tid or cel.get("typ") not in TYPY_ZADANIA:
+            continue
+        if zr.get("typ") not in TYPY_ZADANIA:
+            continue
+        if zr.get("dostepny") is False:
+            czekam.append(f"{str(zr.get('id'))[:8]} (niewidoczne dla klucza)")
+            continue
+        try:
+            status, tytul = status_zadania(str(zr.get("id")))
+        except Exception as blad:                  # noqa: BLE001 — bloker nieczytelny = nie wiem, czy skończony
+            if getattr(blad, "kod", None) == 404:
+                # 0.25.44 (watcher 7a490834): bloker SKASOWANY — relacja wisi, ale nie ma na co czekać; inaczej zadanie
+                # byłoby pomijane na stałe. Nie blokuje (relację zdejmie koordynator przy okazji).
+                continue
+            czekam.append(f"{str(zr.get('id'))[:8]} (nie odczytałem: {blad})")
+            continue
+        if status not in BLOKER_ZROBIONY:
+            czekam.append(f"„{(tytul or zr.get('etykieta') or str(zr.get('id'))[:8])[:60]}” ({status or 'status nieznany'})")
+    return f"czeka na zadanie (relacja „blokuje” w SF): {'; '.join(czekam)}" if czekam else None
+
+
+def blokery_klientem(klient):
+    """Funkcja `z → powód|None` dla `powod_niebrania(blokery=…)`: relacje zadania i status każdego blokera przez Kit."""
+    def _sprawdz(z: dict) -> str | None:
+        org = z.get("_org")
+        kl = klient.w_organizacji(org.uuid) if org is not None and hasattr(klient, "w_organizacji") else klient
+        czytaj = getattr(kl, "relacje_bytu", None)
+        if not callable(czytaj) or not z.get("id"):
+            return None
+        try:
+            relacje = czytaj("task", str(z["id"]))
+        except Exception:                          # noqa: BLE001 — błąd odczytu relacji nie blokuje (patrz wyżej)
+            return None
+
+        def _status(ident: str):
+            d = kl.zadanie(ident) or {}
+            d = d.get("zadanie") if isinstance(d.get("zadanie"), dict) else d
+            return d.get("status"), d.get("title")
+        return niespelnione_blokery(z, relacje, _status)
+    return _sprawdz
+
+
+# ── martwe zadania (SF-771; reguła 1:1 z dyspozytorem floty `wez_nastepne` 1.2.0, ADVERTPR-1488; Kit 0.25.69) ──────
+#
+# `nastepne` wybrałoby zadanie URGENT „deploy na PROD” ze sprawy rozwiązanej dwa miesiące wcześniej. Zadanie w kolejce
+# jest MARTWE, gdy (1) jego sprawa ma status `resolved` albo `closed`, albo (2) zadanie jest starsze niż
+# `martwe_wiek_dni` (data z końcówki external_id `…-RRRRMMDD`, gdy jej nie ma — `created_at`) i na sprawie nie ma wpisu
+# od `martwe_cisza_dni` (albo nie ma żadnego). Martwe pomijamy z powodem w wypisie — decyzję (zamknąć / odświeżyć)
+# podejmuje koordynator, nie agent. Nieudany odczyt sprawy = fail-open: bierzemy jak dotąd (awaria SF nie może
+# zatrzymać floty). Zadanie bez sprawy nie jest martwe (nie ma czego sprawdzić).
+
+STATUSY_SPRAWY_ZAMKNIETE = ("resolved", "closed")
+MARTWE_WIEK_DNI = 30
+MARTWE_CISZA_DNI = 14
+_DATA_EXT = re.compile(r"(20\d{6})$")
+
+
+def _czas_iso(wartosc):
+    from datetime import datetime, timezone
+    if not wartosc:
+        return None
+    try:
+        d = datetime.fromisoformat(str(wartosc).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
+def data_zadania(zadanie: dict):
+    """Data zadania jak u dyspozytora: końcówka external_id `RRRRMMDD` (północ czasu lokalnego), inaczej `created_at`."""
+    from datetime import datetime
+    m = _DATA_EXT.search(str(zadanie.get("external_id") or ""))
+    if m:
+        try:
+            return datetime.strptime(m.group(1), "%Y%m%d").astimezone()
+        except ValueError:
+            pass
+    return _czas_iso(zadanie.get("created_at"))
+
+
+def _numer_sprawy(karta: dict) -> str:
+    if karta.get("ticket_number"):
+        return f"{karta.get('ticket_prefix') or ''}-{karta.get('ticket_number')}".strip("-")
+    return str(karta.get("id") or "?")[:8]
+
+
+def _ostatni_wpis(klient, ticket_id: str, karta: dict):
+    """(znane, czas|None): czas najnowszego wpisu sprawy; `znane=False` = nie wiadomo (wtedy fail-open).
+    Okno karty na sprawie dłuższej niż `SUFIT_KARTY` jest z NAJSTARSZYCH wpisów (watcher baf41a02) — wtedy ogon dziennika."""
+    from . import kontekst
+    wpisy = [w for w in karta.get("entries") or [] if isinstance(w, dict)]
+    strona = karta.get("wpisy_strona") if isinstance(karta.get("wpisy_strona"), dict) else {}
+    if strona.get("kursor_wczesniej") and int(strona.get("razem") or 0) > kontekst.SUFIT_KARTY:
+        wpisy = kontekst._ogon_dziennika(klient, ticket_id, 1)
+        if wpisy is None:
+            return False, None
+    if not wpisy and int(strona.get("razem") or 0) > 0:      # bramka 29.12: wpisy są, tylko nie widać ich w oknie (ukryte)
+        wpisy = kontekst._ogon_dziennika(klient, ticket_id, 1)
+        if not wpisy:
+            return False, None                               # nie wiemy, kiedy był ruch → fail-open, nie „brak wpisów”
+    czasy = [c for c in (_czas_iso(w.get("created_at") or w.get("kiedy")) for w in wpisy) if c]
+    if wpisy and not czasy:
+        return False, None
+    return True, (max(czasy) if czasy else None)
+
+
+def powod_martwego(zadanie: dict, karta: dict | None, ostatni_wpis, teraz, *, wiek_dni: int = MARTWE_WIEK_DNI,
+                   cisza_dni: int = MARTWE_CISZA_DNI) -> str | None:
+    """Powód pominięcia albo `None`. `karta` = pola sprawy (None = nie odczytano → fail-open); `ostatni_wpis` =
+    funkcja `() → (znane, czas|None)`, wołana TYLKO dla zadania starszego niż `wiek_dni` (oszczędza żądania)."""
+    from datetime import timedelta
+    if not karta:
+        return None
+    numer = _numer_sprawy(karta)
+    status = str(karta.get("status") or "").strip().lower()
+    if status in STATUSY_SPRAWY_ZAMKNIETE:
+        return f"sprawa {numer} {status}"
+    data = data_zadania(zadanie)
+    if data is None or data >= teraz - timedelta(days=wiek_dni):
+        return None
+    znane, ost = ostatni_wpis()
+    if not znane:
+        return None
+    if ost is None or ost < teraz - timedelta(days=cisza_dni):
+        kiedy = f"{ost.astimezone():%d.%m}" if ost else "brak"
+        return f"zadanie > {wiek_dni} dni, sprawa {numer} bez wpisu od {kiedy}"
+    return None
+
+
+def czy_martwy_powod(powod: str | None) -> bool:
+    """Czy powód pominięcia pochodzi z reguły martwego zadania (do licznika w komunikacie)."""
+    return bool(powod) and bool(_POWOD_MARTWEGO.match(powod))
+
+
+_POWOD_MARTWEGO = re.compile(r"^(sprawa \S+ (resolved|closed)|zadanie > \d+ dni, sprawa \S+ bez wpisu od \S+)$")
+
+
+def martwe_klientem(klient, *, wiek_dni: int = MARTWE_WIEK_DNI, cisza_dni: int = MARTWE_CISZA_DNI,
+                    karty: dict | None = None, teraz=None):
+    """Funkcja `z → powód|None` dla `powod_niebrania(martwe=…)`. Karta sprawy z oknem jednego wpisu, w pamięci
+    `karty` (ticket_id → karta|None) — `nastepne` czyta tę samą kartę po priorytet, więc drugiego żądania nie ma."""
+    from datetime import datetime, timezone
+    from . import kontekst
+    pamiec_kart = {} if karty is None else karty
+
+    def _sprawdz(z: dict) -> str | None:
+        tid = str(z.get("ticket_id") or "")
+        if not tid:
+            return None
+        org = z.get("_org")
+        kl = klient.w_organizacji(org.uuid) if org is not None and hasattr(klient, "w_organizacji") else klient
+        if tid not in pamiec_kart:
+            try:
+                pamiec_kart[tid] = kontekst.karta(kl, tid, ostatnie=1)
+            except Exception:                      # noqa: BLE001 — fail-open: sprawy nie odczytałem, biorę jak dotąd
+                pamiec_kart[tid] = None
+        karta = pamiec_kart[tid] if isinstance(pamiec_kart[tid], dict) else None
+
+        def _ost():
+            try:
+                return _ostatni_wpis(kl, tid, karta or {})
+            except Exception:                      # noqa: BLE001 — fail-open
+                return False, None
+        return powod_martwego(z, karta, _ost, teraz or datetime.now(timezone.utc),
+                              wiek_dni=wiek_dni, cisza_dni=cisza_dni)
+    return _sprawdz
+
+
+def progi_martwych(konf) -> dict:
+    """`martwe_wiek_dni` / `martwe_cisza_dni` z konfiguracji (te same nazwy co u dyspozytora floty)."""
+    def _dni(nazwa: str, domyslne: int) -> int:
+        try:
+            v = int(getattr(konf, nazwa, None) or domyslne)
+        except (TypeError, ValueError):
+            return domyslne
+        return v if v > 0 else domyslne
+    return {"wiek_dni": _dni("martwe_wiek_dni", MARTWE_WIEK_DNI), "cisza_dni": _dni("martwe_cisza_dni", MARTWE_CISZA_DNI)}
+
+
+def powod_niebrania(zadanie: dict, zadania_sprawy, pamiec: dict, komentarze=None, blokery=None,
+                    martwe=None) -> str | None:
+    """Bramka startu (1615), martwe zadanie (SF-771), blokery z relacji SF (1778), niespełnione zależności z treści
+    (SF-637) albo notka wstrzymania (1782) — powód albo `None`.
+    `zadania_sprawy(z)` → (lista|None, błąd|None), wołane tylko przy zależnościach; `pamiec` = wyniki per sprawa.
+    `martwe(z)` → powód|None (sprawa resolved/closed, stare bez ruchu; `None` = bez tej kontroli).
+    `blokery(z)` → powód|None (relacje „blokuje”; `None` = bez tej kontroli).
+    `komentarze(z)` → lista komentarzy zadania (wołane NA KOŃCU, gdy reszta przepuszcza; `None` = bez tej kontroli)."""
     powod = bramka_startu(zadanie)
     if powod:
         return powod
+    if martwe is not None:
+        powod = martwe(zadanie)
+        if powod:
+            return powod
+    if blokery is not None:
+        powod = blokery(zadanie)
+        if powod:
+            return powod
     kody, opisowe = zaleznosci(zadanie)
     rodzenstwo, blad = None, None
     if kody and not opisowe:
         tid = str(zadanie.get("ticket_id") or "")
         if tid:
-            if tid not in pamiec:
-                pamiec[tid] = zadania_sprawy(zadanie)
-            rodzenstwo, blad = pamiec[tid]
-    return niespelnione_zaleznosci(zadanie, rodzenstwo, blad=blad)
+            klucz = _klucz_pamieci(tid, kody)
+            if klucz not in pamiec:
+                pamiec[klucz] = zadania_sprawy(zadanie)
+            rodzenstwo, blad = pamiec[klucz]
+    powod = niespelnione_zaleznosci(zadanie, rodzenstwo, blad=blad)
+    if powod or komentarze is None:
+        return powod
+    try:
+        notka = notka_wstrzymania(komentarze(zadanie))
+    except Exception as blad_k:                    # noqa: BLE001 — nieczytelne komentarze = nie biorę (jak zależności)
+        return f"komentarzy zadania nie odczytałem ({blad_k}) — nie wiem, czy nie jest wstrzymane"
+    return f"notka: „{notka}”" if notka else None
 
 
-def pierwsze_do_wziecia(zadania: Iterable[dict], zadania_sprawy) -> tuple[dict | None, list[tuple[dict, str]]]:
+def czy_biore(zadanie: dict, *, zadania_sprawy, komentarze=None, pamiec: dict | None = None,
+              blokery=None, martwe=None) -> str | None:
+    """ADVERTPR-1782: czy `sf-kit nastepne` wzięłoby to zadanie (bez hamulca tempa, który jest per maszyna) — powód
+    pominięcia albo `None`. Ta sama odpowiedź dla `nastepne`, workera i czujki szarży (`kolejka --do-wziecia`)."""
+    return powod_niebrania(zadanie, zadania_sprawy, {} if pamiec is None else pamiec, komentarze, blokery, martwe)
+
+
+def czy_biore_klientem(klient, zadanie: dict, pamiec: dict | None = None, *, progi: dict | None = None,
+                       karty: dict | None = None) -> str | None:
+    """`czy_biore` z odczytami przez klienta Kita: zadania sprawy po kodach zależności, komentarze ze szczegółu
+    zadania (`GET /tasks/{id}` — lista zadań komentarzy nie niesie). Dla skryptów floty (czujka szarży)."""
+    def _sprawy(z: dict):
+        wynik = zadania_z_kodami(klient, str(z.get("ticket_id")), z)
+        if not wynik.get("kompletne", True):
+            return None, f"lista zadań sprawy niekompletna ({len(wynik.get('zadania') or [])} z {wynik.get('razem')})"
+        return wynik.get("zadania") or [], None
+
+    def _sprawy_bezpiecznie(z: dict):
+        try:
+            return _sprawy(z)
+        except Exception as blad:                  # noqa: BLE001
+            return None, str(blad)
+
+    return czy_biore(zadanie, zadania_sprawy=_sprawy_bezpiecznie,
+                     komentarze=lambda z: komentarze_z_odpowiedzi(klient.zadanie(str(z["id"]))),
+                     pamiec=pamiec, blokery=blokery_klientem(klient),
+                     martwe=martwe_klientem(klient, karty=karty, **(progi or {})))
+
+
+def pierwsze_do_wziecia(zadania: Iterable[dict], zadania_sprawy,
+                        komentarze=None, blokery=None, martwe=None) -> tuple[dict | None, list[tuple[dict, str]]]:
     """Demon `worker` (uwaga watchera 14.12, bramka 99baeb5): pierwsze zadanie bez bramki startu i z zależnościami
     spełnionymi — LENIWIE: kończymy na pierwszym do wzięcia, więc listy spraw dalszych kandydatów nie czytamy.
     → (zadanie|None, [(pominięte, powód)] — tylko te sprawdzone przed wziętym)."""
     pamiec: dict = {}
     pominiete: list[tuple[dict, str]] = []
     for z in zadania:
-        powod = powod_niebrania(z, zadania_sprawy, pamiec)
+        powod = powod_niebrania(z, zadania_sprawy, pamiec, komentarze, blokery, martwe)
         if powod is None:
             return z, pominiete
         pominiete.append((z, powod))

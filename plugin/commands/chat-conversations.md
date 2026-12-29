@@ -1,10 +1,10 @@
 ---
-description: "Rozmowy z czatu Radziborza na stronie i stan konta czatu (podpięcie, ostatnie zdarzenie) — nie okno koordynatora"
+description: "Rozmowy z czatu na stronie i stan konta czatu (podpięcie, ostatnie zdarzenie) — nie okno koordynatora"
 argument-hint: "[--stan otwarte|trwa|czeka|zakonczona] [--limit N] [--offset N] [--kanal] [--json]"
 allowed-tools: "Bash(sf-kit:*), PowerShell(sf-kit *)"
 disable-model-invocation: true
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.31; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.70; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit rozmowy $ARGUMENTS`
 

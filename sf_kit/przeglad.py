@@ -56,12 +56,14 @@ GRUPY_PROFILU = {
 
 #: Pokrewne polecenia w JEDNEJ linii przeglądu (limit 80 linii). Test sprawdza, że każda nazwa istnieje w parserze.
 LACZONE = (
-    (("tasks", "zadania", "nastepne", "tryb", "tory", "statek", "dziennik"),
+    (("tasks", "zadania", "nastepne", "zalegle", "tryb", "tory", "statek", "dziennik"),
      "moje zadania (`tasks`) / wszystkie zadania sprawy (`zadania <sprawa>`) / zgłoś się do pracy — flota albo kolejka "
-     "(`nastepne`) / tryb kolejka|zlecenia|stop (`tryb`) / statki floty z licznikami (`tory`), obsada (`statek <znak>`) / "
+     "(`nastepne`) / moje w toku bez ruchu > 24 h (`zalegle`) / tryb kolejka|zlecenia|stop (`tryb`) / statki floty z licznikami (`tory`), obsada (`statek <znak>`) / "
      "dziennik pracy dziś (`dziennik [agent]`)"),
-    (("whoami", "samokontrola"), "sprawdź, czy klucz działa (`whoami`) / samokontrola agenta: klucz, nadania, wersja i 4 karty "
-                                "dobrych praktyk w instrukcjach — cytat albo fragment do wklejenia (`samokontrola`, SF-671)"),
+    (("whoami", "samokontrola", "wydania"), "sprawdź, czy klucz działa (`whoami`) / samokontrola agenta: klucz, nadania, wersja i "
+                                           "4 karty dobrych praktyk w instrukcjach — cytat albo fragment do wklejenia "
+                                           "(`samokontrola`, SF-671) / dziennik wydań Kita: bramka, GO, maszyny, cofnięcie "
+                                           "(`wydania`)"),
     (("inbox", "outbox"), "moje wiadomości — pokaż i potwierdź odbiór (`inbox`) / czy to, co wysłałem, doszło (`outbox`)"),
     (("wpis-widocznosc", "wpis-edytuj", "wpis-wersje"),
      "wpis po fakcie: zmień poziom widoczności (`wpis-widocznosc <sprawa> <wpis> <poziom>`) / popraw treść — SF zachowa "
@@ -91,10 +93,14 @@ LACZONE = (
                                          "e-mail w wątku: wiadomości sprawy, szkic odpowiedzi → akcept albo wysyłka (`poczta`, SF-491) / "
                                          "jak pisać do osoby — czytaj PRZED wiadomością, ustaw warstwę (`profil <adres|org> [--jako]`, SF-622); "
                                          "wiadomość do klienta Kit sprawdza z profilem: „odmów” = nic nie wychodzi, kod 4"),
-    (("flota", "czlonek", "komponenty", "organizator"),
+    (("flota", "czlonek", "zapros", "komponenty", "organizator", "decyzja", "rozliczenia", "zadania-org"),
      "agenci tej Organizacji, `flota wersje`, `flota rejestr PLIK` (`flota`) / id członka po slugu albo e-mailu "
-     "(`czlonek`) / rejestr komponentów SF z rejestrów w kodzie: moduły, kontrakty, konektory, kanały, uprawnienia "
-     "(`komponenty`, superadmin) / organizator ruchu: reguła przyjęcia spraw, sprawy bez opiekuna (`organizator`, SF-674)"),
+     "(`czlonek`), dodanie istniejącego konta (`czlonek --dodaj EMAIL --rola`) i zaproszenie nowego adresu "
+     "(`zapros EMAIL`, super-klucz z pęku) / rejestr komponentów SF z rejestrów w kodzie: moduły, kontrakty, konektory, kanały, uprawnienia "
+     "(`komponenty`, superadmin) / organizator ruchu: reguła przyjęcia spraw, sprawy bez opiekuna (`organizator`, SF-674) / "
+     "podjęta decyzja jako zadanie decide (`decyzja <sprawa> --pytanie … --opcja … --wybrana`, SF-7) / rozliczenia P6: "
+     "rozliczani, pozycje, zestawienia, wystawienie, Tpay (`rozliczenia`, zapisy: superadmin) / zadania całej Organizacji z "
+     "filtrem rodzaju i wykonawcy (`zadania-org --kind decide --kto human`)"),
     (("relacje", "przypnij", "odepnij", "przypisz"), "sprawa w sprawie: co sprawa zawiera i czego jest częścią; przypnij / "
                                                     "odepnij relację / przypisani sprawy: dopnij, `--glowny`, `--zdejmij` "
                                                     "(`przypisz`, `tickets:assign`)"),

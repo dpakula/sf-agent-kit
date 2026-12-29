@@ -115,9 +115,11 @@ class TestPrzebieg(unittest.TestCase):
 
     def test_lista_raz_na_sprawe_w_takcie(self):
         o7 = {**O6, "id": "o7", "external_id": "o7", "body_md": "**Zależy od:** W4"}
-        k = Klient([O6, o7, WOLNE], [_r("Z6", "completed"), _r("Z7", "completed"), _r("W4", "queued")])
+        o8 = {**o7, "id": "o8", "external_id": "o8"}                     # te same kody co o7 → bez drugiego odczytu
+        k = Klient([O6, o7, o8, WOLNE], [_r("Z6", "completed"), _r("Z7", "completed"), _r("W4", "queued")])
         self._takt(k)
-        self.assertEqual(k.odczyty_spraw, [SPRAWA])
+        # 0.25.33: raz na sprawę I ZESTAW KODÓW (od 0.25.31 odczyt jest po kodach zależności, SF-755).
+        self.assertEqual(k.odczyty_spraw, [SPRAWA, SPRAWA])
 
     def test_nieczytelna_lista_nie_bierze(self):
         k = Klient([O6], blad_listy="brak tickets:read")

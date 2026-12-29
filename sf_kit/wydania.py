@@ -1,0 +1,221 @@
+"""Dziennik audytu wydań Kita (`sf-kit wydania`) i sprawdzenie zgody na wydanie (`--sprawdz-go`).
+
+Dziennik jest plikiem Markdown (najnowsze na górze) prowadzonym przez organizację wydającą Kita — NIE jest częścią paczki.
+Ścieżka: env `SF_KIT_WYDANIA` > `wydania_dziennik` w config.json > `WYDANIA.md` obok kodu (zgodność wstecz). Rekord = nagłówek `## <wersja>` i linie
+`- pole: wartość`. Kit nie trzyma drugiej kopii — to, co pokazuje `sf-kit wydania`, jest dokładnie tym, co w pliku
+(i w wpisie na sprawie Kita przy wydaniu).
+
+@version 1.4.0 (26.12.2026, Kit 0.25.56 — paczka bez CHANGELOG.md i notatek wydań: jedyny plik zmian to ZMIANY.md)
+@version 1.3.0 (26.12.2026, Kit 0.25.54 — `ZMIANY.md` w paczce (krótko, bez nazw), pełne słowa w polach uprawnień i bramki)
+@version 1.2.0 (26.12.2026, Kit 0.25.53 — `sprawdz_go`: lista kont uprawnionych porównywana w całości, autor nie daje sobie
+  zgody, decyduje najnowsza decyzja, bramka musi być zielona, uprawnienia ≠ „nie” = konto z listy uprawnień; ADVERTPR-1601)
+@author  ireneusz@localhost on claude-opus-5-5
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+PLIK = "WYDANIA.md"
+POLA = ("status", "commit", "data commitu wydania", "zakres", "uprawnienia agentów w SF", "bramka", "testy", "GO",
+        "maszyny", "cofnięcie", "cofnięcia")
+_NAGLOWEK = re.compile(r"^##\s+(\d+\.\d+\.\d+)\s*$")
+_POLE = re.compile(r"^-\s+([^:]+):\s*(.*)$")
+
+
+def sciezka(katalog: Path | None = None, *, konf=None) -> Path | None:
+    """Ścieżka dziennika albo `None` (Kit bez dziennika — np. u klienta). `katalog` = jawny katalog (testy)."""
+    import os
+    if katalog is not None:
+        return Path(katalog) / PLIK
+    jawna = (os.environ.get("SF_KIT_WYDANIA") or getattr(konf, "wydania_dziennik", "") or "").strip()
+    if jawna:
+        return Path(jawna).expanduser()
+    from . import instalacja
+    obok = instalacja.katalog_tego_kodu() / PLIK
+    return obok if obok.is_file() else None
+
+
+PLIK_ZMIAN = "ZMIANY.md"
+
+
+def data_tagu(katalog: Path, wersja: str) -> str | None:
+    """Data tagu `v<wersja>` z gita instalacji (klon) albo `None` — dla „data: dzień tagu …” w `ZMIANY.md`."""
+    import subprocess
+    try:
+        w = subprocess.run(["git", "-C", str(katalog), "log", "-1", "--format=%cs", f"v{wersja}"], capture_output=True,
+                           text=True, timeout=5)
+        return w.stdout.strip() or None if w.returncode == 0 else None
+    except Exception:                                   # noqa: BLE001 — brak gita / nie klon
+        return None
+
+
+def linie_zmian(rekordy: list[dict], katalog: Path | None = None) -> list[str]:
+    """`ZMIANY.md` (w paczce): wersja · data · zakres. „dzień tagu” → data tagu z gita, gdy jest; inaczej „przed wydaniem”."""
+    wynik = []
+    for r in rekordy:
+        data = r.get("data") or "—"
+        if data.startswith("dzień tagu"):
+            data = (data_tagu(katalog, r["wersja"]) if katalog else None) or "przed wydaniem"
+        wynik.append(f"{r['wersja']:<8} {data:<14} {_krotko(r.get('zakres'), 90)}")
+    return wynik or ["(brak wpisów)"]
+
+
+def czytaj(tekst: str) -> list[dict]:
+    """Rekordy w kolejności pliku (najnowsze pierwsze): `{"wersja": …, <pole>: wartość}`. Linie spoza rekordu pomija."""
+    rekordy: list[dict] = []
+    biezacy: dict | None = None
+    for linia in tekst.splitlines():
+        m = _NAGLOWEK.match(linia.strip())
+        if m:
+            biezacy = {"wersja": m.group(1)}
+            rekordy.append(biezacy)
+            continue
+        if linia.startswith("## "):
+            biezacy = None                          # inny nagłówek drugiego poziomu kończy rekord
+            continue
+        if biezacy is not None:
+            p = _POLE.match(linia.strip())
+            if p:
+                biezacy[p.group(1).strip()] = p.group(2).strip()
+    return rekordy
+
+
+def brakujace_pola(rekord: dict) -> list[str]:
+    return [p for p in POLA if not rekord.get(p)]
+
+
+def _krotko(tekst: str | None, n: int) -> str:
+    t = (tekst or "—").strip()
+    return t if len(t) <= n else t[: n - 1] + "…"
+
+
+def linie_listy(rekordy: list[dict]) -> list[str]:
+    """Tabela: wersja · status · commit · bramka · GO (skrócone)."""
+    if not rekordy:
+        return ["(dziennik pusty)"]
+    wynik = []
+    for r in rekordy:
+        wynik.append(f"{r['wersja']:<8} {_krotko(r.get('status'), 44):<44} {str(r.get('commit') or '—')[:7]:<7}  "
+                     f"bramka: {_krotko(r.get('bramka'), 40)} · GO: {_krotko(r.get('GO'), 40)}")
+    return wynik
+
+
+def linie_rekordu(r: dict) -> list[str]:
+    return [f"## {r['wersja']}"] + [f"- {p}: {r.get(p) or 'brak danych'}" for p in POLA]
+
+
+# ── zgoda na wydanie jako zadanie decyzji (`kind=decide`) ───────────────────────────────────────────────────────────
+#
+# Zgoda (GO) = ZAKOŃCZONE zadanie decide na sprawie wydań (`wydania_sprawa`) z SHA (7 znaków) w tytule. SF wpisuje wybór
+# do `decyzja.odpowiedz` („Wybór: A — GO”) i podaje, kto odpowiedział (`decyzja.odpowiedzial`). Zasady:
+#   * liczy się NAJNOWSZA zakończona decyzja dla SHA (GO, potem STOP = STOP);
+#   * odpowiedzieć musi konto z listy `konta_go`, porównane W CAŁOŚCI (po zdjęciu prefiksu „api:”/„user:”), i nie może
+#     to być autor wydania (`autor`);
+#   * rekord commitu w dzienniku musi istnieć, a jego bramka być ZIELONA;
+#   * pole „uprawnienia agentów w SF” inne niż wyraźne „nie” → zgoda musi pochodzić z konta z listy `konta_uprawnien`.
+# Kody: 0 = zgoda, 2 = brak zgody / brak rekordu / bramka nie zielona / zgoda nieuprawniona, 3 = potrzebne konto z listy
+# uprawnień.
+
+GO_JEST, GO_BRAK, GO_UPRAWNIENIA = 0, 2, 3
+_WYBOR = re.compile(r"Wyb[óo]r:\s*([A-Za-z0-9]+)\s*[—–-]\s*([^\n]+)", re.I)
+
+
+def rekord_commitu(rekordy: list[dict], sha: str) -> dict | None:
+    s = (sha or "").strip().lower()
+    if len(s) < 7:
+        return None
+    for r in rekordy:
+        c = str(r.get("commit") or "").strip().lower()
+        if c and not c.startswith("brak") and (c.startswith(s) or s.startswith(c)):
+            return r
+    return None
+
+
+def wymaga_uprawnien(rekord: dict) -> bool:
+    """Tylko „nie” jako CAŁE pierwsze słowo (samo albo z nawiasem/przecinkiem) zwalnia z listy uprawnień; „nie sprawdzono”,
+    „nie wiadomo”, „brak danych”, puste, „tak” — wymagają konta z listy (uwaga watchera e1a34f6d)."""
+    t = str(rekord.get("uprawnienia agentów w SF") or "").strip().lower()
+    return not re.match(r"^nie\s*(?:$|[(,;.])", t)
+
+
+def bramka_zielona(rekord: dict) -> bool:
+    """Werdykt jako CAŁE słowo „ZIELONA/ZIELONY/ZIELONO” („NIEZIELONA” to nie zielona) i bez „DO POPRAWKI”/„CZERWON”."""
+    b = str(rekord.get("bramka") or "").upper()
+    return (bool(re.search(r"(?<![A-ZĄĆĘŁŃÓŚŹŻ])ZIELON(?:A|Y|O|E)\b", b))
+            and not any(z in b for z in ("DO POPRAWKI", "CZERWON", "JESZCZE NIE", "NIEZIELON")))
+
+
+def tozsamosc(odpowiedzial) -> str:
+    """„api:ireneusz-localhost@dpakula.pl” → „ireneusz-localhost@dpakula.pl”; porównania W CAŁOŚCI, małe litery."""
+    t = str(odpowiedzial or "").strip().lower()
+    for prefiks in ("api:", "user:", "konto:"):
+        if t.startswith(prefiks):
+            t = t[len(prefiks):].strip()
+    return t
+
+
+def lista_kont(tekst) -> set[str]:
+    if isinstance(tekst, (list, tuple, set)):
+        return {tozsamosc(x) for x in tekst if str(x).strip()}
+    return {tozsamosc(x) for x in str(tekst or "").split(",") if x.strip()}
+
+
+def wybor(decyzja: dict | None) -> tuple[str | None, str | None]:
+    """(klucz, etykieta) wybranej opcji: „Wybór: X — etykieta” z odpowiedzi (pierwszeństwo), inaczej pole SF."""
+    d = decyzja or {}
+    m = _WYBOR.search(str(d.get("odpowiedz") or ""))
+    if m:
+        return m.group(1), m.group(2).strip()
+    for pole in ("wybrana", "wybor"):
+        if d.get(pole):
+            return str(d[pole]), None
+    return None, None
+
+
+def _uzasadnienie(decyzja: dict) -> str:
+    for linia in str(decyzja.get("odpowiedz") or "").splitlines():
+        if linia.lower().startswith("uzasadnienie:"):
+            return linia.split(":", 1)[1].strip()
+    return ""
+
+
+def sprawdz_go(sha: str, zadania: list[dict], rekordy: list[dict], *, konta_go="", konta_uprawnien="",
+               autor: str = "") -> tuple[int, str, dict | None]:
+    """(kod, opis, zadanie zgody albo None). `zadania` = zadania sprawy wydań z polem `decyzja`."""
+    rekord = rekord_commitu(rekordy, sha)
+    if rekord is None:
+        return GO_BRAK, f"brak rekordu dla {sha[:7]} w dzienniku wydań — dziennik najpierw", None
+    if not bramka_zielona(rekord):
+        return GO_BRAK, f"bramka w dzienniku nie jest ZIELONA ({rekord.get('bramka') or 'pusta'})", None
+    krotki = sha.strip().lower()[:7]
+    decyzje = [z for z in zadania if z.get("kind") == "decide" and z.get("status") == "completed"
+               and krotki in str(z.get("title") or "").lower()]
+    if not decyzje:
+        return GO_BRAK, f"brak zgody dla {krotki}: nie ma zakończonej decyzji z tym SHA w tytule", None
+    ostatnia = max(decyzje, key=lambda z: str((z.get("decyzja") or {}).get("odpowiedziano_at") or ""))
+    d = ostatnia.get("decyzja") or {}
+    klucz, etykieta = wybor(d)
+    if (etykieta or klucz or "").strip().upper() != "GO":
+        return GO_BRAK, f"najnowsza decyzja dla {krotki} to nie GO („{etykieta or klucz or '?'}”, {d.get('odpowiedziano_at')})", None
+    kto = tozsamosc(d.get("odpowiedzial"))
+    if not kto:
+        return GO_BRAK, "zgoda bez wskazanej osoby (`odpowiedzial` puste) — nie liczy się", None
+    if autor and kto == tozsamosc(autor):
+        return GO_BRAK, f"zgodę dał autor wydania ({kto}) — autor nie zatwierdza własnego wydania", None
+    uprawnieni = lista_kont(konta_go)
+    if not uprawnieni:
+        return GO_BRAK, "nie ustawiono, kto może dać zgodę (`wydania_konta_go`)", None
+    if wymaga_uprawnien(rekord):
+        lista_upr = lista_kont(konta_uprawnien)
+        if not lista_upr:
+            return GO_UPRAWNIENIA, ("wydanie może zmieniać uprawnienia agentów (pole ≠ „nie”) — zgoda tylko z konta z listy "
+                                    "`wydania_konta_uprawnien`, a lista jest pusta"), None
+        if kto not in lista_upr:
+            return GO_UPRAWNIENIA, (f"wydanie może zmieniać uprawnienia agentów (pole ≠ „nie”) — zgoda od {kto}, a wymagane "
+                                    f"konto z listy `wydania_konta_uprawnien`"), None
+    elif kto not in uprawnieni:
+        return GO_BRAK, f"zgodę dał {kto}, którego nie ma na liście `wydania_konta_go`", None
+    opis = (f"zadanie decide {ostatnia.get('id')} (blok #{d.get('numer')}, {kto}, {d.get('odpowiedziano_at')}): "
+            f"„{_uzasadnienie(d) or 'bez uzasadnienia'}”")
+    return GO_JEST, opis, ostatnia

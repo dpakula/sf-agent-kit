@@ -94,3 +94,36 @@ def linie_zadan_decyzji(zadania: list[dict]) -> list[str]:
             linie.append(f"    decyzja: {' '.join(str(d['odpowiedz']).split())[:200]}"
                          + (f" ({d.get('odpowiedzial') or '?'}, {kiedy})" if kiedy else ""))
     return linie
+
+
+def tresc_odpowiedzi(*, uzasadnienie: str | None, skutek: str | None, termin: str | None,
+                     zadania: list[str] | None) -> str | None:
+    """Komentarz do wyboru opcji (`sf-kit decyzja`): pola decyzji czytelne w odpowiedzi bloku i w dzienniku sprawy także
+    wtedy, gdy SF nie ma jeszcze `PATCH /tasks/{id}/decyzja` (nic nie ginie)."""
+    linie = []
+    if uzasadnienie:
+        linie.append(f"Uzasadnienie: {uzasadnienie}")
+    if skutek:
+        linie.append(f"Oczekiwany skutek: {skutek}")
+    if termin:
+        linie.append(f"Termin skutku: {termin}")
+    if zadania:
+        linie.append("Zadania wykonawcze: " + ", ".join(zadania))
+    return "\n".join(linie) or None
+
+
+def cialo_uzupelnienia(*, uzasadnienie: str | None, skutek: str | None, termin: str | None,
+                       zadania: list[str] | None) -> dict:
+    """Ciało `PATCH /tasks/{id}/decyzja` w nazwach schematu SF `DecyzjaUpdate` (borys/sf7-calosc, `extra=forbid`):
+    `uzasadnienie`, `oczekiwany_skutek`, `termin`, `zadania_wykonawcze` (lista UUID zadań `do`).
+    0.25.32: `termin_skutku` z uzgodnienia 1e22d736 SF odrzuciłby 422 — w kodzie pole nazywa się `termin`."""
+    cialo: dict = {}
+    if uzasadnienie:
+        cialo["uzasadnienie"] = uzasadnienie
+    if skutek:
+        cialo["oczekiwany_skutek"] = skutek
+    if termin:
+        cialo["termin"] = termin
+    if zadania:
+        cialo["zadania_wykonawcze"] = list(zadania)
+    return cialo

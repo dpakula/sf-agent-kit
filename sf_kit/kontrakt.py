@@ -309,8 +309,9 @@ CZEGO_NIE_MA: dict[str, str] = {
     "opinie": "trasy SĄ (`/reviews*`: lista, karta, zaproszenia, statystyki, ustawienia, moduł Opinie); Kit ich jeszcze "
               "nie obsługuje. W Organizacji bez modułu Opinie SF odpowiada 404 (advertpro-co 25.12) — wtedy decyduje "
               "właściciel Organizacji, nie uprawnienie klucza.",
-    "rozliczenia": "trasy SĄ (`/billing/*`, w tym `invoice-obligations`); Kit ich nie obsługuje, a klucz agenta dostaje "
-                   "403 (uprawnienia rozliczeń mają ludzie: owner/admin).",
+    "rozliczenia": "trasy `/billing/*`; Kit 0.25.34: `sf-kit rozliczenia klient|pozycje|zestawienie|wystaw|status|tpay` (`sf-kit pomoc "
+                   "rozliczenia`). Zapisy SF wpuszcza tylko superadminowi („superadmin only”) — klucz agenta i admin "
+                   "Organizacji dostają 403. Wycena i link Tpay po scaleniu poprawek P6 (ADVERTPR-1366).",
     "leady": "zakładka Leady jest w Kicie: `sf-kit leady` (lista i karta leada ze stanem przekazania do CRM). Moduł "
              "leadów `/api/v3/leads/*` ma trasy, ale Kit go nie obsługuje.",
     "kursy": "odczyt kursu jest w Kicie: `sf-kit kurs <id|tytuł> [--slajdy 9,53]` (trasy `/admin/training/courses*`, "

@@ -118,8 +118,9 @@ class _Klient:
         self.akcepty.append((nr, akceptujacy))
         return {"blok_id": "b1", "nr": nr, "numer": 1501, "istnial": False}
 
-    def wyslij_szkic_poczty(self, sid, *, nr, klucz):
+    def wyslij_szkic_poczty(self, sid, *, nr, klucz, tresc=None):
         self.wysylki.append((nr, klucz))
+        self.tresc_wysylki = tresc                  # 0.25.60: treść dla bramki obietnic
         if self.blad_wysylki:
             raise self.blad_wysylki
         return {"stan": "wyslana"}
@@ -178,6 +179,7 @@ class TestPolecenie(unittest.TestCase):
         self.assertEqual(self._uruchom(k, wyslij=True)[0], 0)
         self.assertEqual(k.wysylki[0], k.wysylki[1])
         self.assertEqual(k.wysylki[0][1], poczta.klucz_wysylki(SPRAWA, "glowa-1", 1))
+        self.assertTrue(k.tresc_wysylki, "0.25.60: CLI podaje treść maila bramce obietnic (bez drugiego odczytu szkicu)")
 
     def test_blad_wysylki_to_kod_1_a_szkic_zostaje(self):
         k = _Klient(blad_wysylki=BladAPI("wymaga akceptu", kod=409))

@@ -1,10 +1,10 @@
 """Stok aut z CRM dealera — `sf-kit pojazdy <serwis>` (SF-751, 0.25.11).
 
-v1.0.0 (24.12.2026) - APro Agents / arek-sf · SF-751 (AUTERA-77: asystent Jose czyta stok BAIC kluczem Kita)
+v1.0.0 (24.12.2026) - APro Agents / arek-sf · SF-751 (AUTERA-77: asystent Jose czyta stok dealera kluczem Kita)
 
 Czyta jedną trasę SF: `GET /api/v1/pojazdy/{serwis}` (kontrakt `docs/API-POJAZDY-STOK-SF751.md` w repo SF). Dane z tabel
 SF (kolektor CRM co ok. 1 h, pamięć 5 min), bez VIN-u i danych klientów. Dostęp: członek Organizacji źródła stoku albo
-Organizacji, której właściciel udostępnił stok (stok BAIC: fixforum → autera). Każdy inny przypadek SF zwraca 404,
+Organizacji, której właściciel udostępnił stok (stok dealera: fixforum → autera). Każdy inny przypadek SF zwraca 404,
 taki sam jak dla nieznanego serwisu.
 """
 from __future__ import annotations

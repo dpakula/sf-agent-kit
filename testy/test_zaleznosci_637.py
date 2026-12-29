@@ -158,8 +158,12 @@ class TestStan(unittest.TestCase):
             return RODZENSTWO, None
         drugi = {**O6, "id": "o7", "external_id": "o7", "title": "[czeka: Z6] O7 · x", "body_md": ""}
         wolny = {"id": "w", "external_id": "w", "title": "Zwykłe", "ticket_id": SPRAWA}
-        brac, pom = kolejka.odsiej_zaleznosci([O6, drugi, wolny], lista)
-        self.assertEqual(wolania, [SPRAWA])
+        trzeci = {**drugi, "id": "o8", "external_id": "o8"}              # te same kody co `drugi` → bez odczytu
+        brac, pom = kolejka.odsiej_zaleznosci([O6, drugi, trzeci, wolny], lista)
+        # 0.25.33: raz na SPRAWĘ I ZESTAW KODÓW — od 0.25.31 (SF-755) odczyt bierze tylko zadania z kodami zależności,
+        # więc wynik dla O6 (Z6, Z7, W4) nie jest listą dla O7 (Z6). Bez zależności (`wolny`) — bez odczytu.
+        self.assertEqual(wolania, [SPRAWA, SPRAWA])
+        brac = [z for z in brac if z["id"] != "o8"]
         self.assertEqual([z["id"] for z in brac], ["o7", "w"])
         self.assertEqual([z["id"] for z, _ in pom], [O6["id"]])
 

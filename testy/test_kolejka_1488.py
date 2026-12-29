@@ -109,7 +109,10 @@ class _Klient:
         return list(self.kolejki.get(self.organizacja, []))
 
     def sprawa(self, tid):
-        return {"id": tid, "ticket_prefix": "SF", "ticket_number": 7, "priority": "medium"}
+        # 0.25.69 (SF-771): sprawa ŻYWA — świeży wpis; bez niego stare zadania (created_at 01.11) są martwe.
+        from datetime import datetime, timezone
+        return {"id": tid, "ticket_prefix": "SF", "ticket_number": 7, "priority": "medium", "status": "open",
+                "entries": [{"created_at": datetime.now(timezone.utc).isoformat()}]}
 
     def ustaw_status(self, zid, status, wersja=None):
         if zid in self.konflikty:

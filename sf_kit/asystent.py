@@ -48,6 +48,77 @@ def adres_sprawy(sprawa_id: str, *, baza: str, org: str | None) -> str:
     return f"{adres}?org={org}" if org else adres
 
 
+#: SF-755: tyle pozycji listy przy rozwiązywaniu PEŁNEGO numeru (`szukaj=ADVERTPR-1601` zawęża do numeru,
+#: `external_id` i tytułu z tym napisem — zwykle 1–3 sprawy).
+LISTA_DLA_NUMERU = 20
+
+
+def _prawdziwy_klient(klient) -> bool:
+    from .api import Klient
+    return isinstance(klient, Klient)
+
+
+def _zapamietaj_numer(klient, numer: str, ticket_id: str) -> None:
+    """Para numer → id w procesie i (tylko prawdziwy klient, nie atrapa testu) na dysku agenta."""
+    pamiec = getattr(klient, "numery", None)
+    if isinstance(pamiec, dict):
+        pamiec[numer.upper()] = ticket_id
+    if _prawdziwy_klient(klient):
+        from . import numery_spraw
+        numery_spraw.zapamietaj(klient.baza, klient.organizacja, numer, ticket_id)
+
+
+def zapomnij_numer(klient, numer: str | None) -> None:
+    """Zdejmij parę numer → id (sprawa po id dała 404 — usunięta albo pamięć nieaktualna)."""
+    if not numer:
+        return
+    pamiec = getattr(klient, "numery", None)
+    if isinstance(pamiec, dict):
+        pamiec.pop(numer.upper(), None)
+    if _prawdziwy_klient(klient):
+        from . import numery_spraw
+        numery_spraw.zapomnij(klient.baza, klient.organizacja, numer)
+
+
+def _numer_bez_karty(klient, numer: str) -> dict | None:
+    """SF-755: id sprawy po PEŁNYM numerze bez pobierania karty — pamięć procesu, pamięć na dysku, potem krótka
+    lista `szukaj=<numer>` (pozycje listy, bez wpisów). `None` = nie wiem → wołający pyta `by-number` (leady,
+    czaty i szkice, których domyślna lista nie oddaje).
+
+    Do 0.25.30 numer szedł zawsze przez `by-number` = pełna karta (1601: 422 KB), a wołający i tak czytał kartę
+    drugi raz po id. Zwracamy `{"id", "ticket_prefix", "ticket_number"}` (z listy — jej pozycję) — tyle samo
+    wołający dostawał przy wskazaniu linkiem albo uuid."""
+    prefiks, _, cyfry = numer.partition("-")
+    minimum = {"ticket_prefix": prefiks.upper(), "ticket_number": int(cyfry)}
+    pamiec = getattr(klient, "numery", None)
+    z_pamieci = getattr(klient, "id_z_pamieci", None)
+    if isinstance(pamiec, dict) and pamiec.get(numer.upper()):
+        if isinstance(z_pamieci, dict):
+            z_pamieci[pamiec[numer.upper()]] = numer
+        return {"id": pamiec[numer.upper()], **minimum, "_numer_z_pamieci": numer}
+    if _prawdziwy_klient(klient):
+        from . import numery_spraw
+        znany = numery_spraw.znajdz(klient.baza, klient.organizacja, numer)
+        if znany:
+            if isinstance(pamiec, dict):
+                pamiec[numer.upper()] = znany
+            if isinstance(z_pamieci, dict):
+                z_pamieci[znany] = numer
+            return {"id": znany, **minimum, "_numer_z_pamieci": numer}
+        # Lista tylko u prawdziwego klienta: atrapy testów znają `by-number` i mają go dostać jak dotąd.
+        try:
+            lista = klient.sprawy(limit=LISTA_DLA_NUMERU, szukaj=numer)
+        except Exception:                       # noqa: BLE001 — lista to skrót, `by-number` niżej jest drogą pewną
+            return None
+        trafione = [s for s in lista or [] if isinstance(s, dict) and s.get("id")
+                    and s.get("ticket_number") == minimum["ticket_number"]
+                    and (s.get("ticket_prefix") or "").upper() == minimum["ticket_prefix"]]
+        if len(trafione) == 1:
+            _zapamietaj_numer(klient, numer, str(trafione[0]["id"]))
+            return trafione[0]
+    return None
+
+
 def znajdz_sprawe(klient, wskazanie: str) -> dict:
     """Sprawa wskazana numerem (`FM-12`, `12`) albo identyfikatorem. Rzuca, gdy nie ma jednej.
 
@@ -71,11 +142,17 @@ def znajdz_sprawe(klient, wskazanie: str) -> dict:
 
     prefiks, numer = trafienie.group(1), int(trafienie.group(2))
 
+    if prefiks:
+        znana = _numer_bez_karty(klient, f"{prefiks}-{numer}")
+        if znana:
+            return znana
+
     po_numerze = getattr(klient, "sprawa_po_numerze", None)
     if prefiks and callable(po_numerze):
         try:
             sprawa = po_numerze(f"{prefiks}-{numer}")
             if isinstance(sprawa, dict) and sprawa.get("id"):
+                _zapamietaj_numer(klient, f"{prefiks}-{numer}", str(sprawa["id"]))
                 return sprawa
         except Exception:                       # noqa: BLE001 — 404 / starszy SF / atrapa: dawna droga niżej
             pass

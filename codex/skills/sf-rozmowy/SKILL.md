@@ -1,8 +1,8 @@
 ---
 name: "sf-rozmowy"
-description: "Rozmowy z czatu Radziborza na stronie i stan konta czatu (podpięcie, ostatnie zdarzenie) — nie okno koordynatora — to samo co $sf-chat-conversations"
+description: "Rozmowy z czatu na stronie i stan konta czatu (podpięcie, ostatnie zdarzenie) — nie okno koordynatora — to samo co $sf-chat-conversations"
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.31; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.70; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit rozmowy …` (argumenty z prośby człowieka; składnia: `[--stan otwarte|trwa|czeka|zakonczona] [--limit N] [--offset N] [--kanal] [--json]`)
 

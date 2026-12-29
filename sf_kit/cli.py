@@ -13,6 +13,7 @@ import io
 import json
 import urllib.parse
 import os
+import time
 import re
 import subprocess
 import sys
@@ -41,6 +42,9 @@ from . import kurs_szkolenia
 from . import baza_wiedzy
 from . import szukanie
 from . import decyzje
+from . import czlonkostwo
+from . import wydania as dziennik_wydan
+from . import bramka as bramka_wyjscia
 from . import konsola
 from . import koordynacja
 from . import nawyki
@@ -52,7 +56,7 @@ from . import statki_floty
 from . import rotacja as mod_rotacja
 from . import tozsamosc
 from . import uwagi
-from .api import BladAPI, BrakOdpowiedzi, BrakTrasy, BrakUprawnienia, Klient, PublikacjaWToku, ZlyKlucz
+from .api import BladAPI, BrakOdpowiedzi, BrakTrasy, BrakUprawnienia, Klient, PrzekroczonyCzas, PublikacjaWToku, ZlyKlucz
 
 
 def _klient_bez_organizacji(konf: konfiguracja.Konfiguracja) -> Klient:
@@ -70,6 +74,7 @@ def _klient_bez_organizacji(konf: konfiguracja.Konfiguracja) -> Klient:
     if getattr(konf, "profil", "") == "asystent" and getattr(konf, "pracuje_dla", None):
         klient.na_rzecz = konf.pracuje_dla
     klient.dziennik = audyt.z_ustawien(konf, konf.slug)
+    klient.bramka = bramka_wyjscia.z_ustawien(konf)          # SF-7: E2 ostrzega przed wysłaniem, nic nie blokuje
     return klient
 
 
@@ -1199,6 +1204,35 @@ def _czas_przy_zamknieciu(klient, z: dict, args, *, kto: str = "") -> str | None
 _SKROT_ID = re.compile(r"[0-9a-fA-F]{8}[0-9a-fA-F-]{0,27}")
 
 
+#: 0.25.65 (ADVERTPR-1775): limit całego szukania zadania (wszystkie strony i Organizacje) i zapas strażnika.
+LIMIT_SZUKANIA_ZADANIA_S = 45.0
+ZAPAS_STRAZNIKA_S = 15.0
+
+
+def _komunikat_limitu(wskazanie: str) -> str:
+    skrot = not asystent.WZORZEC_UUID.match(wskazanie)
+    return (f"Szukanie zadania „{wskazanie}” trwało dłużej niż {LIMIT_SZUKANIA_ZADANIA_S:.0f} s — SF odpowiada wolno "
+            f"albo lista zadań jest długa. Nic nie zmieniłem. "
+            + ("Podaj pełny identyfikator (z `sf-kit tasks`, kolumna id) albo `--org <slug>`: skrót wymaga "
+               "przejrzenia list zadań. " if skrot else "Podaj `--org <slug>`, jeśli wiesz, gdzie jest zadanie. ")
+            + "Diagnoza: SF_KIT_SLAD_CZASU=<plik> zapisze czas każdego żądania.")
+
+
+def _straznik_szukania(wskazanie: str, po_s: float):
+    """Ostatnia linia obrony: żądanie wisi mimo limitu (gniazdo sączy bajty) → komunikat i koniec procesu (kod 1).
+    Działa tylko w fazie szukania — nic jeszcze nie zostało zapisane. `cancel()` przed zapisami."""
+    import threading
+
+    def _koniec():
+        print(_komunikat_limitu(wskazanie) + " (przerwane po " + f"{po_s:.0f} s)", file=sys.stderr)
+        sys.stderr.flush()
+        os._exit(1)
+    t = threading.Timer(po_s, _koniec)
+    t.daemon = True
+    t.start()
+    return t
+
+
 def polecenie_zadanie(args) -> int:
     """`sf-kit zadanie <id|external_id>` — pełna treść jednego zadania (0.15.4, JULIAPAK-13).
 
@@ -1227,6 +1261,10 @@ def polecenie_zadanie(args) -> int:
     klient = _klient(konf, args)
     wskazanie = args.zadanie.strip()
     jawna_org = bool(getattr(args, "org", None))
+    # 0.25.65 (ADVERTPR-1775): szukanie zadania (skrót po stronach, inne Organizacje) ma limit CAŁOŚCI, a strażnik
+    # kończy proces, gdyby żądanie zawisło mimo limitu — zanim cokolwiek zostanie zapisane. Zapisy idą bez limitu.
+    klient.termin_konca = time.monotonic() + LIMIT_SZUKANIA_ZADANIA_S
+    straznik = _straznik_szukania(wskazanie, LIMIT_SZUKANIA_ZADANIA_S + ZAPAS_STRAZNIKA_S)
 
     def _szukaj(kl):
         if asystent.WZORZEC_UUID.match(wskazanie):
@@ -1252,6 +1290,12 @@ def polecenie_zadanie(args) -> int:
         try:
             toz = _tozsamosc(klient)
             return [o for o in toz.z_nadaniami if o.uuid != klient.organizacja]
+        except PrzekroczonyCzas:
+            raise                                       # 0.25.66 (watcher c6113b36): limit czasu to nie „nie znalazłem”
+        except SystemExit as blad:
+            if isinstance(blad.__context__, PrzekroczonyCzas):
+                raise blad.__context__ from None        # `_tozsamosc` zamienia błąd SF na SystemExit z komunikatem
+            return []
         except Exception:                               # noqa: BLE001 — brak listy = zwykłe „nie znalazłem”
             return []
 
@@ -1274,12 +1318,23 @@ def polecenie_zadanie(args) -> int:
                           file=sys.stderr)
                     klient = kl
                     break
+    except PrzekroczonyCzas:
+        straznik.cancel()
+        print(_komunikat_limitu(wskazanie), file=sys.stderr)
+        return 1
     except BladAPI as blad:
+        straznik.cancel()
         print(f"Nie udało się pobrać zadania: {blad}", file=sys.stderr)
         return 1
     except koordynator.Odmowa as odmowa:
+        straznik.cancel()
         print(str(odmowa), file=sys.stderr)
         return 2
+    except BaseException:
+        straznik.cancel()                               # nieprzewidziany błąd: strażnik nie może zostać
+        raise
+    straznik.cancel()
+    klient.termin_konca = None                          # zapisy (status, notka, czas) bez limitu szukania
     if z is None:
         gdzie = f" (przejrzane Organizacje: {przejrzane})" if przejrzane > 1 else ""
         print(f"Nie znalazłem zadania „{wskazanie}”{gdzie}. Podaj identyfikator "
@@ -1818,6 +1873,13 @@ def polecenie_zlec(args) -> int:
     # ADVERTPR-1506: bramka toru w trybie `ostrzegaj` — zadanie jest, SF mówi, czego brakuje (słowo w słowo).
     for o in zadanie.get("ostrzezenia") or []:
         _uwaga(f"tor: {o}" + (" — podaj `--tor <znak statku>` albo przypnij sprawę do toru" if o == "bez_toru" else ""))
+    # SF-7 E1 (0.25.46): termin w treści zlecenia bez `--termin` → ślad bramki i ostrzeżenie. Nic nie blokuje.
+    if getattr(klient, "bramka", None) is not None:
+        try:
+            klient.bramka.kickoff(tresc=tresc, termin_podany=args.termin, ticket_id=str(sprawa.get("id") or ""),
+                                  zadanie_id=str(zadanie.get("id") or ""))
+        except Exception as blad_b:                # noqa: BLE001 — cień
+            _uwaga(f"bramka SF-7 (cień): analiza zlecenia nie wyszła ({blad_b})")
     for bloker in getattr(args, "po", None) or []:
         try:
             klient.relacja(zrodlo=("task", bloker), cel=("task", str(zadanie.get("id"))), rodzaj="blokuje")
@@ -1833,7 +1895,7 @@ def polecenie_zlec(args) -> int:
     if getattr(args, "dostarcz", False):
         # SF-486 luka 6: doręczenie przez skrzynkę SF (session_target = slug agenta), nie tmux kickoff.sh.
         try:
-            pelna = klient.sprawa(str(sprawa["id"])) if not sprawa.get("ticket_number") else sprawa
+            pelna = _karta_bez_wpisow(klient, str(sprawa["id"])) if not sprawa.get("ticket_number") else sprawa
             klient.wiadomosc_do(agent.slug, koordynacja.tresc_dostarczenia(
                 zadanie, {**pelna, "id": sprawa["id"]}, baza=konf.adres, org_slug=org.slug))
             doreczone = True
@@ -1983,6 +2045,138 @@ def _podjecie_wpis(z: dict, slug: str, tryb: str) -> str:
             f"(agent {slug}, tryb {tryb}, priorytet {z.get('priority') or '—'}).")
 
 
+def _zalegle_agenta(klient, organizacje, konf, toz, prog_s: int):
+    """`(zalegle, bledy, teraz)` — zadania in_progress agenta bez ruchu > progu we wskazanych Organizacjach.
+    Kartę sprawy (okno ostatnich wpisów) czytamy tylko dla zadań, których `updated_at` już jest starsze niż próg —
+    świeżo zmienione zadanie nie jest zaległe bez względu na wpisy, więc nie ma po co pytać SF."""
+    from datetime import datetime, timezone
+    from . import kontekst, zalegle
+    teraz = datetime.now(timezone.utc)
+    wynik, bledy = [], []
+    for org in organizacje:
+        kl = klient.w_organizacji(org.uuid)
+        try:
+            zadania = list(kl.moje_zadania(slug=konf.slug, status="in_progress"))
+        except BladAPI as blad:
+            bledy.append(f"{org.slug}: {blad}")
+            continue
+        for z in zadania:
+            zmiana = zalegle.czas(z.get("updated_at"))
+            if zmiana and (teraz - zmiana).total_seconds() <= prog_s:
+                continue
+            wpisy = None
+            if z.get("ticket_id"):
+                try:
+                    wpisy = kontekst.karta(kl, str(z["ticket_id"]), ostatnie=kontekst.OKNO_KARTY).get("entries") or []
+                except BladAPI:
+                    wpisy = None
+            k = zalegle.klasyfikuj(z, wpisy, org=org.slug, slug=konf.slug, konto_email=toz.konto_email,
+                                   teraz=teraz, prog_s=prog_s)
+            if k:
+                wynik.append(k)
+    return wynik, bledy, teraz
+
+
+ZADANIA_ORG_KIND = ("do", "decide")
+ZADANIA_ORG_KTO = ("human", "agent")
+
+
+def polecenie_zadania_org(args) -> int:
+    """`sf-kit zadania-org` — zadania CAŁEJ Organizacji z jawnymi filtrami (bez wymuszonego `assignee_kind=agent`).
+    Kody: 0 OK (także pusto), 1 błąd SF, 2 zły argument, 3 lista niepełna (zmiana `total` w trakcie stronicowania)."""
+    kind, kto = getattr(args, "kind", None), getattr(args, "kto", None)
+    statusy = [x.strip() for x in (getattr(args, "status", None) or "").split(",") if x.strip()]
+    if kind and kind not in ZADANIA_ORG_KIND:
+        return nawyki.blad(args, f"--kind {kind!r}: dozwolone {', '.join(ZADANIA_ORG_KIND)}", 2)
+    if kto and kto not in ZADANIA_ORG_KTO:
+        return nawyki.blad(args, f"--kto {kto!r}: dozwolone {', '.join(ZADANIA_ORG_KTO)}", 2)
+    zle = [x for x in statusy if x not in STATUSY_ZADAN_SF]
+    if zle:
+        return nawyki.blad(args, f"--status {', '.join(zle)}: dozwolone {', '.join(STATUSY_ZADAN_SF)}", 2)
+    konf = konfiguracja.wczytaj()
+    klient, org = _klient_i_organizacja(konf, args)
+    ticket_id = None
+    try:
+        if getattr(args, "sprawa", None):
+            ticket_id = str(asystent.znajdz_sprawe(klient, args.sprawa)["id"])
+        zadania, razem, liczniki, kompletne = [], None, {}, True
+        offset = 0
+        for _ in range(50):
+            odp = klient.zadania_org(kind=kind, assignee_kind=kto, statusy=statusy, ticket_id=ticket_id,
+                                     q=getattr(args, "q", None), limit=200, offset=offset)
+            pozycje = [z for z in odp.get("items") or [] if isinstance(z, dict)]
+            total = int(odp.get("total") or 0)
+            if razem is None:
+                razem, liczniki = total, odp.get("counts") or {}
+            elif total != razem:
+                kompletne = False
+            zadania += pozycje
+            offset += len(pozycje)
+            if not pozycje or len(pozycje) < 200 or offset >= total:   # krótka strona = koniec listy
+                break
+        if len({z.get("id") for z in zadania}) != (razem or 0):
+            kompletne = kompletne and len(zadania) == (razem or 0)
+    except ValueError as blad:
+        return nawyki.blad(args, str(blad), 2)
+    except BladAPI as blad:
+        print(f"Nie udało się pobrać zadań: {blad}", file=sys.stderr)
+        return 1
+    filtry = {"kind": kind, "assignee_kind": kto, "status": statusy or None, "sprawa": getattr(args, "sprawa", None),
+              "q": getattr(args, "q", None)}
+    if getattr(args, "json", False):
+        print(nawyki.wynik_json({"org": org.slug, "filtry": {k: v for k, v in filtry.items() if v},
+                                 "razem": razem or 0, "kompletne": kompletne, "liczniki": liczniki,
+                                 "zadania": [{k: z.get(k) for k in ("id", "external_id", "ticket_ref", "kind", "status",
+                                                                     "assignee_name", "assignee_kind", "title")}
+                                             | ({"decyzja": {"numer": (z.get("decyzja") or {}).get("numer"),
+                                                             "status": (z.get("decyzja") or {}).get("status")}}
+                                                if z.get("kind") == "decide" else {}) for z in zadania]}))
+    else:
+        opis = " · ".join(x for x in (f"kind={kind}" if kind else "", {"human": "wykonawca: ludzie", "agent": "wykonawca: agenci"}.get(kto or "", ""),
+                                       f"status: {', '.join(statusy)}" if statusy else "",
+                                       f"sprawa {args.sprawa}" if getattr(args, "sprawa", None) else "",
+                                       f"q={args.q}" if getattr(args, "q", None) else "") if x)
+        print(f"Zadania Organizacji {org.slug}" + (f" · {opis}" if opis else " · bez filtrów"))
+        print(f"{len(zadania)} z {razem or 0}" + (" (liczniki serwera: " + " · ".join(f"{k} {v}" for k, v in liczniki.items()) + ")"
+                                                  if liczniki else "") + "\n")
+        for z in zadania:
+            d = z.get("decyzja") if z.get("kind") == "decide" else None
+            blok = (f"  blok #{d.get('numer')}  {d.get('status') or '—'}" if isinstance(d, dict) and d.get("numer") else
+                    ("  (bez bloku)" if z.get("kind") == "decide" else ""))
+            print(f"  {z.get('ticket_ref') or '—':<15} {z.get('kind') or 'do':<6} {z.get('status') or '?':<11} "
+                  f"{z.get('assignee_name') or '—'} ({z.get('assignee_kind') or '?'}){blok}  {z.get('title') or ''}")
+    if not kompletne:
+        print(f"UWAGA: lista zmieniła się w trakcie odczytu (mam {len(zadania)}, serwer mówi {razem}) — powtórz.",
+              file=sys.stderr)
+        return 3
+    return 0
+
+
+def polecenie_zalegle(args) -> int:
+    """`sf-kit zalegle [--prog 24h] [--json]` — moje zadania in_progress bez ruchu, z gotową komendą domknięcia.
+    Kody: 0 = brak zaległych, 5 = są zaległe, 1 = błąd SF we wszystkich Organizacjach, 2 = zły próg."""
+    from . import zalegle
+    try:
+        prog_s = zalegle.prog_z_tekstu(getattr(args, "prog", None))
+    except ValueError as blad:
+        return nawyki.blad(args, str(blad), 2)
+    konf = konfiguracja.wczytaj()
+    klient = _klient_bez_organizacji(konf)
+    toz = _tozsamosc(klient)
+    organizacje = [o for o in toz.z_nadaniami if not getattr(args, "org", None) or o.pasuje(args.org)]
+    lista, bledy, teraz = _zalegle_agenta(klient, organizacje, konf, toz, prog_s)
+    for b in bledy:
+        print(f"  UWAGA: kolejki nie odczytałem — {b}", file=sys.stderr)
+    if bledy and len(bledy) == len(organizacje):
+        return zalegle.KOD_BLAD
+    if getattr(args, "json", False):
+        print(nawyki.wynik_json({"agent": konf.slug, "prog_s": prog_s, "zalegle": [z.jako_slownik(teraz) for z in lista],
+                                 "bledy": bledy}))
+    else:
+        print(zalegle.tekst(lista, kto=konf.slug, organizacji=len(organizacje), teraz=teraz, prog_s=prog_s))
+    return zalegle.KOD_SA if lista else zalegle.KOD_BRAK
+
+
 def polecenie_nastepne(args) -> int:
     """`sf-kit nastepne` — weź następne zadanie z kolejki agenta ze WSZYSTKICH jego Organizacji (0.23, ADVERTPR-1488).
 
@@ -2009,6 +2203,15 @@ def polecenie_nastepne(args) -> int:
     organizacje = toz.z_nadaniami
     if getattr(args, "org", None):
         organizacje = [o for o in organizacje if o.pasuje(args.org)]
+    try:
+        # Zadanie kit-sf-kit-zalegle: jedna linia, nie blokuje brania (wiszące in_progress psują czujkę postoju).
+        from .zalegle import PROG_DOMYSLNY_S
+        zal, _, _ = _zalegle_agenta(klient, organizacje, konf, toz, PROG_DOMYSLNY_S)
+        if zal:
+            print(f"  UWAGA: masz {len(zal)} {'zadanie' if len(zal) == 1 else 'zadań'} w toku bez ruchu > 24 h — "
+                  "sf-kit zalegle", file=sys.stderr)
+    except Exception:                              # noqa: BLE001 — ostrzeżenie nie może zatrzymać brania
+        pass
 
     # ADVERTPR-1506 (0.25): najpierw zgłoszenie do pracy we flocie — statek typuje, dyspozytor przydziela.
     # Flota niedostępna (404/503) albo „brak pracy” → kolejka agenta jak w 0.23 (w fazie `ostrzegaj` są zadania bez toru).
@@ -2062,11 +2265,34 @@ def polecenie_nastepne(args) -> int:
                                          f"(bramka) — czekam na kickoff.",
                        pominiete=[{"external_id": z.get("external_id"), "powod": p} for z, p in pominiete])
 
+    # SF-771 (0.25.69): MARTWE zadania (sprawa resolved/closed albo zadanie > 30 dni przy sprawie bez wpisu od 14 dni)
+    # pomijamy — reguła 1:1 z dyspozytorem floty `wez_nastepne` 1.2.0. Karta sprawy (okno jednego wpisu) trafia do
+    # `karty`, z których niżej `_priorytet_sprawy` bierze priorytet — bez drugiego żądania. Nieudany odczyt = biorę.
+    karty: dict = {}
+    martwe = kolejka.martwe_klientem(klient, karty=karty, **kolejka.progi_martwych(konf))
+    zywe: list[dict] = []
+    for z in kandydaci:
+        powod = martwe(z)
+        if powod:
+            print(f"  pomijam {z.get('external_id')}: {powod} — martwe, nie biorę", file=sys.stderr)
+            pominiete.append((z, powod))
+        else:
+            zywe.append(z)
+    ile_martwych = len(kandydaci) - len(zywe)
+    kandydaci = zywe
+    if ile_martwych:
+        print(f"  {_zdanie_martwych(ile_martwych)}", file=sys.stderr)
+    if not kandydaci:
+        return _koniec("martwe", zdanie=f"Nic do wzięcia, ale kolejka NIE jest pusta: {len(pominiete)} pominiętych "
+                                         f"(martwych: {ile_martwych}) — szczegóły wyżej. Martwe zamyka albo odświeża "
+                                         f"koordynator.",
+                       pominiete=[{"external_id": z.get("external_id"), "powod": p} for z, p in pominiete])
+
     # SF-637 (wpis dariusza 8ebd2eb6): `[czeka: E4]` w tytule i „Zależy od: Z6, Z7, W4” w treści — sprawdzamy stan
     # tych zadań w tej samej sprawie; niespełnione albo niesprawdzalne = nie biorę (odłożyć `tasks:own` nie umie).
     def _zadania_sprawy(z: dict):
         try:
-            wynik = klient.w_organizacji(z["_org"].uuid).zadania_sprawy_stronami(str(z.get("ticket_id")))
+            wynik = kolejka.zadania_z_kodami(klient.w_organizacji(z["_org"].uuid), str(z.get("ticket_id")), z)
         except BladAPI as blad:
             return None, str(blad)
         if not wynik.get("kompletne", True):
@@ -2079,7 +2305,9 @@ def polecenie_nastepne(args) -> int:
     pominiete += czekaja
     if not kandydaci:
         return _koniec("zaleznosci", zdanie=f"Nic do wzięcia: {len(pominiete)} w kolejce czeka "
-                                             f"(zależności albo bramka startu) — szczegóły wyżej.",
+                                             f"(zależności, bramka startu"
+                                             f"{f' albo martwe: {ile_martwych}' if ile_martwych else ''}) — "
+                                             f"szczegóły wyżej.",
                        pominiete=[{"external_id": z.get("external_id"), "powod": p} for z, p in pominiete])
 
     sprawy: dict[str, str | None] = {}
@@ -2087,10 +2315,13 @@ def polecenie_nastepne(args) -> int:
     def _priorytet_sprawy(z: dict):
         tid = str(z.get("ticket_id") or "")
         if tid and tid not in sprawy:
-            try:
-                sprawy[tid] = klient.w_organizacji(z["_org"].uuid).sprawa(tid).get("priority")
-            except BladAPI:
-                sprawy[tid] = None
+            if isinstance(karty.get(tid), dict):          # SF-771: karta już przeczytana przy kontroli martwych
+                sprawy[tid] = karty[tid].get("priority")
+            else:
+                try:
+                    sprawy[tid] = _karta_bez_wpisow(klient.w_organizacji(z["_org"].uuid), tid).get("priority")
+                except BladAPI:
+                    sprawy[tid] = None
         return sprawy.get(tid)
 
     ulozone = kolejka.uloz(kandydaci, _priorytet_sprawy)
@@ -2100,14 +2331,41 @@ def polecenie_nastepne(args) -> int:
         return _koniec("tempo", zdanie=f"Hamulec tempa: {tp.powod or 'czujka mówi „nie teraz”'} "
                                         f"({tp.zrodlo}). W kolejce {len(ulozone)}, żadne nie jest pilne "
                                         f"(tryb instant / instant-urgent).")
+    # ADVERTPR-1782: notka wstrzymania w najnowszym komentarzu („czeka na”, „wstrzymane”, „do decyzji”) — leniwie, po
+    # kolei od czoła listy (komentarze są tylko w szczegółach zadania: jedno żądanie na sprawdzane zadanie).
+    blokery = kolejka.blokery_klientem(klient)
+
+    def _bez_notki(lista: list[dict], ile: int) -> list[dict]:
+        wynik_ = []
+        for z in lista:
+            if len(wynik_) >= ile:
+                break
+            # bramka i zależności z treści są już sprawdzone wyżej (`odsiej_*`) — tu blokery z relacji SF (1778,
+            # leniwie: relacje i status blokerów tylko dla sprawdzanego zadania) i notka
+            powod = blokery(z)
+            if not powod:
+                try:
+                    notka = kolejka.notka_wstrzymania(_komentarze_zadania(klient, z)(z))
+                    powod = f"notka: „{notka}”" if notka else None
+                except BladAPI as blad_k:
+                    powod = f"komentarzy zadania nie odczytałem ({blad_k}) — nie wiem, czy nie jest wstrzymane"
+            if powod:
+                print(f"  pomijam {z.get('external_id')}: {powod} — nie biorę", file=sys.stderr)
+                pominiete.append((z, powod))
+                continue
+            wynik_.append(z)
+        return wynik_
+
     if getattr(args, "sucho", False):
         print(f"Na sucho — wziąłbym (z {len(ulozone)} w kolejce, tryb {tr.tryb}):")
-        for z in dozwolone[:5]:
+        for z in _bez_notki(dozwolone, 5):
             print(f"  [{kolejka.tryb_zadania(z)}/{z.get('priority') or '—'}] {z.get('external_id')} · {z['_org'].slug} · termin "
                   f"{z.get('deadline') or '—'} · {z.get('title')}")
         return 0
 
     for z in dozwolone:
+        if not _bez_notki([z], 1):
+            continue
         org = z["_org"]
         kl = klient.w_organizacji(org.uuid)
         try:
@@ -2124,9 +2382,11 @@ def polecenie_nastepne(args) -> int:
         except BladAPI as blad:
             uwagi_.append(f"ślad podjęcia pod zadaniem nie zapisał się: {blad}")
         sprawa = {}
-        if z.get("ticket_id"):
+        if isinstance(karty.get(str(z.get("ticket_id") or "")), dict):
+            sprawa = karty[str(z["ticket_id"])]          # SF-771: ta sama karta, którą przeczytała kontrola martwych
+        elif z.get("ticket_id"):
             try:
-                sprawa = kl.sprawa(str(z["ticket_id"]))
+                sprawa = _karta_bez_wpisow(kl, str(z["ticket_id"]))
             except BladAPI as blad:
                 uwagi_.append(f"karty sprawy nie odczytałem: {blad}")
         if jako_json:
@@ -2276,6 +2536,19 @@ def polecenie_kolejka(args) -> int:
     if args.agent_slug:
         zadania = [z for z in zadania
                    if (z.get("assigned_agent_slug") or "") == args.agent_slug]
+    if getattr(args, "do_wziecia", False):
+        # ADVERTPR-1782: czujka szarży liczy tylko to, co `nastepne` by wzięło — ta sama funkcja (`kolejka.czy_biore`).
+        pamiec: dict = {}
+        karty_: dict = {}
+        brac = []
+        for z in zadania:
+            powod = kolejka.czy_biore_klientem(klient, z, pamiec, karty=karty_, progi=kolejka.progi_martwych(konf))
+            if powod:
+                print(f"  pomijam {z.get('external_id')} ({z.get('assigned_agent_slug') or '—'}): {powod}",
+                      file=sys.stderr)
+            else:
+                brac.append(z)
+        zadania = brac
     if getattr(args, "stare", None):
         try:
             dni = koordynacja.wiek_w_dniach(args.stare)
@@ -2417,7 +2690,7 @@ def polecenie_status(args) -> int:
     """ADVERTPR-1075: ekran statusu „jak w grze” (mana, energia, presja, zdrowie). Dawny `status`
     koordynatora (whoami + kolejka floty) — `status --kolejka`, także gdy podano --agent-slug/--status:
     te opcje znaczą tylko tamto, więc nikt, kto ich używał, nie dostaje nagle innego ekranu."""
-    if getattr(args, "kolejka_floty", False) or args.agent_slug or args.status:
+    if getattr(args, "kolejka_floty", False) or args.agent_slug or args.status or getattr(args, "do_wziecia", False):
         return _status_koordynatora(args)
     from . import postac
     try:
@@ -2698,7 +2971,9 @@ def polecenie_wpis_widocznosc(args) -> int:
             spr = _forma_wpisu_odslanianego(klient, str(sprawa["id"]), args)
             if not spr.wolno:
                 return forma.KOD_ODMOWY
-        odpowiedz = klient.zmien_widocznosc(tid, args.poziom, powod=args.powod)
+        # 0.25.60 (SF-7 E2): ticket_id/entry_id dla bramki obietnic (ostrzega, nie blokuje) — po formie, która może odmówić.
+        odpowiedz = klient.zmien_widocznosc(tid, args.poziom, powod=args.powod, ticket_id=str(sprawa["id"]),
+                                            entry_id=args.wpis)
     except (ValueError, BladAPI) as blad:
         print(f"Nie zmieniłem widoczności: {blad}", file=sys.stderr)
         return 1
@@ -2862,7 +3137,7 @@ def polecenie_krok_zamknij(args) -> int:
         return 2
     try:
         wskazana, _ = _sprawa_dla_zapisu(klient, args.sprawa)
-        sprawa = klient.sprawa(str(wskazana["id"]))
+        sprawa = _karta_bez_wpisow(klient, str(wskazana["id"]))
         if args.widocznosc == "external":
             # SF-622 E7 r2 (bramka c0902608): wpis zamykający dla klienta — sprawdzenie formy przed zapisem i statusem.
             from . import forma
@@ -2942,7 +3217,7 @@ def polecenie_tura_zamknij(args) -> int:
     try:
         if args.sprawa:
             wsk, _ = _sprawa_dla_zapisu(klient, args.sprawa)
-            cel = klient.sprawa(str(wsk["id"]))
+            cel = _karta_bez_wpisow(klient, str(wsk["id"]))
             if od:
                 lista_kick, problemy_kick = tura.kickoffy(klienci, od, toz.konto_email)
         else:
@@ -2957,7 +3232,7 @@ def polecenie_tura_zamknij(args) -> int:
             if not krok_id:
                 return nawyki.blad(args, f"nie znalazłem kroku (rozgrywka pusta, w {org.slug} brak kroków z 2 dni): "
                                          "--krok <sprawa>, `sf-kit krok nowy` albo --sprawa", 2)
-            krok = klient.sprawa(krok_id)
+            krok = _karta_bez_wpisow(klient, krok_id)
             log(f"krok: {asystent.numer_sprawy(krok) or krok_id} ({zrodlo}), status {krok.get('status')}")
             if not tura.zamkniety(krok):
                 cel, zamknac = krok, True
@@ -3031,7 +3306,7 @@ def polecenie_tura_zamknij(args) -> int:
     try:
         if nowy_krok_sedno:
             nowy = klient.krok_dzis(nowy_krok_sedno)
-            cel, zamknac = klient.sprawa(str(nowy.get("ticket_id") or nowy.get("id"))), True
+            cel, zamknac = _karta_bez_wpisow(klient, str(nowy.get("ticket_id") or nowy.get("id"))), True
             wynik.zapisane.append(f"nowy krok {asystent.numer_sprawy(cel)}")
         nazwa = asystent.numer_sprawy(cel) or str(cel.get("id"))[:8]
         wynik.krok = {"id": cel.get("id"), "numer": nazwa, "url": asystent.adres_sprawy(str(cel["id"]), baza=konf.adres, org=_org_sprawy(cel, klient))}
@@ -3464,6 +3739,29 @@ def _klient_dla_zapisu(konf: konfiguracja.Konfiguracja, args,
     return klient, org
 
 
+def _komentarze_zadania(klient, z: dict):
+    """`komentarze(z)` dla `kolejka.powod_niebrania` — szczegół zadania w JEGO Organizacji (`_org` z `nastepne`)."""
+    def _czytaj(zad: dict) -> list[dict]:
+        org = zad.get("_org")
+        kl = klient.w_organizacji(org.uuid) if org is not None and hasattr(klient, "w_organizacji") else klient
+        czytaj = getattr(kl, "zadanie", None)
+        return kolejka.komentarze_z_odpowiedzi(czytaj(str(zad["id"]))) if callable(czytaj) else []
+    return _czytaj
+
+
+def _zdanie_martwych(ile: int) -> str:
+    """SF-771: jedno zdanie, żeby agent nie wziął pominięcia za pustą kolejkę."""
+    return (f"Pominąłem martwych zadań: {ile} (sprawa rozwiązana/zamknięta albo stare zadanie na sprawie bez ruchu) — "
+            f"nie są dla agenta; decyzja (zamknąć albo odświeżyć) należy do koordynatora.")
+
+
+def _karta_bez_wpisow(klient, ticket_id: str) -> dict:
+    """Pola sprawy (status, rodzaj, opis, priorytet, numer) z oknem JEDNEGO wpisu — SF-755: miejsca, które z karty
+    biorą tylko pola, ciągnęły pełną oś (1601: 422 KB) np. po sam priorytet w `nastepne`."""
+    from . import kontekst
+    return kontekst.karta(klient, ticket_id, ostatnie=1)
+
+
 def _sprawa_dla_zapisu(klient: Klient, wskazanie: str) -> tuple[dict, str]:
     """`(sprawa, org_z_linku)`. Link daje identyfikator od razu (bez przeszukiwania listy)
     i niesie własną Organizację; numer/uuid rozwiązujemy po liście, jak dotychczas."""
@@ -3478,7 +3776,7 @@ def _ostrzez_o_szkicu(klient: Klient, sprawa_id: str) -> None:
     dopóki sprawa nie wejdzie do obiegu: koordynator publikuje na zgodę (`publikuj --zgoda`)
     albo człowiek w panelu (pkt 6 kontraktu SF-51)."""
     try:
-        if flow.czy_szkic(klient.sprawa(sprawa_id)):
+        if flow.czy_szkic(_karta_bez_wpisow(klient, sprawa_id)):
             print(f"\n{flow.OSTRZEZENIE_SZKICU}", file=sys.stderr)
     except BladAPI:
         pass                              # ostrzeżenie jest dodatkiem, nie bramką
@@ -4314,6 +4612,139 @@ def polecenie_wpis(args) -> int:
     return 0
 
 
+def polecenie_rozliczenia(args) -> int:
+    """`sf-kit rozliczenia …` — P6 (`/billing/*`), wariant A: klient, pozycje, zestawienie, wystaw, status, tpay.
+    Logika i zasady (superadmin, sekrety Tpay z pliku) w `rozliczenia.py`; AGENT.md § 10n = rozdział pomocy SF-765."""
+    from . import rozliczenia
+
+    if not getattr(args, "rozl_polecenie", None):
+        print("sf-kit rozliczenia klient|pozycje|zestawienie|wystaw|status|tpay — `sf-kit pomoc rozliczenia`",
+              file=sys.stderr)
+        return 2
+    konf = konfiguracja.wczytaj()
+    return rozliczenia.POLECENIA[args.rozl_polecenie](_klient(konf, args), args)
+
+
+def polecenie_decyzja(args) -> int:
+    """`sf-kit decyzja SPRAWA --pytanie … --opcja A=… --opcja B=… --wybrana B …` (tor SF-7, zadanie a670dcbc):
+    decyzja PODJĘTA przez agenta-decydenta jako zadanie `decide` z `assignee_kind=agent`.
+
+    1. blok ACTION do siebie (kotwica = sprawa, opcje) → SF zakłada zadanie `decide` (wykonawca = ja);
+    2. odpowiedź z osi sprawy z `opcja` = wybrana (+ uzasadnienie, skutek, termin w treści) → blok `answered`,
+       zadanie `completed` (prawo z dostępu do sprawy, bez `console:write`);
+    3. `PATCH /tasks/{id}/decyzja` z polami strukturalnymi — do wgrania trasy SF (zadanie 2 borysa) `BrakTrasy`:
+       uwaga, pola i tak są w odpowiedzi bloku (kod 0).
+    Kody: 0 decyzja zapisana, 1 SF odmówił (krok 1–2), 2 złe argumenty (bez zapytania), 3 decyzja jest, ale krok 2 albo 3
+    nie wyszedł z innego powodu niż brak trasy (blok/zadanie do domknięcia ręcznie — Kit mówi jak)."""
+    try:
+        opcje = konsola.opcje_z_argumentow(args.opcja or [], None)
+    except ValueError as blad:
+        return nawyki.blad(args, str(blad), 2)
+    if not opcje:
+        return nawyki.blad(args, "Decyzja wymaga opcji: --opcja A=… --opcja B=… (2–6) i --wybrana KLUCZ.", 2)
+    if args.wybrana not in {o["klucz"] for o in opcje}:
+        return nawyki.blad(args, f"--wybrana {args.wybrana}: nie ma takiej opcji ({', '.join(o['klucz'] for o in opcje)}).", 2)
+    for o in opcje:
+        o["rekomendowana"] = o["klucz"] == args.wybrana
+    termin = None
+    if args.termin:
+        try:
+            termin = szukanie.due_at(args.termin)[0]
+        except szukanie.ZleWejscie:
+            termin = args.termin                          # ISO z innej strefy — sprawdzi SF
+    konf = konfiguracja.wczytaj()
+    klient, _ = _klient_dla_zapisu(konf, args)
+    try:
+        sprawa, _ = _sprawa_dla_zapisu(klient, args.sprawa)
+        sprawa_id = str(sprawa["id"])
+        toz = _tozsamosc(klient)
+        ja = toz.konto_id or (str(klient.czlonek(toz.konto_email)["user_id"]) if toz.konto_email else None)
+        blok, _ = konsola.zaloz_blok(klient, toz, rodzaj="action", tresc=args.pytanie, sprawa=sprawa_id,
+                                     adresat_id=ja, tytul=args.pytanie[:80], opcje=opcje, priorytet="low",
+                                     effort="decyzja", bez_dedupu=True, log=lambda s: None)
+    except ValueError as blad:
+        return nawyki.blad(args, f"decyzja nie powstała: {blad}", 2)
+    except BladAPI as blad:
+        return nawyki.blad(args, f"decyzja nie powstała: {blad}", 1)
+    zadanie = blok.get("converted_task_id")
+    numer_sprawy = asystent.numer_sprawy(sprawa) or args.sprawa
+    # 0.25.41 (odczyt kodu SF, wpis na 1775): bez prawa dyspozycji na sprawie SF przekierowuje blok do koordynatora
+    # (`dyspozycja_boxu` → `triaz_powod`). Wtedy to już NIE jest moja decyzja — nie odpowiadam za koordynatora.
+    adresat = str(blok.get("assignee_user_id") or "")
+    if blok.get("triaz_powod") or (ja and adresat and adresat != str(ja)):
+        print(f"UWAGA: SF przekierował blok {blok.get('numer')} do innego adresata ({blok.get('adresat_slug') or adresat}"
+              f"{'; powód: ' + str(blok['triaz_powod']) if blok.get('triaz_powod') else ''}) — wyboru NIE zapisałem. "
+              f"Decyzja czeka u adresata jako otwarty blok; zamknij go albo poproś o prawo dyspozycji na {numer_sprawy}.",
+              file=sys.stderr)
+        return 3
+    tresc = decyzje.tresc_odpowiedzi(uzasadnienie=args.uzasadnienie, skutek=args.skutek, termin=termin,
+                                     zadania=args.zadanie_do)
+    uwagi, kod = [], 0
+    try:
+        klient.odpowiedz_na_blok(sprawa_id, str(blok["id"]), tresc, opcja=args.wybrana)
+    except BladAPI as blad:
+        print(f"UWAGA: blok {blok.get('numer')} JEST, ale wyboru NIE zapisałem ({blad}) — zadanie decide {zadanie or ''} "
+              f"czeka jako otwarte. Dokończ: sf-kit odpowiedz {numer_sprawy} --blok {blok.get('numer')} "
+              f"--opcja {args.wybrana}", file=sys.stderr)
+        return 3
+    uwagi_zadan, wykonawcze = _zadania_wykonawcze_uuid(klient, args.zadanie_do)
+    uwagi += uwagi_zadan
+    cialo = decyzje.cialo_uzupelnienia(uzasadnienie=args.uzasadnienie, skutek=args.skutek, termin=termin,
+                                       zadania=wykonawcze)
+    if cialo and zadanie:
+        try:
+            klient.uzupelnij_decyzje(str(zadanie), cialo)
+        except BrakTrasy:
+            uwagi.append("pola strukturalne (uzasadnienie, skutek, termin, zadania) czekają na trasę SF "
+                         "`PATCH /tasks/{id}/decyzja` — są w odpowiedzi bloku i w dzienniku sprawy")
+        except BladAPI as blad:
+            # 0.25.50 (eryk 89372c56, B3 na borys/sf7-lancuch): 403 = brak `plans:write`/`tasks:manage` — powiedz, co zrobić;
+            # 404 z treścią (nie „Not Found”) = decyzja bez bloku ACTION w tej Organizacji — prawdziwy błąd.
+            if getattr(blad, "kod", None) == 403:
+                uwagi.append("pól strukturalnych NIE zapisałem: Twój klucz nie ma prawa uzupełniać decyzji (SF wymaga "
+                             "`plans:write` albo `tasks:manage`) — poproś prowadzącego o nadanie albo o wpisanie pól. "
+                             "Uzasadnienie, skutek i termin są w odpowiedzi bloku")
+            else:
+                uwagi.append(f"pól strukturalnych NIE zapisałem ({blad}) — są w odpowiedzi bloku")
+            kod = 3
+    for u in uwagi:
+        print(f"UWAGA: {u}", file=sys.stderr)
+    if getattr(args, "json", False):
+        print(nawyki.wynik_json({"blok": blok.get("numer"), "blok_id": blok.get("id"), "task_id": zadanie,
+                                 "kind": "decide", "wybrana": args.wybrana, "sprawa": numer_sprawy, "uwagi": uwagi}))
+    else:
+        print(f"✓ decyzja zapisana: blok {blok.get('numer')} · zadanie decide {zadanie or '(SF nie oddał id)'} · "
+              f"wybór {args.wybrana} · sprawa {numer_sprawy}")
+        _pokaz_sprawe(konf, sprawa_id, asystent.numer_sprawy(sprawa), org=_org_sprawy(sprawa, klient),
+                      co_dalej="Decyzja agenta jest zadaniem decide (completed): sf-kit zadania --kind decide --kto agent")
+    return kod
+
+
+def _zadania_wykonawcze_uuid(klient, wskazania: list[str] | None) -> tuple[list[str], list[str]]:
+    """`--zadanie-do` (uuid albo external_id) → `(uwagi, [uuid])`. SF (`DecyzjaUpdate.zadania_wykonawcze`) przyjmuje
+    tylko UUID — external_id rozwiązujemy jednym zapytaniem (`koordynator.po_external_id`); nieznalezione = uwaga."""
+    uwagi: list[str] = []
+    wynik: list[str] = []
+    for w in wskazania or []:
+        w = (w or "").strip()
+        if not w:
+            continue
+        if asystent.WZORZEC_UUID.match(w):
+            wynik.append(w)
+            continue
+        try:
+            z, _, _ = koordynator.po_external_id(klient, w, statusy=STATUSY_ZADAN_SF)
+        except BladAPI as blad:
+            z = None
+            uwagi.append(f"zadania wykonawczego „{w}” nie odczytałem ({blad}) — pominięte w polach decyzji")
+            continue
+        if z and z.get("id"):
+            wynik.append(str(z["id"]))
+        else:
+            uwagi.append(f"nie znalazłem zadania „{w}” (external_id) — pominięte w polach decyzji")
+    return uwagi, wynik
+
+
 def _decyzja_z_wpisu(klient: Klient, sprawa: dict, sprawa_id: str, wpis_id: str | None, tytul: str, tresc: str) -> None:
     """Tor SF-7 (dosyłka 2 Damiana): `wpis --decyzja` zostawia zadanie `decide` przypisane do piszącego.
 
@@ -4352,8 +4783,281 @@ def _opis_przypisanych(lista: list[dict]) -> str:
     return ", ".join(f"{p.get('nazwa') or p.get('user_id')}" + (" (główny)" if p.get("glowny") else "") for p in lista)
 
 
+def _klient_super(konf) -> Klient:
+    """Klient z SUPER-kluczem koordynatora (`czlonkostwo.super_klucz`: zmienna albo pęk, nigdy argument). Ten sam
+    adres i dziennik audytu co klient agenta; bez `X-Tenant-Id` — trasy `/super-admin/*` biorą Organizację z adresu."""
+    kl, _ = czlonkostwo.super_klucz()
+    klient = Klient(baza=konf.adres, klucz=kl)
+    klient.dziennik = audyt.z_ustawien(konf, konf.slug)
+    return klient
+
+
+def _czlonkostwo_zapis(args, *, zaproszenie: bool) -> int:
+    """`czlonek --dodaj` / `zapros` (luka 23.12, ADVERTPR-1601). Wszystko sprawdzamy PRZED pierwszym zapisem."""
+    co = "zapros" if zaproszenie else "czlonek --dodaj"
+    konf = konfiguracja.wczytaj()
+    if getattr(konf, "profil", "") != "koordynator":
+        return nawyki.blad(args, f"`{co}` jest tylko dla koordynatora (profil „{konf.profil}”). Poproś koordynatora "
+                                 "albo właściciela Organizacji o dodanie członka.", 2)
+    try:
+        email = czlonkostwo.sprawdz_email(args.kto)
+        rola = czlonkostwo.sprawdz_role(args.rola)
+        klient = _klient_super(konf)
+        uuid, slug = czlonkostwo.uuid_organizacji(klient, getattr(args, "org", None) or "")
+        slad = _sprawa_sladu(konf, args, slug)            # 0.25.45: zła sprawa = zero zapisów (przed operacją)
+    except czlonkostwo.Odmowa as odmowa:
+        return nawyki.blad(args, f"Nic nie wysłałem: {odmowa}", 2)
+    except tozsamosc.BrakWyboru as brak:
+        return nawyki.blad(args, f"Nic nie wysłałem — sprawy do śladu nie wybiorę: {brak}", 2)
+    except BladAPI as blad:
+        if blad.kod in (401, 403):
+            return nawyki.blad(args, "Nic nie wysłałem: super-klucz nie ma praw superadmina (lista Organizacji "
+                                     f"{blad.kod}). Sprawdź, czy w pęku leży klucz `super_admin`.", 1)
+        return nawyki.blad(args, f"Nic nie wysłałem — nie odczytałem Organizacji: {blad}", 1)
+    if not zaproszenie:
+        # 0.25.40 (watcher a71ca818): SF przy istniejącym członku USTAWIA rolę z żądania — skład najpierw.
+        try:
+            sklad = klient.czlonkowie_superadmina(uuid)
+        except BladAPI as blad:
+            return nawyki.blad(args, f"Nic nie wysłałem — nie odczytałem składu {slug}: {blad}", 1)
+        try:
+            rola, komunikat = czlonkostwo.plan_dodania(sklad, email,
+                                                       czlonkostwo.sprawdz_role(args.rola) if args.rola else None)
+        except czlonkostwo.Odmowa as odmowa:
+            return nawyki.blad(args, f"Nic nie wysłałem: {odmowa}", 1)
+        if rola is None:
+            wlasciciel = "WŁAŚCICIELEM" in komunikat
+            if getattr(args, "json", False):
+                print(json.dumps({"ok": not wlasciciel, "zmiana": False, "org": slug, "org_uuid": uuid,
+                                  "operacja": "dodaj", "komunikat": komunikat}, ensure_ascii=False, indent=2))
+            if wlasciciel or not getattr(args, "json", False):
+                print(komunikat, file=sys.stderr if wlasciciel else sys.stdout)
+            return 2 if wlasciciel else 0
+    operacja = "zaproszenie" if zaproszenie else "dodanie członka"
+    if getattr(args, "sucho", False):
+        trasa = "invitations" if zaproszenie else "members"
+        # 0.25.46 (watcher fb8fbf5a): przy istniejącym członku powiedz, jaką ma rolę DZIŚ — zmiana roli to nie „dodanie”
+        teraz = None if zaproszenie else czlonkostwo.rola_teraz(sklad, email)
+        if teraz:
+            operacja = f"ZMIANA ROLI członka (dziś: {teraz})"
+        print(f"Na sucho — {operacja}: {email} → {slug} (rola {rola}); wysłałbym POST /super-admin/tenants/{uuid}/{trasa}"
+              + (f"; ślad na sprawie {args.sprawa}" if slad else "") + ". Nic nie wysłałem.")
+        return 0
+    try:
+        if zaproszenie:
+            wynik = klient.zapros_do_organizacji(uuid, email, rola)
+        else:
+            wynik = klient.dodaj_czlonka(uuid, email, rola)
+    except BladAPI as blad:
+        if not zaproszenie and blad.kod == 409:
+            tekst = (f"SF odmówił (409): {email} jest właścicielem {slug} albo członkostwo chroni reguła właściciela — "
+                     "rolę właściciela zmienia tylko przekazanie własności w SF.")
+        elif not zaproszenie and blad.kod == 404:
+            tekst = (f"SF nie zna konta {email} — konto musi istnieć. Nowy adres zaproś: "
+                     f"`sf-kit --org {slug} zapros {email} --rola {rola}`.")
+        elif zaproszenie and blad.kod == 409:
+            tekst = (f"{email} już jest członkiem {slug} albo ma zaproszenie w toku (SF 409). Członka z kontem dodasz/"
+                     f"zmienisz rolę: `sf-kit --org {slug} czlonek --dodaj {email} --rola {rola}`.")
+        elif zaproszenie and blad.kod == 429:
+            tekst = f"dzienny limit zaproszeń SF wyczerpany (429) — spróbuj jutro. ({blad})"
+        elif blad.kod in (401, 403):
+            tekst = f"SF odmówił ({blad.kod}): klucz nie ma praw do członkostwa w {slug}. ({blad})"
+        else:
+            tekst = f"SF odrzucił {'zaproszenie' if zaproszenie else 'dodanie'}: {blad}"
+        return nawyki.blad(args, tekst, 1)
+    wynik = wynik if isinstance(wynik, dict) else {}
+    opis = czlonkostwo.opis_zaproszenia(wynik, slug) if zaproszenie else czlonkostwo.opis_dodania(wynik)
+    kod = _zapisz_slad(slad, czlonkostwo.tresc_sladu(operacja=operacja, email=email, slug=slug, rola=rola, wynik=opis))
+    if getattr(args, "json", False):
+        print(nawyki.wynik_json({**wynik, "org": slug, "org_uuid": uuid, "operacja": "zapros" if zaproszenie else "dodaj",
+                                 "slad": bool(slad) and kod == 0}))
+        return kod
+    print(opis)
+    return kod
+
+
+def _sprawa_sladu(konf, args, org_slug: str):
+    """0.25.45: `--sprawa` → (klient OSOBISTY w Organizacji sprawy, id sprawy) albo `None`. Organizacja jawna (SF-51):
+    link z `?org=` albo numer w Organizacji z `--org`. Rozwiązywane PRZED zmianą członkostwa."""
+    if not getattr(args, "sprawa", None):
+        return None
+    kl = _klient_bez_organizacji(konf)
+    toz = _tozsamosc(kl)
+    link_org = (flow.organizacja_z_linku(args.sprawa) or "") if flow.sprawa_z_linku(args.sprawa) else ""
+    org = tozsamosc.wybierz_dla_zapisu(toz, wskazana="" if link_org else org_slug, z_linku=link_org)
+    kl.organizacja = org.uuid
+    try:
+        sprawa, _ = _sprawa_dla_zapisu(kl, args.sprawa)
+    except (ValueError, BladAPI) as blad:
+        raise czlonkostwo.Odmowa(f"nie znalazłem sprawy {args.sprawa} do śladu ({blad})") from None
+    return kl, str(sprawa["id"])
+
+
+def _zapisz_slad(slad, tresc: str) -> int:
+    """Wpis `internal` na sprawie śladu. 0 = zapisany albo bez `--sprawa`; 3 = operacja ZROBIONA, śladu brak."""
+    if not slad:
+        return 0
+    kl, sid = slad
+    try:
+        kl.wpis(sid, tresc)
+        return 0
+    except BladAPI as blad:
+        print(f"UWAGA: zmiana JEST, ale śladu na sprawie nie zapisałem ({blad}) — dopisz go ręcznie.", file=sys.stderr)
+        return 3
+
+
+def _zaproszenia_lista_ponow(args) -> int:
+    """`zapros --lista [--wygasle]` / `zapros --ponow ID` (0.25.45). Trasy `/tenants/{id}/invitations…` NIE są pod
+    `/super-admin`, więc idą KLUCZEM OSOBISTYM koordynatora (reguła: super-klucz wyłącznie na `/super-admin`); prawo
+    daje rola admin/owner w tej Organizacji. Super-klucz tylko do odczytu id Organizacji (`GET /super-admin/tenants`)."""
+    konf = konfiguracja.wczytaj()
+    if getattr(konf, "profil", "") != "koordynator":
+        return nawyki.blad(args, f"`zapros` jest tylko dla koordynatora (profil „{konf.profil}”).", 2)
+    try:
+        uuid, slug, ident = czlonkostwo.organizacja(_klient_super(konf), getattr(args, "org", None) or "")
+        slad = _sprawa_sladu(konf, args, slug) if args.ponow else None
+    except czlonkostwo.Odmowa as odmowa:
+        return nawyki.blad(args, f"Nic nie wysłałem: {odmowa}", 2)
+    except tozsamosc.BrakWyboru as brak:
+        return nawyki.blad(args, f"Nic nie wysłałem — sprawy do śladu nie wybiorę: {brak}", 2)
+    except BladAPI as blad:
+        return nawyki.blad(args, f"Nic nie wysłałem — nie odczytałem Organizacji: {blad}", 1)
+    if ident is None:
+        return nawyki.blad(args, f"SF nie podał liczbowego id Organizacji {slug} — lista i ponowienie go wymagają.", 1)
+    kl = _klient_bez_organizacji(konf)
+    kl.organizacja = uuid
+    try:
+        if args.lista:
+            zaproszenia = kl.zaproszenia_organizacji(ident, wygasle=getattr(args, "wygasle", False))
+            if getattr(args, "json", False):
+                print(nawyki.wynik_json({"org": slug, "zaproszenia": zaproszenia}))
+            else:
+                print(f"Zaproszenia w {slug}" + (" (z wygasłymi)" if getattr(args, "wygasle", False) else "") + ":")
+                print("\n".join(czlonkostwo.linie_zaproszen(zaproszenia)))
+            return 0
+        if getattr(args, "sucho", False):
+            print(f"Na sucho — ponowiłbym zaproszenie {args.ponow} w {slug} (POST /tenants/{ident}/invitations/"
+                  f"{args.ponow}/resend). Nic nie wysłałem.")
+            return 0
+        wynik = kl.ponow_zaproszenie(ident, int(args.ponow))
+    except BladAPI as blad:
+        if blad.kod in (401, 403):
+            tekst = (f"SF odmówił ({blad.kod}): Twój klucz osobisty nie ma roli admin/owner w {slug}. Super-kluczem "
+                     "tych tras Kit nie woła (tylko /super-admin) — poproś o rolę albo zrób to w panelu.")
+        elif blad.kod == 404:
+            tekst = f"SF nie zna zaproszenia {args.ponow} w {slug} (404) — sprawdź `zapros --lista --wygasle`."
+        elif blad.kod == 429:
+            tekst = f"za wcześnie na ponowienie (429) — SF każe odczekać. ({blad})"
+        else:
+            tekst = f"SF odrzucił: {blad}"
+        return nawyki.blad(args, tekst, 1)
+    opis = f"zaproszenie {args.ponow} w {slug} wysłane ponownie"
+    kod = _zapisz_slad(slad, czlonkostwo.tresc_sladu(operacja="ponowienie zaproszenia", email=f"zaproszenie {args.ponow}",
+                                                     slug=slug, rola=None, wynik=opis))
+    if getattr(args, "json", False):
+        print(nawyki.wynik_json({**(wynik if isinstance(wynik, dict) else {}), "org": slug, "ponowione": int(args.ponow)}))
+    else:
+        print(f"✓ {opis}.")
+    return kod
+
+
+def polecenie_wydania(args) -> int:
+    """`sf-kit wydania [--ile N] [--wersja X] [--json]` — dziennik audytu wydań Kita z `WYDANIA.md` (0.25.51, ADVERTPR-1601).
+    Odczyt lokalny, bez SF: kto bramkował, kto dał GO, gdzie poszło, jak cofnąć. Kod 1 = brak pliku / wersji."""
+    try:
+        konf_w = konfiguracja.wczytaj_jesli_jest()
+    except Exception:                              # noqa: BLE001 — bez konfiguracji: tylko env / plik obok Kita
+        konf_w = None
+    plik = dziennik_wydan.sciezka(konf=konf_w)
+    if plik is None or not plik.is_file():
+        if getattr(args, "sprawdz_go", None):
+            return nawyki.blad(args, "Nie ma dziennika wydań — ustaw `wydania_dziennik` albo SF_KIT_WYDANIA. "
+                                     "Bez dziennika nie ma zgody na wydanie.", 2)
+        from . import instalacja
+        katalog = instalacja.katalog_tego_kodu()
+        zmiany = katalog / dziennik_wydan.PLIK_ZMIAN
+        if zmiany.is_file():                         # 0.25.54: krótki plik zmian w paczce (wersja, data, zakres, cofnięcie)
+            rek = dziennik_wydan.czytaj(zmiany.read_text(encoding="utf-8"))
+            if args.wersja:
+                rek = [r for r in rek if r["wersja"] == args.wersja.lstrip("v")]
+                if not rek:
+                    return nawyki.blad(args, f"Wersji {args.wersja} nie ma w {zmiany.name}.", 1)
+                r = rek[0]
+                print("\n".join([f"## {r['wersja']}"] + [f"- {k}: {v}" for k, v in r.items() if k != "wersja"]))
+                return 0
+            if getattr(args, "json", False):
+                print(nawyki.wynik_json({"plik": str(zmiany), "wydania": rek[: max(1, args.ile)]}))
+                return 0
+            print(f"Wydania Kita ({zmiany.name}; jak cofnąć: sf-kit wydania --wersja X):")
+            print("\n".join("  " + l for l in dziennik_wydan.linie_zmian(rek[: max(1, args.ile)], katalog)))
+            return 0
+        return nawyki.blad(args, f"Brak pliku zmian {zmiany.name} w instalacji Kita ({katalog}).", 1)
+    rekordy = dziennik_wydan.czytaj(plik.read_text(encoding="utf-8"))
+    if getattr(args, "sprawdz_go", None):
+        return _wydania_sprawdz_go(args, rekordy)
+    if args.wersja:
+        rekordy = [r for r in rekordy if r["wersja"] == args.wersja.lstrip("v")]
+        if not rekordy:
+            return nawyki.blad(args, f"Wersji {args.wersja} nie ma w dzienniku ({plik}).", 1)
+    else:
+        rekordy = rekordy[: max(1, args.ile)]
+    if getattr(args, "json", False):
+        print(nawyki.wynik_json({"plik": str(plik), "wydania": rekordy}))
+        return 0
+    if args.wersja:
+        print("\n".join(dziennik_wydan.linie_rekordu(rekordy[0])))
+    else:
+        print(f"Wydania Kita (najnowsze na górze, {plik.name}; pełny rekord: sf-kit wydania --wersja X):")
+        print("\n".join(dziennik_wydan.linie_listy(rekordy)))
+    return 0
+
+
+def _wydania_sprawdz_go(args, rekordy: list[dict]) -> int:
+    """`sf-kit wydania --sprawdz-go SHA [--autor EMAIL]`: zgoda = najnowsza zakończona decyzja na sprawie wydań.
+    Kody: 0 = zgoda, 2 = brak (albo rekord/bramka/osoba nie spełnia zasad), 3 = potrzebne konto z listy uprawnień, 1 = błąd."""
+    sha = args.sprawdz_go.strip()
+    konf = konfiguracja.wczytaj()
+    numer = getattr(args, "sprawa", None) or getattr(konf, "wydania_sprawa", "") or "ADVERTPR-1601"
+    try:
+        klient, _ = _klient_i_organizacja(konf, args)
+        sprawa = asystent.znajdz_sprawe(klient, numer)
+        zadania = [z for z in klient.zadania_sprawy(str(sprawa["id"])) or [] if z.get("kind") == "decide"]
+        pelne = []
+        for z in zadania:                                  # pole `decyzja` jest pewne w szczególe zadania
+            if sha[:7].lower() in str(z.get("title") or "").lower():
+                d = klient.zadanie(str(z["id"])) or {}
+                pelne.append(d.get("zadanie", d) if isinstance(d.get("zadanie"), dict) else d)
+    except (ValueError, BladAPI) as blad:
+        return nawyki.blad(args, f"Nie odczytałem decyzji na {numer}: {blad}", 1)
+    kod, opis, _ = dziennik_wydan.sprawdz_go(sha, pelne, rekordy,
+                                             konta_go=getattr(konf, "wydania_konta_go", "") or "",
+                                             konta_uprawnien=getattr(konf, "wydania_konta_uprawnien", "") or "",
+                                             autor=getattr(args, "autor", None) or "")
+    if getattr(args, "json", False):
+        print(json.dumps({"ok": kod == 0, "kod": kod, "sha": sha, "sprawa": numer, "go": opis}, ensure_ascii=False, indent=2))
+    else:
+        print(("GO: " if kod == 0 else "STOP: ") + opis, file=sys.stdout if kod == 0 else sys.stderr)
+    return kod
+
+
+def polecenie_zapros(args) -> int:
+    """`sf-kit --org <org> zapros <email> [--rola user|admin|coordinator]` — zaproszenie nowego adresu (super-klucz);
+    `zapros --lista [--wygasle]`, `zapros --ponow ID` (0.25.45, klucz osobisty)."""
+    tryby = [bool(args.kto), bool(args.lista), args.ponow is not None]
+    if sum(tryby) != 1:
+        return nawyki.blad(args, "zapros: podaj JEDNO z: EMAIL (nowe zaproszenie), --lista, --ponow ID.", 2)
+    if args.lista or args.ponow is not None:
+        return _zaproszenia_lista_ponow(args)
+    return _czlonkostwo_zapis(args, zaproszenie=True)
+
+
 def polecenie_czlonek(args) -> int:
-    """`sf-kit czlonek <slug|e-mail|id>` — id konta członka TEJ Organizacji (ADVERTPR-1625). Odczyt, członkostwo wystarcza."""
+    """`sf-kit czlonek <slug|e-mail|id>` — id konta członka TEJ Organizacji (ADVERTPR-1625). Odczyt, członkostwo wystarcza.
+    Z `--dodaj` (0.25.39, koordynator): `POST /super-admin/tenants/{uuid}/members` — patrz `_czlonkostwo_zapis`."""
+    if getattr(args, "dodaj", False):
+        return _czlonkostwo_zapis(args, zaproszenie=False)
+    if getattr(args, "rola", None):
+        return nawyki.blad(args, "--rola działa tylko z --dodaj (odczyt członka roli nie zmienia).", 2)
     konf = konfiguracja.wczytaj()
     klient, org = _klient_i_organizacja(konf, args)
     try:
@@ -5087,17 +5791,24 @@ def polecenie_tresc_wersja(args) -> int:
         return 1
     sprawa_id = str(sprawa["id"])
 
+    from . import kontekst
     try:
-        karta = klient.sprawa(sprawa_id)
+        # SF-755: numer wersji liczymy z nazw WSZYSTKICH plików sprawy — `GET …/zalaczniki` zamiast pełnej osi;
+        # serwer bez tej trasy → pełna karta, jak dotąd (okno dałoby za niski numer wersji).
+        karta = _karta_bez_wpisow(klient, sprawa_id)
+        pliki = klient.zalaczniki_sprawy(sprawa_id) if hasattr(klient, "zalaczniki_sprawy") else None
+        if not isinstance(pliki, list):
+            karta = klient.sprawa(sprawa_id)
+            pliki = [z for e in karta.get("entries") or [] for z in e.get("attachments") or []]
     except BladAPI as blad:
         print(f"Nie udało się odczytać sprawy: {blad}", file=sys.stderr)
         return 1
-    _ostrzez_o_szkicu(klient, sprawa_id)
+    if flow.czy_szkic(karta):
+        print(f"\n{flow.OSTRZEZENIE_SZKICU}", file=sys.stderr)
 
     bazowa, koncowka = flow.podziel_nazwe(args.plik)
     zalaczniki = [(z.get("original_filename") or z.get("filename") or "", str(z.get("id") or ""))
-                  for e in karta.get("entries") or []
-                  for z in e.get("attachments") or []]
+                  for z in pliki]
     n = flow.nastepna_wersje([nazwa for nazwa, _ in zalaczniki], bazowa, koncowka)
     nazwa = flow.nazwa_wersji(bazowa, koncowka, n)
 
@@ -5161,7 +5872,7 @@ def polecenie_opis_sprawy(args) -> int:
     klient = _klient_dla_zapisu(konf, args, org_z_linku)[0]
     try:
         sprawa, _ = _sprawa_dla_zapisu(klient, args.sprawa)
-        karta = klient.sprawa(str(sprawa["id"]))
+        karta = _karta_bez_wpisow(klient, str(sprawa["id"]))
     except (ValueError, BladAPI) as blad:
         print(str(blad), file=sys.stderr)
         return 1
@@ -5322,12 +6033,33 @@ def polecenie_sprawa(args) -> int:
     klient = _klient(konf, args)
     if getattr(args, "wpis", None):
         return _sprawa_jeden_wpis(klient, args)
+    ostatnie = getattr(args, "ostatnie", None)
+    # SF-755 (watcher 74cabb94): domyślnie OKNO ostatnich wpisów (kontrakt A) — pełna oś tylko na jawne `--wszystkie`
+    # (albo `--ostatnie` ponad sufit okna). `--tylko-id` potrzebuje samych pól sprawy: okno jednego wpisu.
+    if getattr(args, "tylko_id", False):
+        okno = 1
+    elif args.wszystkie or (ostatnie or 0) > 200:
+        okno = None
+    else:
+        okno = min(200, max(kontekst.OKNO_KARTY, 3 * (ostatnie or kontekst.ILE_WPISOW)))
     try:
         wskazana, _ = _sprawa_dla_zapisu(klient, args.sprawa)
-        karta = klient.sprawa(str(wskazana.get("id")))
+        try:
+            karta = kontekst.karta(klient, str(wskazana.get("id")), ostatnie=okno)
+        except BladAPI as blad:
+            if getattr(blad, "kod", None) != 404 or not wskazana.get("_numer_z_pamieci"):
+                raise
+            # SF-755: id z pamięci numerów, a sprawy po nim nie ma (usunięta / pamięć nieaktualna) — zapominamy i pytamy.
+            asystent.zapomnij_numer(klient, wskazana["_numer_z_pamieci"])
+            wskazana, _ = _sprawa_dla_zapisu(klient, args.sprawa)
+            karta = kontekst.karta(klient, str(wskazana.get("id")), ostatnie=okno)
+        ostrzezenie = (karta.get("wpisy_strona") or {}).get("ostrzezenie") if isinstance(karta, dict) else None
+        if ostrzezenie and not getattr(args, "tylko_id", False):
+            print(ostrzezenie, file=sys.stderr)
         if not getattr(args, "tylko_id", False):
             # 0.20.3 (ADVERTPR-1395): karta oddaje 200 NAJSTARSZYCH wpisów; na większej sprawie
             # dociągamy dziennik, inaczej „ostatnie wpisy” i `--json` kończą się dniami wcześniej.
+            # SF-755: karta z oknem ma już ostatnie — dociąganie tylko przy pełnej karcie (`--wszystkie`).
             razem = kontekst.uzupelnij_dziennik(klient, karta)
             if razem is not None:
                 print(f"(sprawa ma {razem} wpisów — karta SF oddaje 200 najstarszych, "
@@ -5339,7 +6071,6 @@ def polecenie_sprawa(args) -> int:
             print(nawyki.wynik_json(dane) if getattr(args, "json", False)
                   else f"{dane['id']}\t{dane['numer'] or ''}\t{dane['org'] or ''}")
             return 0
-        ostatnie = getattr(args, "ostatnie", None)
         if getattr(args, "json", False):
             if ostatnie and not args.wszystkie:
                 # 0.21.2 (ADVERTPR-1440): `--json --ostatnie N` = N najnowszych, chronologicznie.
@@ -5362,8 +6093,9 @@ def polecenie_sprawa(args) -> int:
         print(kontekst._tekst(karta, kontekst.Pakiet(), Path.cwd()))
     finally:
         kontekst.ILE_WPISOW, kontekst.LIMIT_WPISU, kontekst.LIMIT_OPISU = poprzedni
-    zal = [(z.get("id"), z.get("original_filename")) for e in karta.get("entries") or []
-           for z in e.get("attachments") or [] if z.get("filename")]
+    # SF-755: przy oknie pliki całej sprawy z `GET …/zalaczniki` (bez treści wpisów), nie tylko z okna.
+    zal = [(z.get("id"), z.get("original_filename")) for z in kontekst.zalaczniki_sprawy(klient, karta)
+           if z.get("filename")]
     if zal:
         print("\nZałączniki (id → nazwa), pobranie: `sf-kit zalacznik <id> --do <plik>`:")
         for zid, nazwa in zal:
@@ -5627,7 +6359,7 @@ def _sprawa_zmien(konf, args) -> int:
               file=sys.stderr)
     try:
         wskazana, _ = _sprawa_dla_zapisu(klient, args.sprawa)
-        sprawa = klient.sprawa(str(wskazana["id"]))
+        sprawa = _karta_bez_wpisow(klient, str(wskazana["id"]))
         if args.kind:
             if sprawa.get("kind") == args.kind:
                 zrobione.append(f"sprawa ma już rodzaj „{args.kind}” — nic nie zmieniam")
@@ -6134,7 +6866,7 @@ def _cel_terminu(klient, wskazanie: str) -> tuple[str, str, str]:
         # Bramka 0.25.27 (fefd7ffd): `POST /calendar/terminy` nie sprawdza, czy encja istnieje — literówka w uuid
         # zostawiłaby termin nieistniejącej sprawie. Jedno GET sprawy przed zapisem.
         try:
-            sprawa = klient.sprawa(wskazanie)
+            sprawa = _karta_bez_wpisow(klient, wskazanie)
         except BladAPI as blad:
             if blad.kod == 404:
                 raise ValueError(f"„{wskazanie}” to ani zadanie, ani sprawa w tej Organizacji (404) — sprawdź id") from None
@@ -6417,7 +7149,7 @@ def polecenie_pojazdy(args) -> int:
         if blad.kod == 404:
             print(f"SF: brak stoku „{args.serwis}” dla Organizacji {org.slug} (404). Albo serwis nie ma stoku z CRM, "
                   f"albo jego stok należy do innej Organizacji i nie został udostępniony {org.slug}. Sprawdź --org "
-                  f"(stok BAIC czyta się w autera albo fixforum) — `sf-kit pomoc pojazdy`.", file=sys.stderr)
+                  f"(stok czyta się w Organizacji źródła albo w tej, której go udostępniono) — `sf-kit pomoc pojazdy`.", file=sys.stderr)
         else:
             print(f"Nie udało się odczytać stoku: {blad}", file=sys.stderr)
         return 1
@@ -6521,6 +7253,45 @@ def polecenie_strony(args) -> int:
         return 1
 
 
+def _strony_meta(klient, org, slug, sid: str, pid: str, pq: str, p: dict, args) -> int:
+    """SF-760 cz. 2: `strony <serwis> meta <podstrona> [--tytul …] [--opis …]` — odczyt strony (etag, meta), scalenie
+    `meta.opis`, `PATCH` z `If-Match`, odczyt skutku. W sieci zmiana wchodzi z najbliższym wydaniem (jak treść)."""
+    from . import strony_modul as sm
+    strona = klient.odczyt_serwisu(sid, f"pages/{pq}") or p
+    cialo, linie = sm.cialo_meta(strona, tytul=getattr(args, "tytul", None), opis=getattr(args, "opis", None))
+    print(f"{strona.get('sciezka') or p.get('sciezka')}: metadane strony (etag {strona.get('etag') or '—'})")
+    if not cialo:
+        print("Bez zmian — nic nie zapisuję.")
+        return 0
+    print("\n".join(linie))
+    if getattr(args, "sucho", False):
+        print("Na sucho — nic nie zapisałem.")
+        return 0
+    try:
+        klient.zmien_meta_strony(sid, pid, cialo, etag=strona.get("etag"))
+    except BladAPI as blad:
+        if blad.kod == 409:
+            print("Ktoś zmienił tę stronę w międzyczasie (409) — nic nie nadpisałem. Uruchom polecenie ponownie "
+                  "(Kit odczyta aktualną stronę).", file=sys.stderr)
+            return 1
+        if blad.kod == 403:
+            print(f"SF odmówił (403): zmiana metadanych wymaga roli redaktora stron w tej Organizacji. ({blad})",
+                  file=sys.stderr)
+            return 1
+        raise
+    po = klient.odczyt_serwisu(sid, f"pages/{pq}") or {}
+    braki = []
+    if "tytul" in cialo and po.get("tytul") != cialo["tytul"]:
+        braki.append("tytuł")
+    if "meta" in cialo and (po.get("meta") or {}).get(sm.KLUCZ_OPISU) != cialo["meta"].get(sm.KLUCZ_OPISU):
+        braki.append("opis")
+    if braki:
+        print(f"UWAGA: po zapisie SF nie pokazuje nowej wartości: {', '.join(braki)}.", file=sys.stderr)
+        return 3
+    print(f"✓ Metadane zapisane. W sieci po najbliższym wydaniu: sf-kit --org {org.slug} strony {slug} wydaj --sprawa <nr>")
+    return 0
+
+
 def _strony_zle_wejscie_zapisu(akcja: str, args) -> str | None:
     """Sprawdzenia etapu B PRZED jakimkolwiek żądaniem do SF (kod 2)."""
     from . import strony_modul as sm
@@ -6535,7 +7306,9 @@ def _strony_zle_wejscie_zapisu(akcja: str, args) -> str | None:
         return None
     if akcja == "tresc" and not Path(args.z).expanduser().is_file():
         return f"Nie ma pliku {args.z}."
-    if akcja in ("tresc", "zatwierdz", "przywroc") and not args.cel:
+    if akcja == "meta" and getattr(args, "tytul", None) is None and getattr(args, "opis", None) is None:
+        return "meta: podaj --tytul \"…\" i/lub --opis \"…\" (pusty --opis \"\" usuwa opis)."
+    if akcja in ("tresc", "zatwierdz", "przywroc", "meta") and not args.cel:
         return f"Akcja {akcja} potrzebuje podstrony: sf-kit strony <serwis> {akcja} <ścieżka|slug|id> …"
     if akcja == "przywroc" and not getattr(args, "wersja", None):
         return "przywroc: podaj --wersja N (numer z `sf-kit strony <serwis> wersje <podstrona>`)."
@@ -6571,11 +7344,13 @@ def _strony_zapis(klient, org, s: dict, akcja: str, args) -> int:
     if akcja in sm.USTAWIENIA:
         return _strony_ustawienia(klient, org, s, akcja, args, sprawa)
 
-    if akcja in ("tresc", "zatwierdz", "przywroc"):
+    if akcja in ("tresc", "zatwierdz", "przywroc", "meta"):
         podstrony = klient.odczyt_serwisu(sid, sm.AKCJE["podstrony"][0]) or []
         p = sm.znajdz_podstrone(podstrony, args.cel)
         pid = str(p["id"])
         pq = urllib.parse.quote(pid, safe="")
+        if akcja == "meta":
+            return _strony_meta(klient, org, slug, sid, pid, pq, p, args)
         if akcja == "tresc":
             nowe = sm.wczytaj_bloki(Path(args.z).expanduser().read_text(encoding="utf-8"))
             teraz = klient.odczyt_serwisu(sid, f"pages/{pq}/tresc") or {}
@@ -7426,7 +8201,7 @@ def polecenie_poczta_odpowiedz(args) -> int:
                 sid, nr=nr, akceptujacy=args.akceptujacy)
         elif args.wyslij:
             wynik["akcja"], wynik["wysylka"] = "wyslij", klient.wyslij_szkic_poczty(
-                sid, nr=nr, klucz=mod_poczta.klucz_wysylki(sid, str(z.get("wiadomosc_id")), nr))
+                sid, nr=nr, klucz=mod_poczta.klucz_wysylki(sid, str(z.get("wiadomosc_id")), nr), tresc=tekst)
     except BladAPI as blad:
         wynik["blad"], kod = str(blad), 1
     if args.json:
@@ -8122,7 +8897,9 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     nx = pod.add_parser("nastepne", help="[wykonawca] weź następne zadanie z kolejki (wszystkie Organizacje; 0.23)",
                         description="Bierze tylko `queued`. Pomija zadania z bramką startu (ADVERTPR-1615): "
                                     "identyfikator `czeka-na-start-…`, tytuł `[czeka na start] …` albo linia treści "
-                                    "zaczynająca się od „CZEKA NA START” (5 pierwszych niepustych). Pomija też zadania "
+                                    "zaczynająca się od „CZEKA NA START” (5 pierwszych niepustych). Pomija MARTWE "
+                                    "(0.25.69): sprawa resolved/closed albo zadanie > 30 dni na sprawie bez wpisu od "
+                                    "14 dni (progi: ustawienia martwe_wiek_dni / martwe_cisza_dni). Pomija też zadania "
                                     "z niespełnionymi zależnościami (SF-637): `[czeka: E4, E5]` w tytule albo „Zależy od: "
                                     "Z6, W4” w treści — kody sprawdza wśród zadań tej samej sprawy, po głowie tytułu „E6 · …” albo "
                                     "„SF-4 E6: …” (SF-779) (wszystkie completed = "
@@ -8400,6 +9177,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     wp.add_argument("--decyzja", action="store_true",
                     help="ten wpis JEST Twoją decyzją: zapisz ją też jako zadanie decide przypisane do Ciebie (tor SF-7); "
                          "bez flagi Kit niczego nie zapisuje z samej treści")
+    wp.add_argument("--obietnica-do", dest="obietnica_do", metavar="DATA",
+                    help="bramka obietnic (SF-7): w wiadomości jest nasza obietnica, a w treści brak daty — Kit założy zadanie-bramkę z tym terminem (2026-10-02, \"2026-10-02 14:00\", dziś, jutro; sam dzień = 16:00)")
+    wp.add_argument("--bez-obietnicy", action="store_true", dest="bez_obietnicy",
+                    help="bramka obietnic (SF-7): w tej wiadomości NIE ma naszej obietnicy — ostrzeżenie było fałszywym alarmem; Kit zapisze to w śladzie bramki i nie założy zadania-bramki")
     wp.add_argument("--widocznosc", choices=["internal", "external", "konsola", "team"], default="internal",
                     help="internal = widzi zespół (domyślnie), external = widzi też klient, "
                          "konsola = notatka floty u klienta (SF-449), team = zespół Organizacji")
@@ -8440,6 +9221,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     rp.add_argument("plik", help="plik z raportem Markdown (albo `-` = ze standardowego wejścia)")
     rp.add_argument("--styl", choices=["sitrep", "sesja"], default="sitrep",
                     help="sitrep (stan) albo sesja (zamknięcie sesji: + bloki ```decyzja z opcjami, SF-188)")
+    rp.add_argument("--obietnica-do", dest="obietnica_do", metavar="DATA",
+                    help="bramka obietnic (SF-7): w wiadomości jest nasza obietnica, a w treści brak daty — Kit założy zadanie-bramkę z tym terminem (2026-10-02, \"2026-10-02 14:00\", dziś, jutro; sam dzień = 16:00)")
+    rp.add_argument("--bez-obietnicy", action="store_true", dest="bez_obietnicy",
+                    help="bramka obietnic (SF-7): w tej wiadomości NIE ma naszej obietnicy — ostrzeżenie było fałszywym alarmem; Kit zapisze to w śladzie bramki i nie założy zadania-bramki")
     rp.add_argument("--widocznosc", choices=["internal", "external"], default="internal",
                     help="internal = widzi zespół (domyślnie), external = widzi też klient — wtedy Kit najpierw "
                          "sprawdza formę wobec profilu komunikacji („odmów” = nic nie wychodzi, kod 4, SF-622)")
@@ -8536,6 +9321,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     od.add_argument("--opis", default=None, metavar="PLIK",
                     help="treść odpowiedzi (albo `-` = ze standardowego wejścia)")
     od.add_argument("--tresc", default=None, metavar="TEKST|PLIK|-", help="treść odpowiedzi wprost")
+    od.add_argument("--obietnica-do", dest="obietnica_do", metavar="DATA",
+                    help="bramka obietnic (SF-7): w wiadomości jest nasza obietnica, a w treści brak daty — Kit założy zadanie-bramkę z tym terminem (2026-10-02, \"2026-10-02 14:00\", dziś, jutro; sam dzień = 16:00)")
+    od.add_argument("--bez-obietnicy", action="store_true", dest="bez_obietnicy",
+                    help="bramka obietnic (SF-7): w tej wiadomości NIE ma naszej obietnicy — ostrzeżenie było fałszywym alarmem; Kit zapisze to w śladzie bramki i nie założy zadania-bramki")
     od.add_argument("--wewn", action="store_true",
                     help="notatka wewnętrzna (domyślnie: wiadomość widoczna na zewnątrz)")
     od.add_argument("--blok", default=None, metavar="ID|#NUMER",
@@ -8628,12 +9417,14 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     sa = pod.add_parser("sprawa", help="[wykonawca] karta sprawy: opis, wpisy, załączniki (SF-38)")
     sa.add_argument("sprawa", help="numer (ADVERTPR-927), identyfikator albo link do sprawy z ?org=…")
     ile_sa = sa.add_mutually_exclusive_group()
-    ile_sa.add_argument("--wszystkie", action="store_true", help="wszystkie wpisy, nie ostatnie 15")
+    ile_sa.add_argument("--wszystkie", action="store_true", help="wszystkie wpisy, nie ostatnie 15 (pełna oś — cięższe żądanie)")
     ile_sa.add_argument("--ostatnie", type=_dodatnia, default=None, metavar="N",
                         help="N najnowszych wpisów (domyślnie 15; z --json przycina wszystkie rodzaje wpisów)")
     sa.add_argument("--wpis", default=None, metavar="ID",
                     help="JEDEN wpis w całości: id albo skrót z nawiasu [02a63ba8]")
-    sa.add_argument("--json", action="store_true", help="[koordynator] karta sprawy z wpisami jako JSON")
+    sa.add_argument("--json", action="store_true",
+                    help="[koordynator] karta sprawy jako JSON: okno ostatnich 50 wpisów + wpisy_strona; "
+                         "cała oś: --json --wszystkie")
     sa.add_argument("--status", default=None, choices=list(koordynacja.STATUSY_SPRAWY),
                     help="[koordynator] zmień status (resolved/closed sprawdza otwarte zadania i tagi „czeka na…”)")
     sa.add_argument("--kind", "--rodzaj", dest="kind", default=None, metavar="RODZAJ",
@@ -8651,10 +9442,47 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     pz.add_argument("--zdejmij", nargs="+", default=None, metavar="KTO", help="odepnij tych przypisanych")
     pz.add_argument("--json", action="store_true")
     pz.set_defaults(funkcja=polecenie_przypisz)
-    cz = pod.add_parser("czlonek", help="[wykonawca] id konta członka Organizacji po slugu agenta, e-mailu albo id")
-    cz.add_argument("kto", help="slug agenta (np. klaudiusz-radziborz), e-mail albo id konta")
+    cz = pod.add_parser("czlonek", help="[wykonawca] id konta członka Organizacji po slugu agenta, e-mailu albo id; "
+                                        "--dodaj e-mail = dodaj istniejące konto (koordynator, super-klucz)")
+    cz.add_argument("kto", help="slug agenta (np. klaudiusz-radziborz), e-mail albo id konta; z --dodaj: e-mail konta")
+    cz.add_argument("--dodaj", action="store_true",
+                    help="koordynator: dodaj konto (musi istnieć) do Organizacji z --org — POST /super-admin/tenants/"
+                         "{uuid}/members, idempotentnie; nowy adres → `zapros`. Super-klucz ze zmiennej SF_KIT_SUPER_KEY "
+                         "albo z pęku, nigdy z argumentu")
+    cz.add_argument("--rola", default=None, choices=czlonkostwo.ROLE,
+                    help="z --dodaj: rola członka (domyślnie user; owner tylko przekazaniem własności)")
+    cz.add_argument("--sprawa", default=None, metavar="NR|LINK",
+                    help="z --dodaj: ślad (wpis internal) na tej sprawie — numer w Organizacji z --org albo link z ?org=")
+    cz.add_argument("--sucho", action="store_true", help="z --dodaj: pokaż, co bym wysłał; nic nie zmieniaj")
     cz.add_argument("--json", action="store_true")
     cz.set_defaults(funkcja=polecenie_czlonek)
+    wy = pod.add_parser("wydania", help="[wszyscy] dziennik audytu wydań Kita: wersja, bramka, GO, maszyny, cofnięcie "
+                                        "(WYDANIA.md)")
+    wy.add_argument("--ile", type=int, default=5, help="ile ostatnich wydań (domyślnie 5)")
+    wy.add_argument("--wersja", default=None, metavar="X.Y.Z", help="pełny rekord jednej wersji")
+    wy.add_argument("--sprawdz-go", dest="sprawdz_go", default=None, metavar="SHA",
+                    help="czy jest zgoda na wydanie commitu: najnowsza zakończona decyzja „GO: wydanie Kita X @ SHA” "
+                         "(kod 0 = zgoda, 2 = brak, 3 = potrzebne konto z listy uprawnień)")
+    wy.add_argument("--sprawa", default=None, metavar="NR", help="z --sprawdz-go: sprawa wydań (domyślnie wydania_sprawa)")
+    wy.add_argument("--autor", default=None, metavar="EMAIL",
+                    help="z --sprawdz-go: autor wydania — jego własna zgoda się nie liczy")
+    wy.add_argument("--json", action="store_true")
+    wy.set_defaults(funkcja=polecenie_wydania)
+    zp = pod.add_parser("zapros", help="[koordynator] zaproś nowy adres do Organizacji z --org (e-mail z linkiem; "
+                                       "konto powstaje przy przyjęciu) — super-klucz; --lista, --ponow ID")
+    zp.add_argument("kto", metavar="EMAIL", nargs="?", default=None, help="adres e-mail zapraszanej osoby")
+    zp.add_argument("--rola", default=None, choices=czlonkostwo.ROLE,
+                    help="rola po przyjęciu (domyślnie user; owner tylko przekazaniem własności)")
+    zp.add_argument("--lista", action="store_true",
+                    help="zaproszenia w toku tej Organizacji (klucz osobisty: rola admin/owner)")
+    zp.add_argument("--wygasle", action="store_true", help="z --lista: także wygasłe (do ponowienia)")
+    zp.add_argument("--ponow", default=None, metavar="ID", type=int,
+                    help="wyślij ponownie zaproszenie o tym id (z --lista; klucz osobisty)")
+    zp.add_argument("--sprawa", default=None, metavar="NR|LINK",
+                    help="ślad (wpis internal) na tej sprawie — numer w Organizacji z --org albo link z ?org=")
+    zp.add_argument("--sucho", action="store_true", help="pokaż, co bym wysłał; nic nie zmieniaj")
+    zp.add_argument("--json", action="store_true")
+    zp.set_defaults(funkcja=polecenie_zapros)
     ld = pod.add_parser("leady", help="[wykonawca] zakładka Leady: lista albo karta leada ze stanem przekazania do CRM")
     ld.add_argument("lead", nargs="?", default=None, help="numer, uuid albo link leada; bez tego — lista")
     ld.add_argument("--szukaj", default=None, metavar="TEKST", help="zawęź listę (numer, tytuł, kontakt)")
@@ -8748,7 +9576,7 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     tm.add_argument("--json", action="store_true", help="odpowiedź SF jako JSON")
     tm.set_defaults(funkcja=polecenie_termin)
 
-    rc = pod.add_parser("rozmowy", help="[wszyscy] rozmowy z czatu Radziborza na stronie i stan konta czatu "
+    rc = pod.add_parser("rozmowy", help="[wszyscy] rozmowy z czatu na stronie i stan konta czatu "
                                         "(nie okno koordynatora)")
     rc.add_argument("--stan", default=None, metavar="STAN",
                     help="otwarte (trwa + czeka na człowieka) | trwa | czeka | zakonczona; bez tego — wszystkie")
@@ -8766,11 +9594,11 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     dz.add_argument("--json", action="store_true", help="rozliczenie jako JSON (minuty, zadania, rozjazdy)")
     dz.set_defaults(funkcja=polecenie_dziennik)
     pj = pod.add_parser("pojazdy", help="[wszyscy] stok aut z CRM dealera serwisu: filtry, agregaty (SF-751)")
-    pj.add_argument("serwis", help="slug serwisu, np. baic-fixforum")
+    pj.add_argument("serwis", help="slug serwisu, np. stok-przyklad")
     pj.add_argument("--status", action="append", default=None, metavar="STATUS",
                     help="od_reki | w_drodze | rezerwacja | wszystkie (powtarzany albo po przecinku; domyślnie od "
                          "ręki i w drodze)")
-    pj.add_argument("--model", default=None, help="nazwa modelu, np. \"BAIC 5\"")
+    pj.add_argument("--model", default=None, help="nazwa modelu, np. \"Auto 5\"")
     pj.add_argument("--salon", default=None, help="miasto (lublin), nazwa salonu albo id oddziału")
     pj.add_argument("--rocznik", type=int, default=None)
     pj.add_argument("--paliwo", default=None)
@@ -8785,7 +9613,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     st.add_argument("serwis", nargs="?", default=None, help="slug, domena, adres, nazwa albo id; bez — lista serwisów")
     st.add_argument("akcja", nargs="?", default=None,
                     help="odczyt: podstrony | tresc | wersje | publikacje | stan | wydanie | manifest | zgody | analityka | "
-                         "nawigacja; zapis: tresc --z | zatwierdz | przywroc | wydaj | przywroc-wydanie | wycofaj; "
+                         "nawigacja; zapis: tresc --z | meta --tytul/--opis | zatwierdz | przywroc | wydaj | przywroc-wydanie | "
+                         "wycofaj; "
                          "ustawienia (pages:admin, --sprawa): zgody-ui|zgody-teksty|zgody-kategorie|zgody-narzedzia "
                          "--z, zgody-consent-mode <tryb>, analityka --z, nawigacja --z, manifest-import, "
                          "manifest-aktywuj <id>")
@@ -8797,6 +9626,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                                                              "nawigacja: obiekt JSON — formaty: sf-kit pomoc strony")
     st.add_argument("--notatka", default=None, help="tresc --z / manifest-import: notatka (≤ 300 znaków)")
     st.add_argument("--wersja", type=int, default=None, help="przywroc: numer wersji podstrony")
+    st.add_argument("--tytul", default=None, help="meta: nowy tytuł podstrony (≤ 300 znaków)")
+    st.add_argument("--opis", default=None, help="meta: opis strony do wyszukiwarek (meta.opis); \"\" = usuń opis")
     st.add_argument("--sprawa", default=None, help="wydaj / przywroc-wydanie / wycofaj: WYMAGANE — Kit dopisze tam ślad")
     st.add_argument("--o", default=None, metavar="ISO", help="wydaj: zaplanuj na czas (np. 2026-12-27T06:00:00+01:00)")
     st.add_argument("--potwierdzam", action="store_true", help="wycofaj: świadomie gaszę cały adres serwisu")
@@ -8938,6 +9769,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                     help="po zapisie poproś o akcept (blok w konsoli)")
     pq.add_argument("--akceptujacy", default=None, metavar="UUID", help="z --do-akceptu: kto ma zaakceptować")
     pq.add_argument("--wyslij", action="store_true", help="po zapisie wyślij (skrzynka bez wymogu akceptu)")
+    pq.add_argument("--obietnica-do", dest="obietnica_do", metavar="DATA",
+                    help="bramka obietnic (SF-7): w wiadomości jest nasza obietnica, a w treści brak daty — Kit założy zadanie-bramkę z tym terminem (2026-10-02, \"2026-10-02 14:00\", dziś, jutro; sam dzień = 16:00)")
+    pq.add_argument("--bez-obietnicy", action="store_true", dest="bez_obietnicy",
+                    help="bramka obietnic (SF-7): w mailu NIE ma naszej obietnicy — ostrzeżenie było fałszywym alarmem")
     pq.add_argument("--json", action="store_true", help="wynik JSON na stdout")
     pq.add_argument("--sucho", action="store_true",
                     help="tylko próba formy wobec profilu Do + DW — uwagi, bez szkicu, akceptu i wysyłki; kod 0 = "
@@ -9026,6 +9861,57 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     sk.add_argument("--json", action="store_true")
     sk.set_defaults(funkcja=polecenie_statek)
 
+    rz = pod.add_parser("rozliczenia", help="[koordynator] rozliczenia i płatności P6: rozliczani, pozycje, zestawienia, "
+                                           "wystawienie, stan okresu, konfiguracja Tpay (zapisy: superadmin SF)")
+    rz_pod = rz.add_subparsers(dest="rozl_polecenie")
+    rk = rz_pod.add_parser("klient", help="rozliczane podmioty Organizacji; --dodaj (superadmin)")
+    rk.add_argument("--dodaj", action="store_true", help="zarejestruj podmiot rozliczany")
+    rk.add_argument("--rodzaj", choices=["tenant_portal", "project"], default=None,
+                    help="tenant_portal = Organizacja klienta (wołaj z --org <klient>); project = projekt u operatora")
+    rk.add_argument("--ref", default=None, metavar="UUID", help="uuid Organizacji klienta albo projektu")
+    rk.add_argument("--nazwa", default=None)
+    rk.add_argument("--prepaid", action="store_true", help="tryb płatności prepaid (domyślnie postpaid)")
+    rk.add_argument("--platnik-email", default=None, dest="platnik_email", help="e-mail płacącego (payer_ref)")
+    rk.add_argument("--json", action="store_true")
+    rp = rz_pod.add_parser("pozycje", help="pozycje do rozliczenia (ledger) Organizacji")
+    rp.add_argument("--okres", default=None, metavar="RRRR-MM")
+    rp.add_argument("--json", action="store_true")
+    rzs = rz_pod.add_parser("zestawienie", help="zestawienia okresu; --generuj (superadmin)")
+    rzs.add_argument("--generuj", action="store_true", help="wygeneruj/odśwież draft okresu z pozycji pending")
+    rzs.add_argument("--okres", default=None, metavar="RRRR-MM")
+    rzs.add_argument("--projekt", default=None, metavar="UUID", help="przy --generuj: zestawienie jednego projektu")
+    rzs.add_argument("--status", default=None, help="filtr listy: draft, issued, paid…")
+    rzs.add_argument("--json", action="store_true")
+    rw = rz_pod.add_parser("wystaw", help="wystaw zestawienie draft → issued (superadmin; SF powiadamia klienta)")
+    rw.add_argument("zestawienie", metavar="ID_ZESTAWIENIA")
+    rw.add_argument("--json", action="store_true")
+    rst = rz_pod.add_parser("status", help="stan okresu: zestawienia wg statusu + FV do wystawienia")
+    rst.add_argument("--okres", default=None, metavar="RRRR-MM")
+    rst.add_argument("--json", action="store_true")
+    rt = rz_pod.add_parser("tpay", help="konfiguracja Tpay Organizacji: stan | tryb sandbox|prod | test | klucze (superadmin)")
+    rt.add_argument("akcja", nargs="?", default="stan", choices=["stan", "tryb", "test", "klucze"])
+    rt.add_argument("wartosc", nargs="?", default=None, help="przy `tryb`: sandbox albo prod")
+    rt.add_argument("--env", choices=["sandbox", "prod"], default=None, help="przy `test` i `klucze`")
+    rt.add_argument("--z-pliku", default=None, dest="z_pliku", metavar="PLIK",
+                    help="przy `klucze`: JSON z merchant_id, client_id, client_secret, security_code (chmod 600)")
+    rt.add_argument("--tak", action="store_true", help="świadomie: tryb prod albo dane produkcyjne")
+    rt.add_argument("--json", action="store_true")
+    rz.set_defaults(funkcja=polecenie_rozliczenia)
+
+    dc = pod.add_parser("decyzja", help="[koordynator] zapisz PODJĘTĄ decyzję jako zadanie decide (Ty decydujesz; "
+                                         "opcje, wybór, uzasadnienie, skutek, termin) — tor SF-7")
+    dc.add_argument("sprawa", help="numer sprawy albo link — kotwica decyzji")
+    dc.add_argument("--pytanie", required=True, help="o co chodziło (tytuł decyzji, ≤ 80 znaków w tytule)")
+    dc.add_argument("--opcja", action="append", default=None, metavar="KLUCZ=ETYKIETA", help="opcja (2–6, powtarzalne)")
+    dc.add_argument("--wybrana", required=True, metavar="KLUCZ", help="wybrana opcja")
+    dc.add_argument("--uzasadnienie", default=None, help="dlaczego ta opcja")
+    dc.add_argument("--skutek", default=None, help="oczekiwany skutek decyzji")
+    dc.add_argument("--termin", default=None, metavar="DATA", help="do kiedy skutek ma nastąpić (2026-12-26, „… 14:00”)")
+    dc.add_argument("--zadanie-do", dest="zadanie_do", action="append", default=None, metavar="ID",
+                    help="zadanie wykonawcze wynikające z decyzji (id albo external_id; powtarzalne)")
+    dc.add_argument("--json", action="store_true", help="wynik jako JSON: blok, task_id, wybrana, uwagi")
+    dc.set_defaults(funkcja=polecenie_decyzja)
+
     zl = pod.add_parser("zlec", help="[koordynator] zleć zadanie agentowi (zawsze na sprawie)")
     zl.add_argument("--tytul", required=True, help="jednym zdaniem: co ma powstać")
     zl.add_argument("--agent-slug", default=None, dest="agent_slug",
@@ -9067,11 +9953,28 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     zl.add_argument("--do", default=None, metavar="EMAIL|ID", help="z --decyzja: decydent-człowiek (członek Organizacji)")
     zl.set_defaults(funkcja=polecenie_zlec)
 
+    zo = pod.add_parser("zadania-org", help="[koordynator] zadania CAŁEJ Organizacji: rodzaj do|decide, wykonawca human|agent (bez wymuszonego agent)")
+    zo.add_argument("--kind", default=None, help="do | decide")
+    zo.add_argument("--kto", default=None, help="human | agent (bez flagi: wszyscy)")
+    zo.add_argument("--status", default=None, metavar="S[,S]", help="queued,in_progress,on_hold,completed,failed")
+    zo.add_argument("--sprawa", default=None, metavar="NR", help="tylko zadania tej sprawy")
+    zo.add_argument("--q", default=None, metavar="TEKST", help="podciąg w tytule, opisie, external_id (filtr SF)")
+    zo.add_argument("--json", action="store_true")
+    zo.set_defaults(funkcja=polecenie_zadania_org)
+
+    zl = pod.add_parser("zalegle", help="[agent] moje zadania w toku bez ruchu > 24 h — z komendą domknięcia")
+    zl.add_argument("--prog", default=None, metavar="24h|36h|2d", help="próg „bez ruchu” (domyślnie 24h)")
+    zl.add_argument("--json", action="store_true")
+    zl.set_defaults(funkcja=polecenie_zalegle)
+
     ko = pod.add_parser("kolejka", help="[wykonawca] co flota ma w toku — odczyt (sprzątanie: odbierz --hurt, koordynator)")
     ko.add_argument("--agent-slug", default=None, dest="agent_slug", help="zawęź do agenta")
     ko.add_argument("--status", default=None,
                     choices=list(STATUSY_ZADAN_SF))
     ko.add_argument("--stare", default=None, metavar="14d|36h", help="tylko bez ruchu dłużej niż tyle")
+    ko.add_argument("--do-wziecia", action="store_true", dest="do_wziecia",
+                    help="tylko queued, które `nastepne` by wzięło (bramka, zależności, notka „czeka na”); "
+                         "pominięte z powodem na stderr — dla czujki szarży (ADVERTPR-1782)")
     ko.set_defaults(funkcja=polecenie_kolejka)
 
     od = pod.add_parser("odbierz", help="[koordynator] zamknij zadanie po sprawdzeniu wyniku")
@@ -9230,6 +10133,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     st.add_argument("--agent-slug", default=None, dest="agent_slug", help="[koordynator] z --kolejka")
     st.add_argument("--status", default=None,
                     choices=list(STATUSY_ZADAN_SF), help="[koordynator] z --kolejka")
+    st.add_argument("--do-wziecia", action="store_true", dest="do_wziecia",
+                    help="[koordynator] z --kolejka: tylko queued, które `nastepne` by wzięło (ADVERTPR-1782)")
     st.set_defaults(funkcja=polecenie_status)
 
     w = pod.add_parser("worker", help="[worker] pętla: bierz zadania, wykonuj, raportuj")
@@ -9245,9 +10150,84 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     return parser
 
 
+#: 0.25.68 (ADVERTPR-1775): strażnik czasu CAŁEGO polecenia. `pomoc --tematy` wisiało 56 min bez sieci i bez pracy
+#: (najpewniej `security` czekający na zgodę dostępu do pęku w sesji bez ekranu). Domyślnie 120 s; env `SF_KIT_LIMIT_S`
+#: (0 = bez limitu). Bez limitu: polecenia długie z natury; dłuższy: pliki i czekanie na budowę strony.
+LIMIT_POLECENIA_S = 120
+#: Sprawdzenie wersji przed poleceniem (informacja, nie warunek) — najwyżej tyle, potem cisza jak przy braku sieci.
+LIMIT_SPRAWDZENIA_WERSJI_S = 10
+#: `rotate` (bramka 29.12): przerwanie między odpowiedzią SF a zapisem nowego sekretu zostawia agenta bez klucza.
+BEZ_LIMITU = frozenset({"worker", "mcp", "init", "update", "aktualizuj", "instaluj", "rotate"})
+LIMIT_DLUGI_S = 900
+
+
+def limit_polecenia(args) -> float | None:
+    """Sekundy dla strażnika albo `None` (bez strażnika)."""
+    polecenie = getattr(args, "polecenie", "") or ""
+    if polecenie in BEZ_LIMITU:
+        return None
+    surowy = os.environ.get("SF_KIT_LIMIT_S")
+    if surowy not in (None, ""):
+        try:
+            wartosc = float(surowy)
+        except ValueError:
+            wartosc = LIMIT_POLECENIA_S
+        if wartosc <= 0:
+            return None
+        podstawa = wartosc
+    else:
+        podstawa = float(LIMIT_POLECENIA_S)
+    if polecenie in ("zalacz", "zalacznik") or getattr(args, "zalacz", None):
+        return max(podstawa, LIMIT_DLUGI_S)
+    if polecenie == "strony":
+        return max(podstawa, float(getattr(args, "czekaj_s", 0) or 0) + LIMIT_POLECENIA_S)
+    return podstawa
+
+
+def _straznik_polecenia(polecenie: str, po_s: float):
+    """Po `po_s` sekundach: komunikat i koniec procesu kodem 124 (jak `timeout`). `cancel()` w `finally`."""
+    import threading
+
+    def _koniec():
+        print(f"sf-kit {polecenie}: przekroczony limit czasu polecenia ({po_s:.0f} s) — przerywam (kod 124). Jeśli "
+              f"polecenie coś zapisywało, sprawdź stan w SF przed powtórzeniem. Częste przyczyny: pęk kluczy czeka na "
+              f"zgodę (`security unlock-keychain`), SF odpowiada wolno. Diagnoza: SF_KIT_SLAD_CZASU=<plik>; limit: "
+              f"SF_KIT_LIMIT_S=<sekundy> (0 = bez limitu).", file=sys.__stderr__)
+        try:
+            sys.__stderr__.flush()
+        finally:
+            os._exit(124)
+    t = threading.Timer(po_s, _koniec)
+    t.daemon = True
+    t.start()
+    return t
+
+
 def _wykonaj(parser: argparse.ArgumentParser, argv: list[str] | None) -> int:
     args = parser.parse_args(argv)
+    limit = limit_polecenia(args)
+    straznik = _straznik_polecenia(getattr(args, "polecenie", "") or "?", limit) if limit else None
+    try:
+        return _wykonaj_z_limitem(args, argv)
+    finally:
+        if straznik is not None:
+            straznik.cancel()
+
+
+def _wykonaj_z_limitem(args, argv: list[str] | None) -> int:
     magazyn_klucza.ustaw_agenta(getattr(args, "agent", None))
+    bramka_wyjscia.OPCJE["bez_obietnicy"] = bool(getattr(args, "bez_obietnicy", False))   # SF-7 E2 (0.25.59)
+    bramka_wyjscia.OPCJE["obietnica_do"] = None
+    if getattr(args, "obietnica_do", None):                                                # SF-7 (0.25.60)
+        if bramka_wyjscia.OPCJE["bez_obietnicy"]:
+            print("--obietnica-do i --bez-obietnicy wykluczają się: albo jest obietnica z datą, albo jej nie ma.",
+                  file=sys.stderr)
+            return 2
+        try:
+            bramka_wyjscia.OPCJE["obietnica_do"] = bramka_wyjscia.termin_z_flagi(args.obietnica_do)
+        except ValueError as blad:
+            print(str(blad), file=sys.stderr)
+            return 2
     # ADVERTPR-960: codzienne sprawdzenie wersji PRZED poleceniem. Odmowa (breaking + wersja
     # < min) przerywa wykonanie z instrukcją; ostrzeżenie idzie na stderr, nie miesza
     # wyniku na stdout. `init` nie ma jeszcze klucza, `update` mówi o wersjach sam —
@@ -9258,8 +10238,9 @@ def _wykonaj(parser: argparse.ArgumentParser, argv: list[str] | None) -> int:
             konf = konfiguracja.wczytaj_jesli_jest()
             kl = magazyn_klucza.wczytaj()
             if konf and kl:
-                linia = aktualizacje.ostrzezenie_przed_poleceniem(
-                    Klient(baza=konf.adres, klucz=kl))
+                kl_wersji = Klient(baza=konf.adres, klucz=kl)
+                kl_wersji.termin_konca = time.monotonic() + LIMIT_SPRAWDZENIA_WERSJI_S   # 0.25.68: informacja nie wisi
+                linia = aktualizacje.ostrzezenie_przed_poleceniem(kl_wersji)
                 if linia:
                     print(linia, file=sys.stderr)
         except aktualizacje.OdmowaPrzedPoleceniem as odmowa:

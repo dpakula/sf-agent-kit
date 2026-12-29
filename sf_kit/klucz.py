@@ -380,15 +380,23 @@ KOD_BRAK_WPISU = 44
 #: z założenia nie ma go dostać (model w piaskownicy).
 BRAK_WPISU = "brak_wpisu"
 BRAK_DOSTEPU = "brak_dostepu"
+#: 0.25.68 (ADVERTPR-1775): `security` nie odpowiedział w `LIMIT_PEKU_S` — zwykle okno zgody na dostęp do pęku w sesji
+#: bez ekranu albo zablokowany pęk. Wcześniej Kit czekał bez końca (polecenie „wisiało” bez sieci i bez pracy).
+PEK_NIE_ODPOWIADA = "pek_nie_odpowiada"
+LIMIT_PEKU_S = 20
 ZNALEZIONY = "znaleziony"
 
 
 def _wczytaj_keychain() -> tuple[str | None, str]:
     """`(klucz, powód)`. Powód mówi, CZEGO zabrakło — patrz stałe wyżej."""
-    wynik = subprocess.run(
-        ["security", "find-generic-password", "-a", konto_w_peku(), "-s", USLUGA, "-w"],
-        text=True, stdin=subprocess.DEVNULL, capture_output=True,
-    )
+    try:
+        wynik = subprocess.run(
+            ["security", "find-generic-password", "-a", konto_w_peku(), "-s", USLUGA, "-w"],
+            text=True, stdin=subprocess.DEVNULL, capture_output=True, timeout=LIMIT_PEKU_S,
+            start_new_session=True,      # bez terminala sterującego: monit nie zawiśnie na /dev/tty
+        )
+    except subprocess.TimeoutExpired:
+        return None, PEK_NIE_ODPOWIADA
     if wynik.returncode == 0:
         klucz = wynik.stdout.strip()
         return (klucz or None), (ZNALEZIONY if klucz else BRAK_WPISU)
@@ -411,6 +419,12 @@ def powod_braku_klucza(ma_terminal: bool | None = None) -> str:
     """
     if czy_macos():
         _, powod = _wczytaj_keychain()
+        if powod == PEK_NIE_ODPOWIADA:
+            return (
+                f"Pęk kluczy nie odpowiedział w {LIMIT_PEKU_S} s — zwykle czeka na zgodę dostępu (okno systemu w sesji bez\n"
+                "ekranu) albo jest zablokowany. Odblokuj go (`security unlock-keychain`) przy ekranie i zezwól narzędziu\n"
+                "`security` na dostęp („Zawsze zezwalaj”), potem powtórz polecenie."
+            )
         if powod == BRAK_DOSTEPU:
             return (
                 "Klucz JEST zapisany, ale ten proces nie ma dostępu do pęku kluczy.\n"

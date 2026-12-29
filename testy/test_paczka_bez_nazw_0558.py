@@ -1,0 +1,192 @@
+"""0.25.58 — strażnik nazw w KAŻDYM pliku tekstowym paczki (poza kodem i testami).
+
+Repozytorium Kita jest publiczne, a paczkę czyta klient i jego asystent. W tekstach paczki nie ma:
+1. numerów spraw zespołu wydającego ani jego adresów i maszyn (zawsze);
+2. nazw klientów — w teście są tylko skróty SHA-256 (sama lista nazw nie trafia do publicznego repozytorium);
+   pełną listę wskazuje zmienna `SF_KIT_NAZWY_KLIENTOW` (plik: jedna nazwa w linii, `^` na początku = rdzeń,
+   np. `^nazw` łapie też odmiany), wtedy test sprawdza też, że skróty niżej są z nią zgodne;
+3. nazw agentów i maszyn z rejestru zespołu (`SF_KIT_FLOTA_REJESTR`, jak w test_wydania_0551);
+4. stoku pojazdów sklejonego z przykładową Organizacją (`<cos>-inna-org`): w przykładach `moj-stok` albo
+   `<nazwa-stoku>` — prawdziwą nazwę podaje administrator Organizacji.
+
+WYJĄTEK (0.25.70, decyzja koordynatora D-622-slug-stoku): sekcja AGENT.md § 10g `pojazdy` niesie JEDEN prawdziwy slug
+stoku i zdanie, skąd go brać (slug stoku traktujemy jak slug Organizacji). Punkty 2 i 4 pomijają tylko tę sekcję;
+punkt 1 (numery spraw, adresy, maszyny) obejmuje ją jak resztę.
+"""
+import hashlib
+import json
+import os
+import re
+import unicodedata
+import unittest
+from pathlib import Path
+
+KORZEN = Path(__file__).resolve().parents[1]
+
+#: Kod i testy pilnują inne testy; tu tylko teksty, które czyta człowiek albo asystent.
+KOD = {".py", ".sh", ".ps1", ".pyc"}
+POMIJANE_KATALOGI = {".git", "testy", "__pycache__", ".pytest_cache", "outgoing", "build", "dist"}
+
+#: (tryb, długość, sha256[:16]) nazw klientów: „=” całe słowo, „^” początek słowa (odmiany).
+KLIENCI = {
+    ("=", 6, "863fcac51c36f469"),
+    ("=", 10, "acba0de24c5f5e11"),
+    ("=", 6, "5ddc3fd6a455addd"),
+    ("=", 8, "98b7a845825459ef"),
+    ("=", 4, "f1777572b442a40e"),
+    ("=", 5, "aee81ccdc6ecd279"),
+    ("=", 10, "f3e5bb934597183a"),
+    ("=", 8, "7a25d123ef35fb86"),
+    ("=", 12, "1c222aea0d774c45"),
+    ("=", 8, "94b52d9206b6d5c9"),
+    ("=", 7, "b32bf9e84057621b"),
+    ("=", 14, "b7f0d859ef07119f"),
+    ("=", 7, "02e9abff3b021815"),
+    ("^", 6, "a7e140083b476456"),
+    ("=", 4, "dc9aa932c68af6af"),
+    ("=", 9, "3673263e4cd52a81"),
+    ("=", 7, "0c2b2fff8fe732bc"),
+}
+
+#: Argument `pojazdy` w przykładach: tylko nazwy przykładowe i miejsca na argument.
+STOK_PRZYKLADOWY = {"moj-stok", "<nazwa-stoku>", "<stok>", "<serwis>", "…", "{{args}}", "$ARGUMENTS"}
+
+
+def skrot(slowo):
+    return hashlib.sha256(slowo.encode("utf-8")).hexdigest()[:16]
+
+
+def bez_sekcji_10g(tekst: str) -> str:
+    """AGENT.md bez sekcji § 10g (od nagłówka „### 10g.” do następnego „### ”) — wyjątek D-622-slug-stoku."""
+    return re.sub(r"(?ms)^### 10g\..*?(?=^### )", "", tekst, count=1)
+
+
+def dla_nazw(rel, tekst: str) -> str:
+    return bez_sekcji_10g(tekst) if str(rel) == "AGENT.md" else tekst
+
+
+def pliki_tekstowe(korzen=KORZEN):
+    """Pliki tekstowe paczki: wszystko poza kodem (rozszerzenie albo `#!` w pierwszej linii), testami i katalogami
+    roboczymi. Działa bez `.git` (bramka sprawdza też rozpakowane archiwum)."""
+    for p in sorted(korzen.rglob("*")):
+        rel = p.relative_to(korzen)
+        if not p.is_file() or POMIJANE_KATALOGI & set(rel.parts) or p.suffix in KOD:
+            continue
+        try:
+            tekst = p.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue                                            # binarny (obrazek itp.)
+        if tekst.startswith("#!"):
+            continue                                            # skrypt bez rozszerzenia (sf-kit, hooks/pre-commit)
+        yield rel, tekst
+
+
+def slowa(tekst):
+    """Słowa małymi literami, bez znaków diakrytycznych; łącznik, kropka i podkreślnik rozdzielają (`stok-firma.pl`
+    → stok, firma, pl), wielkie litery w środku nie (`FirmaABC` → firmaabc)."""
+    tekst = unicodedata.normalize("NFKD", tekst.lower())
+    tekst = "".join(z for z in tekst if not unicodedata.combining(z)).replace("ł", "l")
+    return set(re.findall(r"[^\W\d_]+", tekst))
+
+
+def trafienia_klientow(tekst, klienci=KLIENCI):
+    dlugosci_rdzeni = {d for tryb, d, _ in klienci if tryb == "^"}
+    wynik = set()
+    for s in slowa(tekst):
+        if ("=", len(s), skrot(s)) in klienci:
+            wynik.add(s)
+        for d in dlugosci_rdzeni:
+            if len(s) >= d and ("^", d, skrot(s[:d])) in klienci:
+                wynik.add(s)
+    return wynik
+
+
+class TestPlikiTekstowe(unittest.TestCase):
+    PLIKI = list(pliki_tekstowe())
+
+    def test_obejmuje_teksty_i_pomija_kod(self):
+        nazwy = {str(r) for r, _ in self.PLIKI}
+        for wymagany in ("AGENT.md", "README.md", "ZALOZENIA.md", "ZMIANY.md", "uruchamianie/README.md",
+                         "uruchamianie/TEST-CZYSTY-AGENT.md", "pakiet/komendy.json"):
+            self.assertIn(wymagany, nazwy)
+        self.assertFalse([n for n in nazwy if n.endswith(".py") or n.startswith("testy/") or n == "sf-kit"])
+
+    def test_bez_numerow_spraw_adresow_i_maszyn(self):
+        for rel, tekst in self.PLIKI:
+            for wzor in (r"\bADVERTPR-\d", r"\bSF-\d+\b", r"@dpakula\.pl", r"\bb5c3\b", r"\b98a0\b", r"/home/ubuntu/homes"):
+                self.assertIsNone(re.search(wzor, tekst), f"{rel}: {wzor}")
+
+    def test_bez_nazw_klientow(self):
+        for rel, tekst in self.PLIKI:
+            self.assertEqual(trafienia_klientow(dla_nazw(rel, tekst)), set(), str(rel))
+
+    def test_stok_nie_jest_sklejka_z_przykladowa_organizacja(self):
+        for rel, tekst in self.PLIKI:
+            self.assertIsNone(re.search(r"[\w.]-inna-org\b|\binna-org-[\w]", tekst), f"{rel}: sklejka z inna-org")
+            for arg in re.findall(r"\bpojazdy +([^\s`\"|)]+)", dla_nazw(rel, tekst)):
+                if not arg.startswith("-"):
+                    self.assertIn(arg, STOK_PRZYKLADOWY, f"{rel}: `pojazdy {arg}` — w przykładzie moj-stok / <nazwa-stoku>")
+
+    @unittest.skipUnless(os.environ.get("SF_KIT_NAZWY_KLIENTOW"), "pełna lista klientów: ustaw SF_KIT_NAZWY_KLIENTOW")
+    def test_lista_klientow_zgodna_ze_skrotami(self):
+        """Każda nazwa z listy zespołu ma skrót w KLIENCI (inaczej nowy klient nie byłby pilnowany w publicznym teście)
+        i żadna nie występuje w tekstach paczki (także jako fragment słowa)."""
+        brak = []
+        for linia in Path(os.environ["SF_KIT_NAZWY_KLIENTOW"]).read_text(encoding="utf-8").splitlines():
+            linia = linia.strip().lower()
+            if not linia or linia.startswith("#"):
+                continue
+            tryb, nazwa = ("^", linia[1:]) if linia.startswith("^") else ("=", linia)
+            if (tryb, len(nazwa), skrot(nazwa)) not in KLIENCI:
+                brak.append(f"{tryb}{len(nazwa)}:{skrot(nazwa)}")       # bez nazwy w komunikacie (log bramki)
+            wzor = rf"(?<![^\W\d_]){re.escape(nazwa)}" + ("" if tryb == "^" else r"(?![^\W\d_])")
+            for rel, tekst in self.PLIKI:
+                self.assertIsNone(re.search(wzor, dla_nazw(rel, tekst), re.I), f"{rel}: nazwa klienta z listy (pozycja {skrot(nazwa)})")
+        self.assertEqual(brak, [], "dopisz skróty do KLIENCI (tryb, długość, sha256[:16])")
+
+    @unittest.skipUnless(os.environ.get("SF_KIT_FLOTA_REJESTR"), "nazwy zespołu: ustaw SF_KIT_FLOTA_REJESTR (agents.json)")
+    def test_bez_nazw_z_rejestru_zespolu(self):
+        rejestr = json.loads(Path(os.environ["SF_KIT_FLOTA_REJESTR"]).read_text(encoding="utf-8"))
+        agenci = rejestr.get("agents", rejestr) if isinstance(rejestr, dict) else rejestr
+        nazwy = set()
+        for a in agenci:
+            for pole in ("id", "name", "maszyna", "maszyna_docelowa", "hostname", "tmux_session"):
+                v = str(a.get(pole) or "").strip().lower()
+                if v:
+                    nazwy.update((v, v.split("-")[0]))
+        pospolite = {"localhost", "local", "brak", "kimi", "vps"}
+        for rel, tekst in self.PLIKI:
+            for n in sorted(x for x in nazwy if len(x) >= 2 and x not in pospolite):
+                self.assertIsNone(re.search(rf"(?<![\w.-]){re.escape(n)}(?![\w-])", tekst, re.I), f"{rel}: {n}")
+
+
+class TestMechanizm(unittest.TestCase):
+    """Strażnik sam łapie to, co powinien (bez prawdziwych nazw w teście)."""
+
+    def test_slowo_rdzen_i_rozdzielanie(self):
+        klienci = {("=", 5, skrot("firma")), ("^", 4, skrot("czat"))}
+        self.assertEqual(trafienia_klientow("Panel https://stok-FIRMA.example.com", klienci), {"firma"})
+        self.assertEqual(trafienia_klientow("rozmowy z czatem", klienci), {"czatem"})
+        self.assertEqual(trafienia_klientow("firmowy czas", klienci), set())     # „=” nie łapie dłuższego słowa
+
+    def test_sklejka_i_stok(self):
+        for zly in ("pojazdy abc-inna-org --agregaty", "pojazdy prawdziwy-stok"):
+            ok = (re.search(r"[\w.]-inna-org\b|\binna-org-[\w]", zly) is None
+                  and all(a.startswith("-") or a in STOK_PRZYKLADOWY
+                          for a in re.findall(r"\bpojazdy +([^\s`\"|)]+)", zly)))
+            self.assertFalse(ok, zly)
+        self.assertIsNone(re.search(r"[\w.]-inna-org\b|\binna-org-[\w]", "sf-kit --org inna-org pomiar-stron x"))
+
+    def test_pomija_skrypt_bez_rozszerzenia(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            k = Path(d)
+            (k / "narzedzie").write_text("#!/bin/sh\necho SF-1\n", encoding="utf-8")
+            (k / "opis.md").write_text("tekst\n", encoding="utf-8")
+            (k / "testy").mkdir()
+            (k / "testy" / "a.md").write_text("SF-1\n", encoding="utf-8")
+            self.assertEqual([str(r) for r, _ in pliki_tekstowe(k)], ["opis.md"])
+
+
+if __name__ == "__main__":
+    unittest.main()

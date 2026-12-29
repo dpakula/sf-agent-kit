@@ -80,9 +80,9 @@ class TestPolecenieObserwujacy(unittest.TestCase):
     def test_dodaj_po_adresie_i_lista(self):
         a = Atrapa()
         kod, out, _, org = _uruchom(["obserwujacy", f"https://sf.dpakula.pl/tickets/{UUID}?org=juliapak",
-                                     "--dodaj", "julia@pak.pl", "anna@pak.pl"], a)
+                                     "--dodaj", "ola@przyklad-sklep.test", "ela@przyklad-sklep.test"], a)
         self.assertEqual(kod, 0)
-        self.assertEqual(a.dodane, ["julia@pak.pl", "anna@pak.pl"])
+        self.assertEqual(a.dodane, ["ola@przyklad-sklep.test", "ela@przyklad-sklep.test"])
         self.assertIn("Obserwujący (2)", out)
         self.assertEqual(org, ["juliapak"])                          # Organizacja z linku
 
@@ -94,17 +94,17 @@ class TestPolecenieObserwujacy(unittest.TestCase):
         self.assertIn("to nie jest adres e-mail", err)
 
     def test_odmowa_sf_to_kod_1_z_powodem(self):
-        a = Atrapa(odmowa={"anna@pak.pl"})
+        a = Atrapa(odmowa={"ela@przyklad-sklep.test"})
         kod, _, err, _ = _uruchom(["--org", "jp", "obserwujacy", UUID,
-                                   "--dodaj", "julia@pak.pl", "anna@pak.pl"], a)
+                                   "--dodaj", "ola@przyklad-sklep.test", "ela@przyklad-sklep.test"], a)
         self.assertEqual(kod, 1)
-        self.assertEqual(a.dodane, ["julia@pak.pl"])
+        self.assertEqual(a.dodane, ["ola@przyklad-sklep.test"])
         self.assertIn("tickets:watchers", err)
 
     def test_usun(self):
         a = Atrapa()
-        kod, out, _, _ = _uruchom(["--org", "jp", "obserwujacy", UUID, "--usun", "anna@pak.pl"], a)
-        self.assertEqual((kod, a.usuniete), (0, ["anna@pak.pl"]))
+        kod, out, _, _ = _uruchom(["--org", "jp", "obserwujacy", UUID, "--usun", "ela@przyklad-sklep.test"], a)
+        self.assertEqual((kod, a.usuniete), (0, ["ela@przyklad-sklep.test"]))
 
 
 class TestZglosZObserwujacymi(unittest.TestCase):
@@ -113,18 +113,18 @@ class TestZglosZObserwujacymi(unittest.TestCase):
         a = Atrapa()
         with mock.patch.object(cli, "_opis_z_wejscia", return_value="opis"):
             kod, out, _, _ = _uruchom(["--org", "jp", "zglos", "--tytul", "Ankieta",
-                                       "--obserwujacy", "julia@pak.pl"], a)
+                                       "--obserwujacy", "ola@przyklad-sklep.test"], a)
         self.assertEqual(kod, 0)
-        self.assertEqual(a.dodane, ["julia@pak.pl"])
+        self.assertEqual(a.dodane, ["ola@przyklad-sklep.test"])
 
     def test_nieudany_obserwujacy_nie_udaje_sukcesu(self):
-        a = Atrapa(odmowa={"julia@pak.pl"})
+        a = Atrapa(odmowa={"ola@przyklad-sklep.test"})
         with mock.patch.object(cli, "_opis_z_wejscia", return_value="opis"):
             kod, _, err, _ = _uruchom(["--org", "jp", "zglos", "--tytul", "Ankieta",
-                                       "--obserwujacy", "julia@pak.pl"], a)
+                                       "--obserwujacy", "ola@przyklad-sklep.test"], a)
         self.assertEqual(kod, 1)
         self.assertTrue(hasattr(a, "zalozona"))                      # sprawa powstała mimo to
-        self.assertIn("julia@pak.pl", err)
+        self.assertIn("ola@przyklad-sklep.test", err)
 
 
 ZADANIE = {"id": "9f1c2d3e-4b5a-4c6d-8e7f-001122334455", "external_id": "JULIAPAK-13-t1",

@@ -40,7 +40,7 @@ class TematCzujek(unittest.TestCase):
     def test_stan_wdrozenia_i_drabina(self):
         tresc = _rozdzial()
         self.assertIn("POST /api/v1/console/alerty", tresc)
-        self.assertIn("NIE ma go na PROD", tresc)
+        self.assertIn("NIE ma go jeszcze na PROD", tresc)
         self.assertIn("/api/v1/czujki/*", tresc)
         for priorytet in ("urgent", "high", "medium", "low"):
             self.assertRegex(tresc, rf"\| `{priorytet}`")

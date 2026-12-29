@@ -10,6 +10,10 @@ v0.5 (29.12.2026) - APro Agents / cezary-dpakula
         `profil_nadawcy`, `profile`, `profil_po_adresie`, `profil_utworz`, `profil_zmien` (z gałęzi 612 borysa
         `kontakt`, rozszerzone o zakresy organizacja/osoba/para; kontrakt API v1.0 SF-622).
 
+v0.5 (25.12.2026) - APro Agents / ireneusz-localhost
+  0.5 — SF-755 (watcher 74cabb94: Kit = główny ciężar API PROD): `Accept-Encoding: gzip` w `_wywolaj` (karta 1601
+        422 KB → kilkadziesiąt), `sprawa(…, ostatnie=N)` = kontrakt A (`?wpisy=ostatnie&limit=`), karta z
+        `by-number` przekazana do najbliższego `sprawa(id)` (bez drugiego pobrania), `zalaczniki_sprawy`.
 v0.4 (14.12.2026) - APro Agents / arek-sf
   0.4 — SF-607 (recenzja 22a2bf9): `BrakOdpowiedzi` — żądanie wyszło, odpowiedzi brak (timeout odczytu,
         zerwane połączenie). Dotąd `TimeoutError`/`RemoteDisconnected` wychodziły z `_wywolaj` surowo
@@ -35,8 +39,11 @@ a „brakuje uprawnienia tasks:own, poproś administratora" pomoże.
 """
 from __future__ import annotations
 
+import gzip
 import http.client
 import json
+import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -86,6 +93,8 @@ def _odswiez_wersje_z_naglowkow_jesli_sa(naglowki) -> None:
 #: Bezpiecznik przeglądania, nie limit projektowy. Dwadzieścia stron to 4000 zadań; kolejka,
 #: która tego nie mieści, potrzebuje filtru po stronie serwera, a nie kolejnej pętli u klienta.
 STRON_NAJWYZEJ = 20
+#: SF-755: najmniejsza strona `moje_zadania` przy `ile_najwyzej` (worker: 20 kandydatów → strona 50, nie 200).
+STRONA_KANDYDATOW = 50
 
 
 @dataclass
@@ -121,6 +130,22 @@ class WynikSzukania:
 #: Kit parsuje — obcięta w połowie JSON-a przestaje być czytelna; pozostałe kody są tylko pokazywane.
 LIMIT_TRESCI_BLEDU = 500
 LIMIT_TRESCI_BLEDU_422 = 8000
+
+
+#: SF-755: ile sekund karta pobrana po numerze (`by-number`, pełna) czeka na `sprawa(id)` w tym samym procesie.
+#: Krótko: to przekazanie „rozwiązałem numer → czytam kartę”, nie pamięć podręczna (worker żyje godzinami).
+KARTA_PO_NUMERZE_S = 30
+#: SF-755 kontrakt A: sufit `limit` przy `?wpisy=ostatnie` po stronie SF (`le=200`).
+OKNO_KARTY_MAX = 200
+
+
+def _tresc(odp) -> str:
+    """Treść odpowiedzi jako tekst; rozpakowuje gzip (SF-755 — Kit prosi o niego w `_wywolaj`)."""
+    dane = odp.read()
+    naglowki = getattr(odp, "headers", None)
+    if dane and naglowki is not None and (naglowki.get("Content-Encoding") or "").lower() == "gzip":
+        dane = gzip.decompress(dane)
+    return dane.decode("utf-8", errors="replace") if isinstance(dane, bytes) else str(dane or "")
 
 
 def _limit_tresci_bledu(kod: int | None) -> int:
@@ -191,6 +216,12 @@ class BrakOdpowiedzi(BladAPI):
     """
 
 
+class PrzekroczonyCzas(BladAPI):
+    """0.25.65 (ADVERTPR-1775): wyczerpany limit czasu CAŁEJ operacji (`Klient.termin_konca`) — kolejne żądanie nie
+    wyszło albo nie zdążyło. Pojedynczy `timeout` urllib liczy się na operację gniazda, więc bez limitu całości
+    kilka wolnych odpowiedzi (albo jedna sącząca się) potrafiło trzymać polecenie minutami bez słowa."""
+
+
 class Konflikt(BladAPI):
     """409 — ktoś zmienił obiekt przed nami. Pobierz od nowa i spróbuj raz jeszcze."""
 
@@ -241,6 +272,60 @@ class Klient:
         self.na_rzecz: str | None = None
         #: SF-486: dziennik audytu zapisów (`audyt.Dziennik`) — `None` = nie piszemy nic.
         self.dziennik = None
+        #: SF-755: `{ticket_id: (chwila, karta)}` — pełna karta z `by-number`, oddana RAZ najbliższemu `sprawa(id)`.
+        self._karta_po_numerze: dict[str, tuple[float, dict]] = {}
+        #: SF-755: numer → id w tym procesie (np. `wpis` rozwiązuje sprawę, potem ostrzega o szkicu).
+        self.numery: dict[str, str] = {}
+        #: 0.25.35: `{id: numer}` dla id wziętych Z PAMIĘCI numerów (`asystent._numer_bez_karty`). 404 na takim id
+        #: = pamięć nieaktualna → zapominamy parę (także przy zapisie: `wpis`, `zalacz`…), żeby ponowienie trafiło.
+        self.id_z_pamieci: dict[str, str] = {}
+        #: SF-7 E1 (0.25.46): bramka wyjścia (`bramka.Bramka`) — po udanym wyjściu `external`/`public` analizuje treść
+        #: (obietnice/terminy) i zakłada zadania-bramki. `None` = bez bramki. NIGDY nie przerywa operacji.
+        self.bramka = None
+        #: 0.25.47 (watcher 77c076d8): bramka w TLE — wpis wraca od razu (numer wpisu przed analizą), przy wyjściu
+        #: z procesu Kit czeka ≤ `bramka.LIMIT_S`. `False` = synchronicznie (testy).
+        self.bramka_w_tle = True
+        #: 0.25.49: ostatnia odpowiedź `GET /me` tego klienta (z początku polecenia) — dla bramki, bez drugiego żądania.
+        self.tozsamosc_odpowiedz: dict | None = None
+        #: 0.25.65 (ADVERTPR-1775): `time.monotonic()`, po którym Kit nie wysyła kolejnych żądań (`PrzekroczonyCzas`),
+        #: a każde żądanie dostaje najwyżej tyle czasu, ile zostało. `None` = bez limitu całości (jak dotąd).
+        self.termin_konca: float | None = None
+        #: 0.25.65: env `SF_KIT_SLAD_CZASU` = plik — linia na żądanie (czas, metoda, ścieżka, kod, ms; bez treści).
+        import os as _os
+        self.slad_czasu: str | None = _os.environ.get("SF_KIT_SLAD_CZASU") or None
+
+    def _przed_wyjsciem(self, rodzaj: str, ticket_id: str, tresc: str | None, widocznosc: str) -> None:
+        """SF-7 E2 (0.25.59): ostrzeżenie przed wysłaniem do kontrahenta. Lokalnie, bez SF; każdy błąd = linia na stderr."""
+        if self.bramka is None or widocznosc not in ("external", "public") or not tresc:
+            return
+        try:
+            self.bramka.przed_wyjsciem(rodzaj=rodzaj, ticket_id=ticket_id, tresc=tresc)
+        except (Exception, SystemExit) as blad:                  # noqa: BLE001 — ostrzeżenie nie jest warunkiem wysyłki
+            import sys as _sys
+            print(f"bramka obietnic: analiza przed wysłaniem nie wyszła ({type(blad).__name__}: {blad})", file=_sys.stderr)
+
+    def _po_wyjsciu(self, rodzaj: str, ticket_id: str, tresc: str | None, widocznosc: str, wynik) -> None:
+        """Hak bramki SF-7 (E1 cień): tylko wyjścia do kontrahenta; każdy błąd = ostrzeżenie, operacja stoi."""
+        if self.bramka is None or widocznosc not in ("external", "public") or not tresc:
+            return
+        zrodlo = str(wynik.get("id") or "") if isinstance(wynik, dict) else ""
+        bramka_ = self.bramka
+        kopia = self.w_organizacji(self.organizacja)     # osobny obiekt: główny wątek może dalej zmieniać swój
+        kopia.na_rzecz = self.na_rzecz
+        kopia.bramka = None
+
+        def _praca():
+            bramka_.po_wyjsciu(kopia, rodzaj=rodzaj, ticket_id=ticket_id, tresc=tresc, zrodlo_id=zrodlo)
+        if self.bramka_w_tle:
+            from . import bramka as _bramka
+            _bramka.w_tle(_praca)
+            return
+        try:
+            _praca()
+        except (Exception, SystemExit) as blad:                  # noqa: BLE001 — bramka w cieniu nie jest warunkiem wysyłki
+            import sys as _sys
+            print(f"bramka obietnic (cień): analiza nie wyszła ({type(blad).__name__}: {blad}) — wpis JEST wysłany",
+                  file=_sys.stderr)
 
     def _zapisz_w_dzienniku(self, metoda: str, sciezka: str, cialo, kod: int | None) -> None:
         if self.dziennik is None:
@@ -269,28 +354,43 @@ class Klient:
                  dodatkowe: dict[str, str] | None = None) -> dict | list:
         adres = f"{self.baza}/api/v1/{sciezka.lstrip('/')}"
         dane = None
-        naglowki = {**self._naglowki(), **(dodatkowe or {})}
+        # SF-755: gzip tylko tutaj (JSON), NIE w `_naglowki` — tamte nagłówki idą też do pobrania załącznika (bajty pliku).
+        naglowki = {**self._naglowki(), "Accept-Encoding": "gzip", **(dodatkowe or {})}
         if cialo is not None:
             dane = json.dumps(cialo, ensure_ascii=False).encode("utf-8")
             naglowki["Content-Type"] = "application/json"
 
         zadanie = urllib.request.Request(adres, data=dane, headers=naglowki, method=metoda)
+        limit = LIMIT_CZASU_S
+        if self.termin_konca is not None:
+            zostalo = self.termin_konca - time.monotonic()
+            if zostalo <= 0:
+                self._slad_czasu(metoda, sciezka, "limit", 0.0)
+                raise PrzekroczonyCzas(f"limit czasu operacji wyczerpany przed {metoda} {sciezka.split('?')[0]}")
+            limit = min(LIMIT_CZASU_S, max(1.0, zostalo))
+        start = time.monotonic()
         try:
-            with urllib.request.urlopen(zadanie, timeout=LIMIT_CZASU_S) as odp:
-                tresc = odp.read().decode("utf-8")
+            with urllib.request.urlopen(zadanie, timeout=limit) as odp:
+                tresc = _tresc(odp)
                 _odswiez_wersje_z_naglowkow_jesli_sa(odp.headers)
                 self._zapisz_w_dzienniku(metoda, sciezka, cialo, getattr(odp, "status", 200))
+                self._slad_czasu(metoda, sciezka, getattr(odp, "status", 200), time.monotonic() - start)
                 return json.loads(tresc) if tresc else {}
         except urllib.error.HTTPError as blad:
+            self._slad_czasu(metoda, sciezka, blad.code, time.monotonic() - start)
             self._zapisz_w_dzienniku(metoda, sciezka, cialo, blad.code)
             tresc = ""
             try:
-                tresc = blad.read().decode("utf-8", errors="replace")[:_limit_tresci_bledu(blad.code)]
+                tresc = _tresc(blad)[:_limit_tresci_bledu(blad.code)]
             except Exception:                      # noqa: BLE001 — treść błędu jest dodatkiem
                 pass
             _odswiez_wersje_z_naglowkow_jesli_sa(getattr(blad, "headers", None))
-            raise self._na_wyjatek(blad.code, metoda, sciezka, tresc, self.organizacja) from None
+            wyjatek = self._na_wyjatek(blad.code, metoda, sciezka, tresc, self.organizacja)
+            if blad.code == 404:
+                self._zapomnij_nieaktualny_numer(sciezka, wyjatek)
+            raise wyjatek from None
         except urllib.error.URLError as blad:
+            self._slad_czasu(metoda, sciezka, "brak-polaczenia", time.monotonic() - start)
             self._zapisz_w_dzienniku(metoda, sciezka, cialo, None)
             raise BladAPI(
                 f"nie mogę połączyć się z {self.baza} ({blad.reason}). "
@@ -298,8 +398,35 @@ class Klient:
         except (OSError, http.client.HTTPException) as blad:
             # `urlopen` owija w URLError tylko wysyłkę; `getresponse()`/`read()` rzucają surowo (TimeoutError,
             # RemoteDisconnected, IncompleteRead). Żądanie już wyszło — SF mógł je wykonać.
+            self._slad_czasu(metoda, sciezka, "brak-odpowiedzi", time.monotonic() - start)
             self._zapisz_w_dzienniku(metoda, sciezka, cialo, None)
             raise BrakOdpowiedzi(_brak_odpowiedzi(self.baza, metoda, sciezka, blad)) from None
+
+    def _slad_czasu(self, metoda: str, sciezka: str, kod, sekundy: float) -> None:
+        """0.25.65: linia diagnostyczna na żądanie (bez treści, bez nagłówków); błąd zapisu = cisza."""
+        if not self.slad_czasu:
+            return
+        try:
+            with open(self.slad_czasu, "a", encoding="utf-8") as f:
+                f.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {metoda} {sciezka.split('?')[0]} {kod} "
+                        f"{int(sekundy * 1000)}ms org={self.organizacja or '-'}\n")
+        except OSError:
+            pass
+
+    def _zapomnij_nieaktualny_numer(self, sciezka: str, wyjatek: BaseException) -> None:
+        """404 na `tickets/{id}…`, gdzie id przyszło z pamięci numerów → zapomnij parę i powiedz, że ponowienie trafi.
+        Nie ponawiamy sami: zapis (wpis, plik) powtórzony automatem mógłby pójść dwa razy."""
+        m = re.match(r"tickets/([0-9a-fA-F-]{36})", sciezka.lstrip("/"))
+        numer = self.id_z_pamieci.pop(m.group(1), None) if m else None
+        if not numer:
+            return
+        try:
+            from .asystent import zapomnij_numer
+            zapomnij_numer(self, numer)
+        except Exception:                          # noqa: BLE001 — podpowiedź jest dodatkiem, 404 i tak idzie dalej
+            return
+        wyjatek.args = (f"{wyjatek.args[0] if wyjatek.args else wyjatek} — id sprawy {numer} było w pamięci Kita "
+                        f"i jest nieaktualne; zapomniałem je, ponów polecenie.",)
 
     @staticmethod
     def _na_wyjatek(kod: int, metoda: str, sciezka: str, tresc: str, organizacja: str = "") -> BladAPI:
@@ -493,8 +620,12 @@ class Klient:
         przejrzano = 0
         wszystkich = 0
 
+        # SF-755: strona nie większa niż potrzeba — worker pyta co takt o 20 kandydatów, nie o 200 pełnych zadań.
+        # Nie mniej niż `STRONA_KANDYDATOW`: serwer bez filtra po slugu (bezpiecznik niżej) przy stronie 1–20
+        # przeglądałby kolejkę dziesiątkami żądań.
+        na_strone = NA_STRONE if ile_najwyzej is None else max(STRONA_KANDYDATOW, min(NA_STRONE, int(ile_najwyzej)))
         for _ in range(STRON_NAJWYZEJ):
-            strona = self.zadania(status=status, limit=NA_STRONE, offset=przejrzano, slug=slug)
+            strona = self.zadania(status=status, limit=na_strone, offset=przejrzano, slug=slug)
             pozycje = strona.get("items") or []
             wszystkich = int(strona.get("total") or 0)
             przejrzano += len(pozycje)
@@ -916,6 +1047,14 @@ class Klient:
                             cialo=cialo, dodatkowe={"If-Match": etag} if etag else None)
         return odp if isinstance(odp, dict) else {}
 
+    def zmien_meta_strony(self, site_id: str, page_id: str, cialo: dict, *, etag: str | None = None) -> dict:
+        """`PATCH …/pages/{p}` (SF-760 cz. 2): `tytul` i/lub PEŁNY słownik `meta` — SF ZASTĘPUJE `meta` w całości
+        (`setattr`), więc wołający scala go z odczytem. Zmiana od razu w bazie, w sieci po najbliższym wydaniu.
+        `etag` → `If-Match`: rozjazd = 409 z aktualną stroną, nie ciche nadpisanie."""
+        odp = self._wywolaj("PATCH", self._sites(site_id, f"pages/{urllib.parse.quote(page_id, safe='')}"),
+                            cialo=cialo, dodatkowe={"If-Match": etag} if etag else None)
+        return odp if isinstance(odp, dict) else {}
+
     def zatwierdz_strone(self, site_id: str, page_id: str) -> dict:
         """`POST …/pages/{p}/publikuj` — ZATWIERDZA wersję roboczą (wejdzie do najbliższego wydania)."""
         odp = self._wywolaj("POST", self._sites(site_id, f"pages/{urllib.parse.quote(page_id, safe='')}/publikuj"))
@@ -1153,6 +1292,39 @@ class Klient:
         pozycje = odp.get("pozycje") if isinstance(odp, dict) else None
         return [p for p in pozycje or [] if isinstance(p, dict)]
 
+    # ── członkostwo przez koordynatora (luka 23.12, ADVERTPR-1601; Kit 0.25.39) — super-klucz, `czlonkostwo.py` ──
+
+    def organizacje_superadmina(self) -> list[dict]:
+        """`GET /super-admin/tenants` — wszystkie Organizacje (uuid, slug, name). Tylko superadmin."""
+        wynik = self._wywolaj("GET", "super-admin/tenants")
+        return wynik if isinstance(wynik, list) else list((wynik or {}).get("items") or [])
+
+    def czlonkowie_superadmina(self, organizacja_uuid: str) -> list[dict]:
+        """`GET /super-admin/tenants/{uuid}/members` — skład Organizacji (także wyłączone członkostwa, `is_active`)."""
+        wynik = self._wywolaj("GET", f"super-admin/tenants/{organizacja_uuid}/members")
+        return list((wynik or {}).get("czlonkowie") or []) if isinstance(wynik, dict) else list(wynik or [])
+
+    def dodaj_czlonka(self, organizacja_uuid: str, email: str, rola: str) -> dict:
+        """`POST /super-admin/tenants/{uuid}/members` — konto istnieje; idempotentne (`created=false` = już był)."""
+        return self._wywolaj("POST", f"super-admin/tenants/{organizacja_uuid}/members",
+                             cialo={"email": email, "role": rola})
+
+    def zapros_do_organizacji(self, organizacja_uuid: str, email: str, rola: str) -> dict:
+        """`POST /super-admin/tenants/{uuid}/invitations` — nowy adres; SF wysyła e-mail, konto powstaje przy przyjęciu."""
+        return self._wywolaj("POST", f"super-admin/tenants/{organizacja_uuid}/invitations",
+                             cialo={"email": email, "role": rola})
+
+    def zaproszenia_organizacji(self, organizacja_id: int, *, wygasle: bool = False) -> list[dict]:
+        """`GET /tenants/{id}/invitations[?wygasle=true]` (SF-376) — zaproszenia w toku (+ wygasłe); `id` LICZBOWE.
+        Prawo: admin/owner tej Organizacji albo superadmin — Kit woła KLUCZEM OSOBISTYM (super-klucz tylko /super-admin)."""
+        odp = self._wywolaj("GET", f"tenants/{organizacja_id}/invitations" + ("?wygasle=true" if wygasle else ""))
+        return odp if isinstance(odp, list) else list((odp or {}).get("items") or [])
+
+    def ponow_zaproszenie(self, organizacja_id: int, zaproszenie_id: int) -> dict:
+        """`POST /tenants/{id}/invitations/{inv}/resend` — ponowna wysyłka (429 + Retry-After przy zbyt częstym)."""
+        odp = self._wywolaj("POST", f"tenants/{organizacja_id}/invitations/{zaproszenie_id}/resend")
+        return odp if isinstance(odp, dict) else {}
+
     def podepnij_konto_poczty(self, cialo: dict, *, super_admin: bool = False) -> dict:
         """SF-633: `POST /poczta/konta` z `owner_user_id` (owner/admin Organizacji) albo `POST /super-admin/poczta/konta`
         (superadmin, `organizacja_id` w ciele). Ciało niesie hasło — nie logować, nie drukować."""
@@ -1179,11 +1351,30 @@ class Klient:
         odp = self._wywolaj("POST", f"poczta/sprawy/{ticket_id}/szkic/akcept", cialo=cialo)
         return odp if isinstance(odp, dict) else {}
 
-    def wyslij_szkic_poczty(self, ticket_id: str, *, nr: int, klucz: str) -> dict:
-        """`POST …/szkic/wyslij` z `Idempotency-Key` — ponowione polecenie nie wyśle drugi raz tej samej wersji."""
+    def wyslij_szkic_poczty(self, ticket_id: str, *, nr: int, klucz: str, tresc: str | None = None) -> dict:
+        """`POST …/szkic/wyslij` z `Idempotency-Key` — ponowione polecenie nie wyśle drugi raz tej samej wersji.
+
+        SF-7 (0.25.60): mail do kontrahenta przechodzi przez bramkę obietnic. `tresc` = tekst szkicu (CLI ma go pod ręką);
+        bez niej Kit czyta aktywny szkic (`GET …/szkic`). Odczyt i analiza nigdy nie zatrzymują wysyłki."""
+        if self.bramka is not None and not tresc:
+            tresc = self._tresc_szkicu(ticket_id)
+        self._przed_wyjsciem("poczta", ticket_id, tresc, "external")
         odp = self._wywolaj("POST", f"poczta/sprawy/{ticket_id}/szkic/wyslij", cialo={"nr": nr},
                             dodatkowe={"Idempotency-Key": klucz})
-        return odp if isinstance(odp, dict) else {}
+        odp = odp if isinstance(odp, dict) else {}
+        self._po_wyjsciu("poczta", ticket_id, tresc, "external", odp)
+        return odp
+
+    def _tresc_szkicu(self, ticket_id: str) -> str | None:
+        """Tekst aktywnego szkicu poczty dla bramki; błąd = None i linia na stderr (fail-open)."""
+        try:
+            s = self.szkic_poczty(ticket_id) or {}
+            w = s.get("wersja") if isinstance(s.get("wersja"), dict) else {}
+            return w.get("tresc_text") or s.get("tresc_text") or None
+        except Exception as blad:                  # noqa: BLE001
+            import sys as _sys
+            print(f"bramka obietnic: treści szkicu nie odczytałem ({blad}) — mail idzie bez sprawdzenia", file=_sys.stderr)
+            return None
 
     def wpis_z_plikami(self, ticket_id: str, tresc: str | None, pliki: list,
                        *, widocznosc: str = "internal", rodzaj: str = "note") -> dict:
@@ -1207,6 +1398,7 @@ class Klient:
         # z dopiskiem „(i/n)” i jedno powiadomienie. Zwracamy PIERWSZY wpis (wołający pokazują jego id/adres),
         # a id wszystkich w `paczki`.
         paczki = multipart.podziel_na_paczki(gotowe)
+        self._przed_wyjsciem("wpis z plikami", ticket_id, tresc, widocznosc)
         wyniki = []
         for i, paczka in enumerate(paczki, start=1):
             dopisek = f" ({i}/{len(paczki)})" if len(paczki) > 1 else ""
@@ -1230,6 +1422,7 @@ class Klient:
         pierwszy = wyniki[0] if wyniki and isinstance(wyniki[0], dict) else {}
         if len(wyniki) > 1:
             pierwszy = {**pierwszy, "paczki": [w.get("id") for w in wyniki if isinstance(w, dict)]}
+        self._po_wyjsciu("wpis z plikami", ticket_id, tresc, widocznosc, pierwszy)
         return pierwszy
 
     def _wywolaj_surowo(self, metoda: str, sciezka: str, *, dane: bytes,
@@ -1275,9 +1468,12 @@ class Klient:
         rozjechałaby się przy pierwszej poprawce składni. Odmowa wraca jako `BladAPI` z kodem 422
         i ciałem `{"detail", "bledy": [...]}` — `bledy_raportu(blad)` wyciąga z niego listę.
         """
-        return self._wywolaj(
+        self._przed_wyjsciem("raport", ticket_id, tresc, widocznosc)
+        wynik = self._wywolaj(
             "POST", f"tickets/{ticket_id}/entries",
             cialo={"entry_type": "report", "styl": styl, "content": tresc, "visibility": widocznosc})
+        self._po_wyjsciu("raport", ticket_id, tresc, widocznosc, wynik)
+        return wynik
 
     def bloki_konsoli(self, ticket_id: str, *, tylko_otwarte: bool = True,
                       do_mnie: bool = False) -> dict | None:
@@ -1328,8 +1524,9 @@ class Klient:
             cialo["w_odpowiedzi_do"] = w_odpowiedzi_do
         if self.na_rzecz:
             cialo["na_rzecz"] = self.na_rzecz
+        self._przed_wyjsciem("odpowiedź" if rodzaj == "message" else "wpis", ticket_id, tresc, widocznosc)
         try:
-            return self._wywolaj("POST", f"tickets/{ticket_id}/entries", cialo=cialo)
+            wynik = self._wywolaj("POST", f"tickets/{ticket_id}/entries", cialo=cialo)
         except BladAPI as blad:
             # SF sprzed SF-170 odrzuca nieznane pole (`extra=forbid` → 422). Wpis jest ważniejszy
             # niż podpis: ponawiamy bez `na_rzecz` i przestajemy go wysyłać w tym procesie.
@@ -1337,8 +1534,11 @@ class Klient:
                     blad.szczegoly or str(blad)):
                 self.na_rzecz = None
                 cialo.pop("na_rzecz")
-                return self._wywolaj("POST", f"tickets/{ticket_id}/entries", cialo=cialo)
-            raise
+                wynik = self._wywolaj("POST", f"tickets/{ticket_id}/entries", cialo=cialo)
+            else:
+                raise
+        self._po_wyjsciu("odpowiedź" if rodzaj == "message" else "wpis", ticket_id, tresc, widocznosc, wynik)
+        return wynik
 
     # ── SKRZYNKA WIADOMOŚCI (ADVERTPR-812) ───────────────────────────────────
     #
@@ -1498,13 +1698,31 @@ class Klient:
 
     # ── widoczność wpisu (SF-449) ────────────────────────────────────────────
 
-    def zmien_widocznosc(self, timeline_id: str, poziom: str, *, powod: str | None = None) -> dict:
-        """`PATCH /timeline/entries/{id}/visibility` — UWAGA: id wiersza OSI, nie wpisu sprawy."""
+    def zmien_widocznosc(self, timeline_id: str, poziom: str, *, powod: str | None = None,
+                         ticket_id: str | None = None, entry_id: str | None = None) -> dict:
+        """`PATCH /timeline/entries/{id}/visibility` — UWAGA: id wiersza OSI, nie wpisu sprawy.
+
+        SF-7 (0.25.60): z `ticket_id` + `entry_id` i poziomem `external`/`public` wpis staje się wiadomością do kontrahenta,
+        więc jego treść (`GET …/entries/{id}`) przechodzi przez bramkę obietnic przed i po zmianie. Bez nich (np. wyrównanie
+        poziomu wpisu z plikami, który bramkę już przeszedł) — sama zmiana."""
+        tresc = None
+        sprawdzaj = self.bramka is not None and poziom in ("external", "public") and ticket_id and entry_id
+        if sprawdzaj:
+            try:
+                tresc = str(self.wpis_sprawy(ticket_id, entry_id).get("content") or "") or None
+            except (Exception, SystemExit) as blad:              # noqa: BLE001 — fail-open
+                import sys as _sys
+                print(f"bramka obietnic: treści wpisu nie odczytałem ({blad}) — zmiana idzie bez sprawdzenia",
+                      file=_sys.stderr)
+            self._przed_wyjsciem("zmiana widoczności", ticket_id, tresc, "external")
         cialo: dict = {"visibility": poziom}
         if powod:
             cialo["reason"] = powod[:500]
         wynik = self._wywolaj("PATCH", f"timeline/entries/{timeline_id}/visibility", cialo=cialo)
-        return wynik if isinstance(wynik, dict) else {}
+        wynik = wynik if isinstance(wynik, dict) else {}
+        if sprawdzaj:
+            self._po_wyjsciu("zmiana widoczności", ticket_id, tresc, "external", {"id": entry_id})
+        return wynik
 
     # ── taksonomia (tagi spraw) ──────────────────────────────────────────────
 
@@ -1608,6 +1826,27 @@ class Klient:
             return {"items": odp, "total": len(odp)}
         return odp if isinstance(odp, dict) else {"items": [], "total": 0}
 
+    def zadania_org(self, *, kind: str | None = None, assignee_kind: str | None = None, statusy=(),
+                    ticket_id: str | None = None, q: str | None = None, limit: int = 200, offset: int = 0) -> dict:
+        """`GET /tasks` z DOKŁADNIE podanymi filtrami — bez domyślnego `assignee_kind` (zadanie kit-sf-kit-zadania-org).
+        `zadania()`, `szukaj_zadan()` i `moje_zadania()` wysyłają `assignee_kind=agent` (kolejka wykonawcy) i tak zostaje;
+        widok całej Organizacji (decyzje ludzi + praca agentów) idzie tędy. Oddaje `{items, total, counts, …}`."""
+        pola: list = [("limit", max(1, min(int(limit), 200))), ("offset", max(0, int(offset)))]
+        for klucz, wartosc in (("kind", kind), ("assignee_kind", assignee_kind), ("ticket_id", ticket_id), ("q", q)):
+            if wartosc:
+                pola.append((klucz, wartosc))
+        pola += [("status", st) for st in statusy or ()]
+        odp = self._wywolaj("GET", "tasks?" + urllib.parse.urlencode(pola))
+        if isinstance(odp, list):
+            return {"items": odp, "total": len(odp), "counts": {}}
+        return odp if isinstance(odp, dict) else {"items": [], "total": 0, "counts": {}}
+
+    def uzupelnij_decyzje(self, task_id: str, cialo: dict) -> dict:
+        """`PATCH /tasks/{id}/decyzja` (tor SF-7, zadanie 2 borysa; nazwy pól z 1e22d736: `uzasadnienie`,
+        `oczekiwany_skutek`, `termin`, `zadania_wykonawcze` — schemat `DecyzjaUpdate`). Do wgrania trasy SF: `BrakTrasy`."""
+        wynik = self._wywolaj("PATCH", f"tasks/{urllib.parse.quote(task_id, safe='')}/decyzja", cialo=cialo)
+        return wynik if isinstance(wynik, dict) else {}
+
     def termin_zadania(self, task_id: str, deadline: str) -> dict:
         """`PATCH /tasks/{id}` `{deadline}` — termin zadania (także decyzji z bloku ACTION, tor SF-7)."""
         wynik = self._wywolaj("PATCH", f"tasks/{task_id}", cialo={"deadline": deadline})
@@ -1645,6 +1884,91 @@ class Klient:
                 return {"zadania": list(po_id.values()), "razem": len(po_id), "kompletne": True}
         return {"zadania": list(po_id.values()), "razem": razem if razem is not None else len(po_id),
                 "kompletne": False}
+
+    # ── rozliczenia P6 (`/billing/*`, SF-765/766, wariant A Agaty 26.12) ───────────────────────────────────
+    # Zapisy (klient, zestawienie, wystawienie, obligacje, Tpay) SF wpuszcza tylko superadminowi (`superadmin only`);
+    # odczyty pozycji, zestawień i wycen idą po RLS Organizacji z nagłówka. Kit niczego tu nie obchodzi.
+
+    def rozl_klienci(self) -> list[dict]:
+        odp = self._wywolaj("GET", "billing/customers")
+        return [k for k in odp if isinstance(k, dict)] if isinstance(odp, list) else []
+
+    def rozl_dodaj_klienta(self, cialo: dict) -> dict:
+        """`POST /billing/customers` — `kind` tenant_portal (w kontekście Organizacji KLIENTA) albo project."""
+        odp = self._wywolaj("POST", "billing/customers", cialo=cialo)
+        return odp if isinstance(odp, dict) else {}
+
+    def rozl_pozycje(self, *, okres: str | None = None) -> list[dict]:
+        q = f"?{urllib.parse.urlencode({'period': okres})}" if okres else ""
+        odp = self._wywolaj("GET", f"billing/items{q}")
+        return [k for k in odp if isinstance(k, dict)] if isinstance(odp, list) else []
+
+    def rozl_zestawienia(self, *, status: str | None = None, okres: str | None = None) -> list[dict]:
+        par = {k: v for k, v in (("status", status), ("period", okres)) if v}
+        odp = self._wywolaj("GET", "billing/statements" + (f"?{urllib.parse.urlencode(par)}" if par else ""))
+        return [k for k in odp if isinstance(k, dict)] if isinstance(odp, list) else []
+
+    def rozl_generuj(self, *, okres: str, projekt: str | None = None) -> dict:
+        cialo: dict = {"period": okres}
+        if projekt:
+            cialo["project_id"] = projekt
+        odp = self._wywolaj("POST", "billing/statements/generate", cialo=cialo)
+        return odp if isinstance(odp, dict) else {}
+
+    def rozl_wystaw(self, zestawienie_id: str) -> dict:
+        """`POST /billing/statements/{id}/issue` — draft → issued (powiadomienie klienta robi SF)."""
+        odp = self._wywolaj("POST", f"billing/statements/{urllib.parse.quote(zestawienie_id, safe='')}/issue", cialo={})
+        return odp if isinstance(odp, dict) else {}
+
+    def rozl_zobowiazania(self, *, status: str = "pending", po_terminie: bool = False) -> list[dict]:
+        par = {"status": status, "overdue": "true" if po_terminie else "false"}
+        odp = self._wywolaj("GET", f"billing/invoice-obligations?{urllib.parse.urlencode(par)}")
+        return [k for k in odp if isinstance(k, dict)] if isinstance(odp, list) else []
+
+    def tpay_konfig(self) -> dict:
+        odp = self._wywolaj("GET", "billing/tpay/config")
+        return odp if isinstance(odp, dict) else {}
+
+    def tpay_tryb(self, tryb: str) -> dict:
+        odp = self._wywolaj("PUT", "billing/tpay/config/mode", cialo={"mode": tryb})
+        return odp if isinstance(odp, dict) else {}
+
+    def tpay_test(self, srodowisko: str | None = None) -> dict:
+        odp = self._wywolaj("POST", "billing/tpay/config/test", cialo={"env": srodowisko} if srodowisko else {})
+        return odp if isinstance(odp, dict) else {}
+
+    def tpay_klucze(self, cialo: dict) -> dict:
+        """`PUT /billing/tpay/config/creds` — ciało niesie sekrety. Dziennik audytu zapisuje tylko metodę, ścieżkę
+        i kod (`audyt.Dziennik.zapisz` nie wypisuje ciała); odpowiedź SF to sam stan konfiguracji, bez sekretów."""
+        odp = self._wywolaj("PUT", "billing/tpay/config/creds", cialo=cialo)
+        return odp if isinstance(odp, dict) else {}
+
+    #: SF-755: powyżej tylu kodów zależności taniej przeczytać wszystkie zadania sprawy niż pytać o każdy kod.
+    KODOW_NAJWYZEJ = 5
+
+    def zadania_sprawy_dla_kodow(self, ticket_id: str, kody: list[str]) -> dict:
+        """`{zadania, razem, kompletne}` jak `zadania_sprawy_stronami`, ale tylko zadania, których TYTUŁ może nieść
+        któryś z `kody` — `GET /tasks?ticket_id=&q=<kod>` (SF ILIKE w tytule, `tasks/filtry.py`), po żądaniu na kod.
+
+        SF-755: sprawdzenie zależności („Zależy od: W4”) czytało CAŁĄ listę zadań sprawy (1420: 924 zadania z
+        treścią, 5 stron) co takt workera. Wynik jest NADZBIOREM potrzebnych (`%W4%` łapie też W40 i wzmianki) —
+        dokładne dopasowanie robi dalej `kolejka._kody_zadania`. Więcej niż `KODOW_NAJWYZEJ` kodów albo odpowiedź
+        przepełniona (więcej niż strona) → pełna lista, jak dotąd."""
+        kody = [k for k in dict.fromkeys(k.strip() for k in kody) if k]
+        if not kody or len(kody) > self.KODOW_NAJWYZEJ:
+            return self.zadania_sprawy_stronami(ticket_id)
+        po_id: dict[str, dict] = {}
+        for kod in kody:
+            odp = self._wywolaj("GET", "tasks?" + urllib.parse.urlencode(
+                {"ticket_id": ticket_id, "q": kod, "limit": self.ZADAN_NA_STRONE, "offset": 0}))
+            pozycje = (odp.get("items") or []) if isinstance(odp, dict) else (odp or [])
+            razem = odp.get("total") if isinstance(odp, dict) else None
+            if (razem is not None and int(razem) > len(pozycje)) or len(pozycje) >= self.ZADAN_NA_STRONE:
+                return self.zadania_sprawy_stronami(ticket_id)
+            for z in pozycje:
+                if isinstance(z, dict):
+                    po_id[str(z.get("id"))] = z
+        return {"zadania": list(po_id.values()), "razem": len(po_id), "kompletne": True}
 
     def feed_osoby(self, osoby: list[str], *, od: str, limit: int = 100) -> list[dict]:
         """`GET /timeline/feed?osoba=…&since=…` — wpisy osoby (autor albo przypisany) w TEJ Organizacji (0.20)."""
@@ -1748,6 +2072,12 @@ class Klient:
             cialo["estimated_hours"] = szacunek_h
         return self._wywolaj("POST", "tasks", cialo=cialo)
 
+    def relacje_bytu(self, typ: str, ident: str) -> list[dict]:
+        """`GET /relacje?byt=typ:uuid` (SF-399) — żywe relacje bytu w obu kierunkach: `{rodzaj, zrodlo, cel, kierunek}`;
+        drugi koniec poza prawem czytelnika = `dostepny: false`. Statusu drugiego końca SF tu NIE oddaje."""
+        odp = self._wywolaj("GET", "relacje?" + urllib.parse.urlencode({"byt": f"{typ}:{ident}"}))
+        return list((odp or {}).get("pozycje") or []) if isinstance(odp, dict) else list(odp or [])
+
     def relacja(self, *, zrodlo: tuple[str, str], cel: tuple[str, str], rodzaj: str) -> dict:
         """`POST /relacje` (SF-399): `zrodlo` <rodzaj> `cel`, np. zadanie A `blokuje` zadanie B (0.25, ADVERTPR-1506)."""
         return self._wywolaj("POST", "relacje", cialo={
@@ -1850,14 +2180,40 @@ class Klient:
 
     # ── kontekst sprawy dla wykonawcy (SF-38) ────────────────────────────────
 
-    def sprawa(self, ticket_id: str) -> dict:
+    def sprawa(self, ticket_id: str, *, ostatnie: int | None = None) -> dict:
         """Karta sprawy (`TicketOut`): opis + wpisy z załącznikami W ZAKRESIE TEGO KLUCZA.
 
         Filtr widoczności robi serwer (clearance klucza) — Kit nie decyduje, co wykonawca może
         przeczytać, tylko podaje dalej to, co SF mu wydał.
+
+        SF-755: `ostatnie=N` = kontrakt A (`?wpisy=ostatnie&limit=N`, N ≤ 200): N OSTATNICH widocznych wpisów
+        + `wpisy_strona {razem, zwrocono, kursor_wczesniej}`. Bez niego — komplet jak dotąd (karta 1601 = 422 KB);
+        tylko tam, gdzie wołający naprawdę potrzebuje całej osi (`--wszystkie`). Serwer bez kontraktu A parametr
+        pomija i oddaje komplet bez `wpisy_strona` — wynik dalej poprawny, tylko większy.
+        Karta pobrana przed chwilą po numerze (`sprawa_po_numerze`) wraca stąd bez drugiego żądania.
         """
-        odp = self._wywolaj("GET", f"tickets/{ticket_id}")
+        z_numeru = self._karta_po_numerze.pop(str(ticket_id), None)
+        if z_numeru and time.monotonic() - z_numeru[0] <= KARTA_PO_NUMERZE_S:
+            return z_numeru[1]
+        sciezka = f"tickets/{ticket_id}"
+        if ostatnie is not None:
+            sciezka += f"?wpisy=ostatnie&limit={max(1, min(int(ostatnie), OKNO_KARTY_MAX))}"
+        odp = self._wywolaj("GET", sciezka)
         return odp if isinstance(odp, dict) else {}
+
+    def zalaczniki_sprawy(self, ticket_id: str) -> list[dict] | None:
+        """`GET /tickets/{id}/zalaczniki` (SF-755 kontrakt A) — załączniki CAŁEJ sprawy bez treści wpisów.
+
+        Lista pozycji albo `None`, gdy serwer tej trasy nie ma (404 — wołający wraca do pełnej karty)."""
+        try:
+            odp = self._wywolaj("GET", f"tickets/{ticket_id}/zalaczniki")
+        except BladAPI as blad:
+            if getattr(blad, "kod", None) == 404:
+                return None
+            raise
+        if isinstance(odp, dict):
+            return [p for p in odp.get("pozycje") or [] if isinstance(p, dict)]
+        return [p for p in odp or [] if isinstance(p, dict)] if isinstance(odp, list) else None
 
     def sprawa_po_numerze(self, numer: str) -> dict:
         """Karta sprawy po numerze z prefiksem (`GET /tickets/by-number/FM-12`, ADVERTPR-792) — 0.25.3, AU-1 pkt 19.
@@ -1865,6 +2221,10 @@ class Klient:
         Widzi każdy rodzaj sprawy (leady, czaty, szkice), których domyślna lista nie oddaje. 404 = nie ma
         (także cudzy prefiks) albo serwer bez tej trasy — wołający wtedy wraca do szukania przez listę."""
         odp = self._wywolaj("GET", f"tickets/by-number/{urllib.parse.quote(numer, safe='')}")
+        if isinstance(odp, dict) and odp.get("id"):
+            # SF-755: trasa po numerze oddaje PEŁNĄ kartę — następne `sprawa(id)` w tym procesie dostaje ją stąd.
+            self._karta_po_numerze[str(odp["id"])] = (time.monotonic(), odp)
+            self.numery[numer.upper()] = str(odp["id"])
         return odp if isinstance(odp, dict) else {}
 
     def pobierz_zalacznik(self, attachment_id: str, cel, *, limit_bajtow: int) -> int:
@@ -1924,6 +2284,11 @@ class Klient:
         """
         klon = type(self)(baza=self.baza, klucz=self._klucz, organizacja=organizacja)
         klon.dziennik = self.dziennik
+        klon.bramka = self.bramka
+        klon.bramka_w_tle = getattr(self, "bramka_w_tle", True)
+        klon.tozsamosc_odpowiedz = getattr(self, "tozsamosc_odpowiedz", None)
+        klon.termin_konca = getattr(self, "termin_konca", None)
+        klon.slad_czasu = getattr(self, "slad_czasu", None)
         return klon
 
     # ── flow odpowiedzi i publikacji ze zgodą (SF-51, ADVERTPR-948) ───────────
@@ -1996,8 +2361,13 @@ class Klient:
         widać, jest tym, co naprawdę przejdzie. Kit ma prawo na tym polegać przy ukrywaniu
         poleceń; nie ma prawa polegać na tym przy decyzjach o bezpieczeństwie — te zapadają
         po stronie serwera i tak.
+
+        0.25.49: odpowiedź zostaje w `self.tozsamosc_odpowiedz` — bramka obietnic korzysta z niej zamiast pytać drugi raz.
         """
-        return self._wywolaj("GET", "me")
+        wynik = self._wywolaj("GET", "me")
+        if isinstance(wynik, dict):
+            self.tozsamosc_odpowiedz = wynik
+        return wynik
 
     def odnow_klucz(self, key_id: str) -> dict:
         """`POST /me/api-keys/{id}/odnow` — nowy sekret dla klucza, którym właśnie mówimy.

@@ -29,9 +29,9 @@ from sf_kit.api import BladAPI, Klient  # noqa: E402
 MG = "aaaaaaaa-1111-4222-8333-444444444444"
 WAW = "bbbbbbbb-1111-4222-8333-444444444444"
 LDZ = "cccccccc-1111-4222-8333-444444444444"
-STRONY = [{"id": MG, "slug": "mgplaza", "nazwa": "MG Plaza", "domena": "mgplaza.pl"},
-          {"id": WAW, "slug": "mgplazawarszawa", "nazwa": "MG Plaza Warszawa", "domena": "https://www.mgplazawarszawa.pl"},
-          {"id": LDZ, "slug": "mgplazalodz", "nazwa": "MG Plaza", "domena": None}]
+STRONY = [{"id": MG, "slug": "plaza", "nazwa": "Salon Plaza", "domena": "salon-plaza.test"},
+          {"id": WAW, "slug": "plazawarszawa", "nazwa": "Salon Plaza Warszawa", "domena": "https://www.salon-plaza-warszawa.test"},
+          {"id": LDZ, "slug": "plazalodz", "nazwa": "Salon Plaza", "domena": None}]
 
 
 def klient_z(wywolania: list, *, blad: BladAPI | None = None, kompletna: bool = True) -> Klient:
@@ -53,8 +53,8 @@ def klient_z(wywolania: list, *, blad: BladAPI | None = None, kompletna: bool = 
 
 
 def uruchom(argv, klient):
-    args = cli.zbuduj_parser().parse_args(["--org", "mg-plaza", *argv])
-    org = SimpleNamespace(slug="mg-plaza", uuid="org-uuid", nazwa="MG Plaza")
+    args = cli.zbuduj_parser().parse_args(["--org", "moja-org", *argv])
+    org = SimpleNamespace(slug="moja-org", uuid="org-uuid", nazwa="Salon Plaza")
     out, err = io.StringIO(), io.StringIO()
     with mock.patch.object(cli.konfiguracja, "wczytaj", return_value=SimpleNamespace()), \
             mock.patch.object(cli, "_klient_i_organizacja", return_value=(klient, org)), \
@@ -70,7 +70,7 @@ def zapisy(wywolania):
 class TestZgodyZaloz(unittest.TestCase):
     def test_pusta(self):
         w = []
-        kod, out, _ = uruchom(["zgody-zaloz", "mgplazawarszawa.pl", "--tak"], klient_z(w, kompletna=False))
+        kod, out, _ = uruchom(["zgody-zaloz", "salon-plaza-warszawa.test", "--tak"], klient_z(w, kompletna=False))
         self.assertEqual(kod, 0)
         self.assertEqual(zapisy(w), [("POST", f"sites/{WAW}/zgody", None)])
         self.assertIn("(domyślna SF", out)
@@ -78,24 +78,24 @@ class TestZgodyZaloz(unittest.TestCase):
 
     def test_kopia_domyslnie_bez_narzedzi(self):
         w = []
-        kod, out, _ = uruchom(["zgody-zaloz", "https://mgplazawarszawa.pl/kontakt", "--z", "mgplaza.pl", "--tak"], klient_z(w))
+        kod, out, _ = uruchom(["zgody-zaloz", "https://salon-plaza-warszawa.test/kontakt", "--z", "salon-plaza.test", "--tak"], klient_z(w))
         self.assertEqual(kod, 0)
         self.assertEqual(zapisy(w), [("POST", f"sites/{WAW}/zgody/konfiguracja",
                                       {"z_serwisu": MG, "z_narzedziami": False})])
-        self.assertIn("kopia z MG Plaza bez narzędzi", out)
+        self.assertIn("kopia z Salon Plaza bez narzędzi", out)
         self.assertIn("nie skopiowaliśmy ich ze wzoru", out)
 
     def test_kopia_z_narzedziami(self):
         w = []
-        kod, _, _ = uruchom(["zgody-zaloz", WAW, "--z", "mgplaza", "--z-narzedziami", "--tak"], klient_z(w))
+        kod, _, _ = uruchom(["zgody-zaloz", WAW, "--z", "plaza", "--z-narzedziami", "--tak"], klient_z(w))
         self.assertEqual(kod, 0)
         self.assertEqual(zapisy(w)[0][2], {"z_serwisu": MG, "z_narzedziami": True})
 
     def test_zle_wskazania_bez_zapisu(self):
         for argv, oczekiwany in ((["zgody-zaloz", "nie-ma.pl"], 1),
-                                 (["zgody-zaloz", "MG Plaza"], 1),            # dwie strony o tej nazwie
+                                 (["zgody-zaloz", "Salon Plaza"], 1),            # dwie strony o tej nazwie
                                  (["zgody-zaloz", WAW, "--z", "nie-ma.pl"], 1),
-                                 (["zgody-zaloz", WAW, "--z", "mgplazawarszawa"], 2)):
+                                 (["zgody-zaloz", WAW, "--z", "plazawarszawa"], 2)):
             w = []
             kod, _, err = uruchom(argv, klient_z(w))
             self.assertEqual(kod, oczekiwany, argv)
@@ -124,16 +124,16 @@ class TestZgodyZaloz(unittest.TestCase):
     def test_bez_tak_tylko_plan_zero_zapisu(self):
         """Decyzja koordynatora 25.12 (bramka 0.25.26): zmiana na żywej stronie klienta wymaga akceptu Damiana."""
         w = []
-        kod, out, _ = uruchom(["zgody-zaloz", "mgplazawarszawa.pl"], klient_z(w))
+        kod, out, _ = uruchom(["zgody-zaloz", "salon-plaza-warszawa.test"], klient_z(w))
         self.assertEqual(kod, 0)
         self.assertEqual(zapisy(w), [])
-        for fraza in ("PLAN (nic nie zmieniłem)", "MG Plaza Warszawa", "mg-plaza", "domyślna SF",
+        for fraza in ("PLAN (nic nie zmieniłem)", "Salon Plaza Warszawa", "moja-org", "domyślna SF",
                       "wymaga akceptu Damiana", "--tak"):
             self.assertIn(fraza, out)
 
     def test_bez_tak_json_plan(self):
         w = []
-        kod, out, _ = uruchom(["zgody-zaloz", WAW, "--z", "mgplaza.pl", "--json"], klient_z(w))
+        kod, out, _ = uruchom(["zgody-zaloz", WAW, "--z", "salon-plaza.test", "--json"], klient_z(w))
         self.assertEqual((kod, zapisy(w)), (0, []))
         plan = json.loads(out)
         self.assertEqual((plan["wykonano"], plan["serwis_id"], plan["trasa"]),

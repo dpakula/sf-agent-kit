@@ -109,9 +109,9 @@ class TestPomoc(unittest.TestCase):
                       "**brak, także na gałęziach**", "ten serwer SF nie zna trasy"):
             self.assertIn(fraza, tekst, fraza)
         caly = " ".join(Path(cli.__file__).resolve().parent.parent.joinpath("AGENT.md").read_text().split())
-        self.assertIn("**To zmiana na żywej stronie klienta: wymaga akceptu Damiana (wpis na sprawie).**", caly)
-        for fraza in ("trasy `/organizacja/organizator*` nie są jeszcze na PROD", "`borys/sf670-pomiar-zachowanie`",
-                      "trasy nie ma na PROD — działa droga zapasowa", "`borys/sf633-poczta-konto-dla-prod`"):
+        self.assertIn("**To zmiana na żywej stronie klienta: wymaga akceptu właściciela (wpis na sprawie).**", caly)
+        for fraza in ("trasy `/organizacja/organizator*` nie są jeszcze na PROD", "gałąź SF",
+                      "trasy nie ma na PROD — działa droga zapasowa"):
             self.assertIn(fraza, caly, fraza)
 
 

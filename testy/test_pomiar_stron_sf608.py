@@ -4,7 +4,7 @@ v1.1.0 (15.12.2026) - APro Agents / borys-sf · SF-670: piąta trasa (`zachowani
 v1.0.0 (01.12.2026) - APro Agents / borys-sf
 
 CZEGO PILNUJĄ
-· strona znajdowana po domenie (z `www.`, protokołem, ścieżką), id, slugu i DOKŁADNEJ nazwie; „baic” nie łapie czterech salonów;
+· strona znajdowana po domenie (z `www.`, protokołem, ścieżką), id, slugu i DOKŁADNEJ nazwie; „auto” nie łapie czterech salonów;
 · cztery trasy (szereg, kampanie, dziennik, zgody/statystyki) z tym samym oknem; zgody dostają `dni` ≤ 90 z uwagą;
 · polecenie wysyła WYŁĄCZNIE GET (Kit tylko czyta);
 · wynik ma kształt `pomiar-DATA.json` (wersja, zebrano, od, do, serwisy[id, slug, nazwa, domena, 4 części], meta, leady, uwagi);
@@ -32,8 +32,8 @@ from sf_kit.api import BladAPI, Klient, ZlyKlucz  # noqa: E402
 K = "11111111-2222-4333-8444-555555555555"
 L = "66666666-7777-4888-9999-000000000000"
 STRONY = [
-    {"id": K, "slug": "baic-kielce", "nazwa": "BAIC Kielce", "domena": "https://www.baic-kielce.pl/"},
-    {"id": L, "slug": "baic-lublin", "nazwa": "BAIC Lublin", "domena": "baic-lublin.pl"},
+    {"id": K, "slug": "auto-kielce", "nazwa": "Auto Kielce", "domena": "https://www.auto-kielce.test/"},
+    {"id": L, "slug": "auto-lublin", "nazwa": "Auto Lublin", "domena": "auto-lublin.test"},
 ]
 SZEREG = {"serwis": {"id": K}, "od": "2026-11-01", "do": "2026-11-30", "pomiar_wlasny": True, "pomiar_od": "2026-11-05",
           "dzienne": [{"dzien": "2026-11-05", "urzadzenie": "mobile", "wejscia": 10}], "cele": [], "leady_dzienne": [],
@@ -43,7 +43,7 @@ KAMPANIE = {"kampanie": [{"kampania": "zima", "wejscia": 4}, {"kampania": "zima"
 DZIENNIK = {"od": "2026-11-01", "do": "2026-11-30", "pozycje": [
     {"id": "a", "kiedy": "2026-11-20T10:00:00+00:00", "rodzaj": "zgody", "tytul": "Zmiana banera",
      "opis": "zmienił dariusz@dpakula.pl", "kto": "Damian Pakuła <damian@dpakula.pl>",
-     "zmiany": {"kontakt": {"bylo": "biuro@baic-kielce.pl", "jest": "salon@baic-kielce.pl"}}, "zrodlo": "os"},
+     "zmiany": {"kontakt": {"bylo": "biuro@auto-kielce.test", "jest": "salon@auto-kielce.test"}}, "zrodlo": "os"},
     {"id": "b", "kiedy": "2026-11-10T10:00:00+00:00", "rodzaj": "publikacja", "tytul": "Publikacja serwisu",
      "kto": "agata@dpakula.pl", "zlecil_id": "99999999-0000-4000-8000-000000000000", "zrodlo": "publikacja"}]}
 ZGODY = {"dni": 31, "dzienne": [], "razem": [{"urzadzenie": "mobile", "decyzje": 5, "marketing": 2, "analityka": 3,
@@ -87,18 +87,18 @@ def odpowiedzi(**zmiany):
 
 class TestWyborStrony(unittest.TestCase):
     def test_domena_w_kazdym_zapisie(self):
-        for w in ("baic-kielce.pl", "https://www.Baic-Kielce.pl/oferta?x=1", "www.baic-kielce.pl", K, "baic-kielce",
-                  "bAIC kielce"):
+        for w in ("auto-kielce.test", "https://www.Auto-Kielce.test/oferta?x=1", "www.auto-kielce.test", K, "auto-kielce",
+                  "aUTO kielce"):
             trafione, brak = pomiar_stron.wybierz_strony(STRONY, [w])
             self.assertEqual(([s["id"] for s in trafione], brak), ([K], []), w)
 
     def test_fragment_nazwy_nie_lapie_wielu(self):
-        self.assertEqual(pomiar_stron.wybierz_strony(STRONY, ["baic"]), ([], ["baic"]))
+        self.assertEqual(pomiar_stron.wybierz_strony(STRONY, ["auto"]), ([], ["auto"]))
 
     def test_kolejnosc_bez_dubli_i_brakujace(self):
-        trafione, brak = pomiar_stron.wybierz_strony(STRONY, ["baic-lublin.pl", "baic-kielce.pl", K, "baic-radom.pl"])
+        trafione, brak = pomiar_stron.wybierz_strony(STRONY, ["auto-lublin.test", "auto-kielce.test", K, "auto-radom.test"])
         self.assertEqual([s["id"] for s in trafione], [L, K])
-        self.assertEqual(brak, ["baic-radom.pl"])
+        self.assertEqual(brak, ["auto-radom.test"])
 
     def test_czysta_domena(self):
         self.assertEqual(pomiar_stron.czysta_domena("HTTP://WWW.a.pl:8080/x"), "a.pl")
@@ -150,7 +150,7 @@ class TestBezAdresow(unittest.TestCase):
 class TestPolecenie(unittest.TestCase):
     def test_pelny_wynik_tylko_get_bez_adresow(self):
         wywolania: list = []
-        kod, out, _ = uruchom(["pomiar-stron", "www.baic-kielce.pl", "--od", "2026-11-01", "--do", "2026-11-30",
+        kod, out, _ = uruchom(["pomiar-stron", "www.auto-kielce.test", "--od", "2026-11-01", "--do", "2026-11-30",
                                "--json"], klient_z(odpowiedzi(), wywolania))
         self.assertEqual(kod, 0)
         self.assertEqual({m for m, _ in wywolania}, {"GET"})
@@ -160,13 +160,13 @@ class TestPolecenie(unittest.TestCase):
         self.assertEqual((dane["wersja"], dane["od"], dane["do"], dane["meta"], dane["leady"]),
                          ("zbieracz-1.0.0", "2026-11-01", "2026-11-30", [], []))
         s = dane["serwisy"][0]
-        self.assertEqual((s["id"], s["slug"], s["nazwa"], s["domena"]), (K, "baic-kielce", "BAIC Kielce", "baic-kielce.pl"))
+        self.assertEqual((s["id"], s["slug"], s["nazwa"], s["domena"]), (K, "auto-kielce", "Auto Kielce", "auto-kielce.test"))
         self.assertEqual(s["szereg"]["razem"]["wejscia"], 10)
         self.assertEqual(len(s["dziennik"]["pozycje"]), 2)
         self.assertNotIn("@", out)
 
     def test_dziennik_403_to_blad_czesci_i_kod_3(self):
-        kod, out, _ = uruchom(["pomiar", "baic-kielce.pl", "baic-lublin.pl", "--json"],
+        kod, out, _ = uruchom(["pomiar", "auto-kielce.test", "auto-lublin.test", "--json"],
                               klient_z(odpowiedzi(**{"/dziennik": BladAPI("x", kod=403)}), []))
         self.assertEqual(kod, 3)
         dane = json.loads(out)
@@ -175,7 +175,7 @@ class TestPolecenie(unittest.TestCase):
         self.assertTrue(any("pages:write" in u for u in dane["uwagi"]))
 
     def test_podsumowanie_w_terminalu(self):
-        kod, out, _ = uruchom(["pomiar-stron", "baic-kielce.pl", "--od", "2026-11-01"], klient_z(odpowiedzi(), []))
+        kod, out, _ = uruchom(["pomiar-stron", "auto-kielce.test", "--od", "2026-11-01"], klient_z(odpowiedzi(), []))
         self.assertEqual(kod, 0)
         self.assertIn("wejścia 10", out)
         self.assertIn("kampanie: 2 — zima (7 wejść), (bez kampanii) (1 wejście)", out)
@@ -185,7 +185,7 @@ class TestPolecenie(unittest.TestCase):
 
     def test_zapis_do_katalogu(self):
         with tempfile.TemporaryDirectory() as kat:
-            kod, _, err = uruchom(["pomiar-stron", "baic-kielce.pl", "--do", "2026-11-30", "--zapisz", kat + "/"],
+            kod, _, err = uruchom(["pomiar-stron", "auto-kielce.test", "--do", "2026-11-30", "--zapisz", kat + "/"],
                                   klient_z(odpowiedzi(), []))
             plik = Path(kat) / "pomiar-2026-11-30.json"
             self.assertEqual(kod, 0)
@@ -196,22 +196,22 @@ class TestPolecenie(unittest.TestCase):
     def test_bez_strony_lista(self):
         kod, out, _ = uruchom(["pomiar-stron"], klient_z(odpowiedzi(), []))
         self.assertEqual(kod, 0)
-        self.assertIn("baic-kielce.pl\tBAIC Kielce", out)
+        self.assertIn("auto-kielce.test\tAuto Kielce", out)
         self.assertIn("2 strony.", out)
 
     def test_nieznana_strona_kod_1(self):
-        kod, _, err = uruchom(["pomiar-stron", "baic-radom.pl"], klient_z(odpowiedzi(), []))
+        kod, _, err = uruchom(["pomiar-stron", "auto-radom.test"], klient_z(odpowiedzi(), []))
         self.assertEqual(kod, 1)
-        self.assertIn("baic-radom.pl", err)
+        self.assertIn("auto-radom.test", err)
 
     def test_zly_klucz_kod_1(self):
-        kod, _, _ = uruchom(["pomiar-stron", "baic-kielce.pl"],
+        kod, _, _ = uruchom(["pomiar-stron", "auto-kielce.test"],
                             klient_z(odpowiedzi(**{"/szereg": ZlyKlucz("klucz", kod=401)}), []))
         self.assertEqual(kod, 1)
 
     def test_zla_data_bez_zapytania(self):
         wywolania: list = []
-        kod, _, err = uruchom(["pomiar-stron", "baic-kielce.pl", "--od", "1.11.2026"], klient_z(odpowiedzi(), wywolania))
+        kod, _, err = uruchom(["pomiar-stron", "auto-kielce.test", "--od", "1.11.2026"], klient_z(odpowiedzi(), wywolania))
         self.assertEqual((kod, wywolania), (2, []))
         self.assertIn("RRRR-MM-DD", err)
 

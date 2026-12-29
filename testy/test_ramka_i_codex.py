@@ -187,9 +187,20 @@ class TestWolanieCodexa(unittest.TestCase):
         """W repozytorium zmiany Codexa da się cofnąć — niech ta ochrona zostanie."""
         wykonawca = WykonawcaCodex()
         wykonawca._flagi = ()
-        korzen = str(Path(__file__).resolve().parents[1])
-        self.assertTrue(_w_repozytorium_git(korzen), "Kit sam jest repozytorium git")
-        self.assertNotIn("--skip-git-repo-check", self._zlap(wykonawca, katalog=korzen))
+        # 0.25.44: własne repozytorium w katalogu tymczasowym — NIE katalog Kita. Bramka watchera testuje kopię
+        # rozpakowaną bez `.git`, a wtedy „Kit sam jest repozytorium” było fałszem i test czerwieniał na Linuksie
+        # od 0.25.38 (odtworzone: kopia bez `.git` → FAIL). Sprawdzamy też podkatalog i `.git` jako PLIK (worktree).
+        import tempfile
+        with tempfile.TemporaryDirectory() as tymczasowy:
+            repo = Path(tymczasowy) / "repo"
+            (repo / ".git").mkdir(parents=True)
+            (repo / "podkatalog").mkdir()
+            worktree = Path(tymczasowy) / "worktree"
+            worktree.mkdir()
+            (worktree / ".git").write_text("gitdir: /gdzies/indziej\n", encoding="utf-8")
+            for katalog in (repo, repo / "podkatalog", worktree):
+                self.assertTrue(_w_repozytorium_git(str(katalog)), f"{katalog} jest w repozytorium git")
+                self.assertNotIn("--skip-git-repo-check", self._zlap(wykonawca, katalog=str(katalog)))
 
     def test_prompt_idzie_wejsciem_a_nie_argumentem(self):
         """Treść zadania w `argv` widzi każdy przez `ps` — ta sama zasada, co przy kluczu."""
@@ -368,26 +379,33 @@ class TestOchronaRepozytorium(unittest.TestCase):
     """
 
     def test_init_instaluje_hak_w_repozytorium(self):
+        import os
         import shutil
         import subprocess
         import tempfile
 
         korzen = Path(__file__).resolve().parents[1]
+        # 0.25.44: `git` z pełnej ścieżki, a jego katalog w PATH podprocesu — na maszynie bramki git nie musi leżeć
+        # w /usr/bin (np. /usr/local/bin); czyste środowisko bez pęku zostaje.
+        git = shutil.which("git")
+        if not git:
+            self.skipTest("brak programu git na tej maszynie")
+        sciezka = os.pathsep.join(dict.fromkeys([os.path.dirname(git), "/usr/bin", "/bin"]))
         with tempfile.TemporaryDirectory() as tymczasowy:
             kopia = Path(tymczasowy) / "kit"
             # `.git` WYKLUCZONY: kopiowanie go przeniosłoby razem z repozytorium hak,
             # który jest tu przedmiotem badania — test zaczynałby od stanu końcowego.
             shutil.copytree(korzen, kopia,
                             ignore=shutil.ignore_patterns("__pycache__", ".git"))
-            subprocess.run(["git", "init", "-q"], cwd=kopia, check=True,
-                           env={"PATH": "/usr/bin:/bin", "SF_KIT_BEZ_PEKU": "1", "HOME": tymczasowy})
+            subprocess.run([git, "init", "-q"], cwd=kopia, check=True,
+                           env={"PATH": sciezka, "SF_KIT_BEZ_PEKU": "1", "HOME": tymczasowy})
             hak = kopia / ".git" / "hooks" / "pre-commit"
             self.assertFalse(hak.exists(), "świeże repozytorium nie ma jeszcze haka")
 
             wynik = subprocess.run(
                 ["bash", str(kopia / "hooks" / "install.sh")], cwd=kopia,
                 capture_output=True, text=True,
-                env={"PATH": "/usr/bin:/bin", "SF_KIT_BEZ_PEKU": "1", "HOME": tymczasowy})
+                env={"PATH": sciezka, "SF_KIT_BEZ_PEKU": "1", "HOME": tymczasowy})
 
             self.assertEqual(wynik.returncode, 0, wynik.stderr)
             self.assertTrue(hak.exists(), "hak nie został zainstalowany")

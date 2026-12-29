@@ -1,5 +1,5 @@
 <!-- sf-kit:kimi:start — sekcję zapisuje `sf-kit init --kimi`; zmiany w niej nadpisze -->
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.31; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.70; nie edytuj ręcznie -->
 
 ## SalesForge przez SF Kit
 Pracujesz w SalesForge (SF) WYŁĄCZNIE poleceniami `sf-kit` w terminalu — nigdy surowym `curl` z kluczem. Uprawnienia ma klucz; odmowę (403) przekaż człowiekowi, nie obchodź jej.
@@ -16,7 +16,7 @@ Pracujesz w SalesForge (SF) WYŁĄCZNIE poleceniami `sf-kit` w terminalu — nig
 | `/skill:sf-leads` | `/skill:sf-leady` | `sf-kit leady` | Zakładka Leady: lista albo karta leada ze stanem przekazania do CRM |
 | `/skill:sf-site-metrics` | `/skill:sf-pomiar-stron` | `sf-kit pomiar-stron` | Pomiar stron: dzienny szereg, kampanie, dziennik zmian i statystyki zgód (kształt pomiar-DATA.json) |
 | `/skill:sf-sites` | `/skill:sf-strony` | `sf-kit strony` | Moduł Stron: odczyt, zapis treści, zatwierdzenie i wydanie ze śladem w sprawie, ustawienia (zgody, analityka, nawigacja, manifest) |
-| `/skill:sf-chat-conversations` | `/skill:sf-rozmowy` | `sf-kit rozmowy` | Rozmowy z czatu Radziborza na stronie i stan konta czatu (podpięcie, ostatnie zdarzenie) — nie okno koordynatora |
+| `/skill:sf-chat-conversations` | `/skill:sf-rozmowy` | `sf-kit rozmowy` | Rozmowy z czatu na stronie i stan konta czatu (podpięcie, ostatnie zdarzenie) — nie okno koordynatora |
 | `/skill:sf-work-log` | `/skill:sf-dziennik` | `sf-kit dziennik` | Dziennik pracy agenta dziś: praca, czekanie, przestój i zadania (czytnik floty wskazany jawnie) |
 | `/skill:sf-vehicle-stock` | `/skill:sf-pojazdy` | `sf-kit pojazdy` | Stok aut z CRM dealera serwisu (od ręki, w drodze, rezerwacje): filtry i agregaty, bez VIN i danych klientów |
 | `/skill:sf-data-sources` | `/skill:sf-zrodla` | `sf-kit zrodla` | Źródła danych (reklamy): kampanie z leadami SF, dane dzienne, podział kampania→zestaw→reklama, przebiegi |

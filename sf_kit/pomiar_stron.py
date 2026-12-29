@@ -53,7 +53,7 @@ class ZleWejscie(ValueError):
 
 
 def czysta_domena(tekst: str | None) -> str:
-    """`https://www.Baic-Kielce.pl/oferta?x=1` → `baic-kielce.pl` (jak `czysta()` w zbieraczu)."""
+    """`https://www.Auto-Kielce.test/oferta?x=1` → `auto-kielce.test` (jak `czysta()` w zbieraczu)."""
     t = (tekst or "").strip().lower()
     t = re.sub(r"^[a-z][a-z0-9+.-]*://", "", t)
     t = re.sub(r"^www\.", "", t)
@@ -94,7 +94,7 @@ def wybierz_strony(strony: list[dict], wskazane: list[str]) -> tuple[list[dict],
     """Strony z listy `/sites` pasujące do wskazań (id, domena, adres z http, slug, nazwa). Kolejność wskazań.
 
     Zwraca (trafione bez dubli, wskazania bez trafienia). Domena porównywana po `czysta_domena` po obu stronach,
-    więc `www.`, protokół i ścieżka nie przeszkadzają. Nazwa tylko dokładna (bez wielkości liter) — „baic” nie może
+    więc `www.`, protokół i ścieżka nie przeszkadzają. Nazwa tylko dokładna (bez wielkości liter) — „auto” nie może
     po cichu złapać czterech salonów.
     """
     trafione: list[dict] = []
@@ -109,6 +109,10 @@ def wybierz_strony(strony: list[dict], wskazane: list[str]) -> tuple[list[dict],
         pasujace = [s for s in strony
                     if str(s.get("id", "")).lower() == mala
                     or (dom and czysta_domena(s.get("domena")) == dom)
+                    # SF-760 (dariusz, Przykład): `domena` bywa pusta — adres serwisu jest w `publikacja_base`,
+                    # a slug to domena bez końcówki (`przykladsalonik.pl` → `przykladsalonik`).
+                    or (dom and czysta_domena(s.get("publikacja_base")) == dom)
+                    or (dom and "." in dom and s.get("slug") and str(s["slug"]).lower() == dom.split(".")[0])
                     or (s.get("slug") and str(s["slug"]).lower() == mala)
                     or (s.get("nazwa") and str(s["nazwa"]).strip().lower() == mala)]
         if not pasujace:

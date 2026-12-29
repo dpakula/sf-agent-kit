@@ -31,7 +31,11 @@ AKCJE = {
 }
 
 #: Etap B (zapis). `True` = wymaga `--sprawa` (Q1 b, decyzja Agaty 24.12 14:00: publikacja, cofnięcie, wycofanie).
-ZAPISY = {"zatwierdz": False, "przywroc": False, "wydaj": True, "przywroc-wydanie": True, "wycofaj": True}
+ZAPISY = {"zatwierdz": False, "przywroc": False, "meta": False, "wydaj": True, "przywroc-wydanie": True,
+          "wycofaj": True}
+#: SF-760 cz. 2: klucz opisu strony w `meta` (SF `OPIS_META_STRONY`: „`opis`, `noindex`, `og_title`…”; builder bierze
+#: `strona.opis` do `description` i JSON-LD).
+KLUCZ_OPISU = "opis"
 #: Zapis z pliku przez `tresc --z` też jest zapisem (bez `--sprawa`: strona w sieci się nie zmienia).
 STATUSY_KONCOWE = ("gotowa", "blad", "wycofana", "zaplanowana", "zastapiona")
 
@@ -145,7 +149,18 @@ class ZleWejscie(ValueError):
 def znajdz_serwis(serwisy: list[dict], wskazanie: str) -> dict:
     trafione, _ = pomiar_stron.wybierz_strony(serwisy, [wskazanie])
     if not trafione:
-        raise ZleWejscie(f"Nie znalazłem serwisu „{wskazanie}” w tej Organizacji. Lista: sf-kit strony")
+        # SF-760: podpowiedź najbliższego dopasowania (slug, domena) zamiast samego „nie znalazłem”.
+        import difflib
+        klucz = pomiar_stron.czysta_domena(wskazanie) or (wskazanie or "").strip().lower()
+        kandydaci = {}
+        for s in serwisy:
+            for w in (s.get("slug"), pomiar_stron.czysta_domena(s.get("domena")),
+                      pomiar_stron.czysta_domena(s.get("publikacja_base"))):
+                if w:
+                    kandydaci[str(w).lower()] = s.get("slug")
+        blisko = difflib.get_close_matches(klucz, list(kandydaci), n=1, cutoff=0.6)
+        podp = f" Czy chodzi o „{kandydaci[blisko[0]]}”?" if blisko else ""
+        raise ZleWejscie(f"Nie znalazłem serwisu „{wskazanie}” w tej Organizacji.{podp} Lista: sf-kit strony")
     if len(trafione) > 1:
         raise ZleWejscie(f"„{wskazanie}” pasuje do {len(trafione)} serwisów — podaj slug albo id.")
     return trafione[0]
@@ -418,3 +433,38 @@ def tresc_sladu_ustawien(*, akcja: str, serwis: dict, org: str, cialo: dict | No
         "", "**Jak cofnąć**", f"- {cofniecie}",
         f"- Stan „przed” zapisany lokalnie u wykonawcy: `{plik_przed}`" if plik_przed else "- Plik „przed”: nie zapisany.",
     ])
+
+
+def cialo_meta(strona: dict, *, tytul: str | None, opis: str | None) -> tuple[dict, list[str]]:
+    """SF-760 cz. 2: ciało `PATCH …/pages/{p}` i linie „przed → po”. SF zastępuje `meta` w całości, więc wysyłamy
+    PEŁNY słownik z odczytu z podmienionym `opis` (pozostałe klucze nietknięte). `opis=""` = usuń opis; `None` = bez
+    zmian. Puste ciało = nic do zmiany."""
+    cialo: dict = {}
+    linie: list[str] = []
+    if tytul is not None:
+        nowy = tytul.strip()
+        if not nowy:
+            raise ZleWejscie("Tytuł strony nie może być pusty.")
+        if len(nowy) > 300:
+            raise ZleWejscie(f"Tytuł ma {len(nowy)} znaków — SF przyjmuje najwyżej 300.")
+        if nowy != (strona.get("tytul") or ""):
+            cialo["tytul"] = nowy
+            linie.append(f"  tytuł: „{strona.get('tytul') or ''}” → „{nowy}”")
+    if opis is not None:
+        # 0.25.43 (watcher c7b958c3): bez pola `meta` w odczycie zapis skasowałby `noindex` i resztę — odmowa.
+        if not isinstance(strona.get("meta"), dict):
+            raise ZleWejscie("SF nie oddał pola `meta` tej strony — nie zapiszę opisu, bo skasowałbym pozostałe "
+                             "ustawienia (np. `noindex`). Nic nie zmieniłem.")
+        meta = dict(strona["meta"])
+        stary = str(meta.get(KLUCZ_OPISU) or "")
+        nowy = opis.strip()
+        if nowy != stary:
+            if nowy:
+                meta[KLUCZ_OPISU] = nowy
+            else:
+                meta.pop(KLUCZ_OPISU, None)
+            cialo["meta"] = meta
+            linie.append(f"  opis (meta.{KLUCZ_OPISU}): „{stary}” → „{nowy}”" + ("" if nowy else " (usunięty)"))
+            if len(nowy) > 160:
+                linie.append(f"  uwaga: opis ma {len(nowy)} znaków — wyszukiwarki zwykle pokazują ~155–160.")
+    return cialo, linie

@@ -263,7 +263,7 @@ class TestPomoc(unittest.TestCase):
         from pathlib import Path
         tekst = (Path(cli.__file__).resolve().parent.parent / "AGENT.md").read_text(encoding="utf-8")
         self.assertEqual(tekst.count("### 10j."), 1)
-        for fraza in ("--liczby", "--katalog", "--produkt", "customer_label", "ADVERTPR-1772"):
+        for fraza in ("--liczby", "--katalog", "--produkt", "customer_label"):
             self.assertIn(fraza, tekst[tekst.index("### 10j."):])
 
 

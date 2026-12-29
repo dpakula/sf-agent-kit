@@ -53,9 +53,14 @@ LOKALNE = {
     "tura_repo": "repozytorium, w którym `tura zamknij` zatwierdza zmiany; pusty = bez commita (SF-574)",
     "tura_commit": "pliki | wszystko — co zatwierdza `tura zamknij` (SF-574)",
     "maszyna": "krótka nazwa maszyny w podpisie `sf-kit alert` (imię@maszyna, np. M5); pusty = nazwa hosta (SF-607)",
+    "bramka_tryb": "bramka obietnic: ostrzegaj | cien | wylaczona; pusty = zależnie od profilu (flota ostrzega, asystent wyłączony); env SF_KIT_BRAMKA wygrywa (0.25.61; też `bramka.tryb`)",
+    "martwe_wiek_dni": "zadanie starsze niż tyle dni przy sprawie bez ruchu = martwe, `nastepne` go nie bierze; domyślnie 30 (SF-771)",
+    "martwe_cisza_dni": "„bez ruchu” = brak wpisu na sprawie od tylu dni; domyślnie 14 (SF-771)",
+    "bramka_reguly": "plik reguł wykrywacza obietnic (.py z `wykryj` i `terminy`); pusty = wbudowane v14; env SF_KIT_BRAMKA_REGULY wygrywa (0.25.61; też `bramka.reguly`)",
 }
 #: Zapis z kropką (jak `powiadomienia.poziom`) dla kluczy lokalnych, które są polami konfiguracji z podkreśleniem.
-ALIASY = {"dziennik.hak": "dziennik_hak", "dziennik.czytnik": "dziennik_czytnik"}
+ALIASY = {"dziennik.hak": "dziennik_hak", "dziennik.czytnik": "dziennik_czytnik", "bramka.tryb": "bramka_tryb",
+          "bramka.reguly": "bramka_reguly"}
 AUTO_UPDATE = ("off", "patch")
 TURA_COMMIT = ("pliki", "wszystko")
 
@@ -117,7 +122,27 @@ def zmien_lokalne(konf, klucz: str, wartosc: str) -> str:
         raise ValueError(f"auto_update: {' albo '.join(AUTO_UPDATE)}")
     if klucz == "tura_commit" and wartosc not in TURA_COMMIT:
         raise ValueError(f"tura_commit: {' albo '.join(TURA_COMMIT)}")
-    if klucz in ("dziennik_hak", "dziennik_czytnik") and wartosc:
+    if klucz == "bramka_tryb" and wartosc:
+        from .bramka import TRYBY
+        wartosc = wartosc.strip().lower()
+        if wartosc not in TRYBY:
+            raise ValueError(f"bramka_tryb: {' | '.join(TRYBY)} albo pusty (zależnie od profilu)")
+    if klucz in ("martwe_wiek_dni", "martwe_cisza_dni"):
+        domyslne = {"martwe_wiek_dni": 30, "martwe_cisza_dni": 14}[klucz]
+        if not (wartosc or "").strip():
+            stara = getattr(konf, klucz, None)
+            setattr(konf, klucz, domyslne)
+            return f"{klucz}: {stara} → {domyslne} (domyślne)"
+        try:
+            dni = int(wartosc.strip())
+        except ValueError:
+            dni = 0
+        if dni < 1:
+            raise ValueError(f"{klucz}: liczba dni ≥ 1 albo pusty (domyślnie {domyslne})")
+        stara = getattr(konf, klucz, None)
+        setattr(konf, klucz, dni)
+        return f"{klucz}: {stara} → {dni}"
+    if klucz in ("dziennik_hak", "dziennik_czytnik", "bramka_reguly") and wartosc:
         # ADVERTPR-1768: Kit uruchomi ten plik — tylko istniejący plik, zapisany jako ścieżka bezwzględna.
         sciezka = Path(wartosc).expanduser()
         if not sciezka.is_file():

@@ -691,12 +691,32 @@ def _przyjmij_skrzynke(klient: Klient, katalog: Path, slug: str = "") -> None:
 def _zadania_sprawy(klient: Klient, zadanie: dict):
     """Zadania sprawy kandydata → (lista|None, błąd|None) dla `kolejka.pierwsze_do_wziecia` (jak w `nastepne`)."""
     try:
-        wynik = klient.zadania_sprawy_stronami(str(zadanie.get("ticket_id")))
+        # SF-755: tylko zadania z kodami zależności w tytule, nie cała lista sprawy co takt.
+        wynik = kolejka.zadania_z_kodami(klient, str(zadanie.get("ticket_id")), zadanie)
     except BladAPI as blad:
         return None, str(blad)
     if not wynik.get("kompletne", True):
         return None, f"lista zadań sprawy niekompletna ({len(wynik.get('zadania') or [])} z {wynik.get('razem')})"
     return wynik.get("zadania") or [], None
+
+
+#: ADVERTPR-1782: komentarze zadania (notka „czeka na”) — pamięć na takty workera, żeby kontrola notki nie dokładała
+#: żądania co takt (SF-755). Wstrzymanie zdjęte nowym komentarzem worker zobaczy najpóźniej po tym czasie.
+KOMENTARZE_WAZNE_S = 60   # 0.25.35 (bramka f0f7a476): 300 s przeoczało świeże wstrzymanie
+_KOMENTARZE: dict[str, tuple[float, list]] = {}
+
+
+def _komentarze(klient: Klient, zadanie: dict) -> list:
+    import time as _time
+    klucz = f"{zadanie.get('id')}|{zadanie.get('version')}"
+    teraz = _time.monotonic()
+    pamiec = _KOMENTARZE.get(klucz)
+    if pamiec and teraz - pamiec[0] < KOMENTARZE_WAZNE_S:
+        return pamiec[1]
+    czytaj = getattr(klient, "zadanie", None)
+    lista = kolejka.komentarze_z_odpowiedzi(czytaj(str(zadanie["id"]))) if callable(czytaj) else []
+    _KOMENTARZE[klucz] = (teraz, lista)
+    return lista
 
 
 #: Ostatni zalogowany powód pominięcia per zadanie — demon pyta co takt, a ten sam powód w logu co minutę
@@ -756,10 +776,17 @@ def przebieg(klient: Klient, konf: Konfiguracja, *, plik_stanu=None,
         return 0
     # Uwaga watchera (bramka 99baeb5, 14.12): demon brał pierwsze gotowe zadanie bez bramki startu (ADVERTPR-1615)
     # i bez zależności (SF-637) — to samo sprawdzanie co `nastepne`, leniwie (do pierwszego do wzięcia).
-    zadanie, pominiete = kolejka.pierwsze_do_wziecia(gotowe, lambda z: _zadania_sprawy(klient, z))
+    zadanie, pominiete = kolejka.pierwsze_do_wziecia(gotowe, lambda z: _zadania_sprawy(klient, z),
+                                                     lambda z: _komentarze(klient, z),
+                                                     blokery=kolejka.blokery_klientem(klient),
+                                                     martwe=kolejka.martwe_klientem(klient,
+                                                                                    **kolejka.progi_martwych(konf)))
     _loguj_pominiete(pominiete)
     if zadanie is None:
-        puls_sf.melduj("bezczynny", przyczyna=f"{len(pominiete)} w kolejce czeka (bramka startu albo zależności)")
+        # SF-771: martwe liczymy osobno — „czeka” przy sprawie rozwiązanej wprowadza w błąd.
+        martwych = sum(1 for _, p in pominiete if kolejka.czy_martwy_powod(p))
+        puls_sf.melduj("bezczynny", przyczyna=f"{len(pominiete)} w kolejce czeka (bramka startu albo zależności"
+                                              f"{f'; martwe: {martwych} — do koordynatora' if martwych else ''})")
         return 0
     _log(f"   wynik: {obsluz_zadanie(klient, konf, zadanie, stan_prob=stan, teraz=teraz, katalog_skrzynki=katalog_skrzynki, puls_sf=puls_sf)}")
     return 1

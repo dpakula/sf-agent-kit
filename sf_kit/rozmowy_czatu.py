@@ -99,7 +99,7 @@ def linie_konta(k: dict) -> list[str]:
 
 
 def bez_konta(org: str) -> str:
-    return (f"Organizacja {org} nie ma konta czatu (kanał `czat`, Radzibórz) — czat na stronie nie jest podpięty "
+    return (f"Organizacja {org} nie ma konta czatu (kanał `czat`) — czat na stronie nie jest podpięty "
             f"do SalesForge, więc rozmowy nie mają skąd przyjść.")
 
 

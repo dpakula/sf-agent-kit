@@ -82,7 +82,7 @@ class AtrapaKlienta:
 
     def strony(self):
         self.wolania.append(("GET", "sites"))
-        return [SERWIS, {"id": "inny", "slug": "mg", "nazwa": "MG", "domena": "mg.pl"}]
+        return [SERWIS, {"id": "inny", "slug": "auto", "nazwa": "Auto", "domena": "przyklad-auto.test"}]
 
     def odczyt_serwisu(self, site_id, podsciezka=""):
         klucz = f"sites/{site_id}" + (f"/{podsciezka}" if podsciezka else "")

@@ -20,12 +20,12 @@ from types import SimpleNamespace
 from sf_kit import cli, przeglad
 from sf_kit.api import BladAPI, Klient
 
-AUTO = {"id": "0fd7a9ac-9947-49a9-94ba-c5ffafc7a735", "model": "BAIC 3", "wersja": "3 Luxury_PY26", "paliwo": "Benzynowy",
-        "kolor": "Perłowy biały", "status": "od_reki", "salon": "LUBLIN - FIX FORUM LIDER", "cena_katalogowa": 84900.0,
+AUTO = {"id": "0fd7a9ac-9947-49a9-94ba-c5ffafc7a735", "model": "Auto 3", "wersja": "3 Luxury_PY26", "paliwo": "Benzynowy",
+        "kolor": "Perłowy biały", "status": "od_reki", "salon": "LUBLIN - SALON PRZYKŁAD", "cena_katalogowa": 84900.0,
         "cena_oferta": 74900.0, "rabat": 10000, "cena_aktualna": 74900.0, "rok_modelowy": 2025}
-ODP = {"serwis": "baic-fixforum", "stan_na": "2026-12-24T00:53:00+00:00", "zmiana_stoku_at": None, "nieaktualne": False,
+ODP = {"serwis": "stok-przyklad", "stan_na": "2026-12-24T00:53:00+00:00", "zmiana_stoku_at": None, "nieaktualne": False,
        "razem": 301, "strona": 1, "limit": 1, "agregaty": None, "pojazdy": [AUTO], "brak_w_zrodle": ["VIN (…)"]}
-AGG = {"model_status": [{"model": "BAIC 3", "razem": 163, "od_reki": 7, "w_drodze": 156, "rezerwacja": 0, "inne": 0,
+AGG = {"model_status": [{"model": "Auto 3", "razem": 163, "od_reki": 7, "w_drodze": 156, "rezerwacja": 0, "inne": 0,
                          "cena_od": 74900.0, "cena_do": 84900.0}],
        "status": [{"klucz": "w_drodze", "ile": 241}], "rocznik": [{"klucz": 2025, "ile": 241}], "paliwo": [],
        "salon_status": [{"klucz": "LUBLIN · w_drodze", "salon": "LUBLIN", "status": "w_drodze", "ile": 61}],
@@ -44,7 +44,7 @@ class AtrapaKlienta:
 
 
 def _args(**kw):
-    baza = {"serwis": "baic-fixforum", "status": None, "model": None, "salon": None, "rocznik": None, "paliwo": None,
+    baza = {"serwis": "stok-przyklad", "status": None, "model": None, "salon": None, "rocznik": None, "paliwo": None,
             "cena_do": None, "limit": 100, "strona": 1, "agregaty": False, "json": False, "org": "autera"}
     baza.update(kw)
     return SimpleNamespace(**baza)
@@ -55,9 +55,9 @@ class TestKlientTrasy(unittest.TestCase):
         k = Klient.__new__(Klient)
         wolane = []
         k._wywolaj = lambda metoda, sciezka, **kw: wolane.append((metoda, sciezka)) or {"razem": 0}
-        k.pojazdy("baic-fixforum", {"limit": 5, "strona": 2, "agregaty": "tak", "model": "BAIC 5"})
+        k.pojazdy("stok-przyklad", {"limit": 5, "strona": 2, "agregaty": "tak", "model": "Auto 5"})
         k.pojazdy("zly/../slug", {"limit": 1})
-        self.assertEqual(wolane[0], ("GET", "pojazdy/baic-fixforum?limit=5&strona=2&agregaty=tak&model=BAIC+5"))
+        self.assertEqual(wolane[0], ("GET", "pojazdy/stok-przyklad?limit=5&strona=2&agregaty=tak&model=Auto+5"))
         self.assertEqual(wolane[1], ("GET", "pojazdy/zly%2F..%2Fslug?limit=1"))
         k._wywolaj = lambda *a, **kw: None
         self.assertEqual(k.pojazdy("x", {}), {})
@@ -91,7 +91,7 @@ class TestWejscie(ZAtrapa):
     def test_parametry_tylko_podane(self):
         self.wolaj(status=["od_reki,rezerwacja"], salon="lublin", cena_do=110000.0, agregaty=True)
         serwis, par = self.klient.wolania[0]
-        self.assertEqual(serwis, "baic-fixforum")
+        self.assertEqual(serwis, "stok-przyklad")
         self.assertEqual(par, {"limit": 100, "strona": 1, "agregaty": "tak", "status": "od_reki,rezerwacja",
                                "salon": "lublin", "cena_do": 110000.0})
 
@@ -100,8 +100,8 @@ class TestWynik(ZAtrapa):
     def test_lista_dalej_i_braki(self):
         kod, wyj, _ = self.wolaj()
         self.assertEqual(kod, 0)
-        self.assertIn("Stok baic-fixforum: 301 aut", wyj)
-        self.assertIn("BAIC 3 3 Luxury_PY26 · Perłowy biały · Benzynowy · 2025 · od ręki · LUBLIN - FIX FORUM LIDER", wyj)
+        self.assertIn("Stok stok-przyklad: 301 aut", wyj)
+        self.assertIn("Auto 3 3 Luxury_PY26 · Perłowy biały · Benzynowy · 2025 · od ręki · LUBLIN - SALON PRZYKŁAD", wyj)
         self.assertIn("74 900 zł (katalog 84 900 zł)", wyj)
         self.assertIn("Dalej: dopisz --strona 2", wyj)
         self.assertIn("Źródło nie podaje: VIN", wyj)
@@ -111,7 +111,7 @@ class TestWynik(ZAtrapa):
         self.klient.odp = {**ODP, "agregaty": AGG, "nieaktualne": True, "razem": 1}
         kod, wyj, _ = self.wolaj(agregaty=True)
         self.assertIn("DANE NIEAKTUALNE", wyj)
-        self.assertIn("BAIC 3: 163 · 7 · 156 · 0 · 74 900 zł–84 900 zł", wyj)
+        self.assertIn("Auto 3: 163 · 7 · 156 · 0 · 74 900 zł–84 900 zł", wyj)
         self.assertIn("LUBLIN · w_drodze: 61", wyj)
         self.assertNotIn("Dalej", wyj)
 
@@ -189,12 +189,12 @@ class TestPomocLogowanie0251(unittest.TestCase):
         tekst = " ".join("\n".join(tresc for _, tresc in trafione).split())
         for fraza in ("2FA nie włączać do wgrania hotfiksu i poprawki ekranu", "/auth/login", "/auth/verify-code",
                       "/auth/haslo", "/auth/kod/zweryfikuj", "requires_2fa", "temp_token", "/auth/2fa/verify", "429",
-                      "działać **raz**", "931b927b", "sf752-panel-2fa", "sf752-require-2fa",
+                      "działać **raz**", "SF_WYMUS_2FA_ORGANIZACJI",
                       "`recovery/verify` kończy się błędem 500", "Znane luki i stan poprawek"):
             self.assertIn(fraza, tekst, fraza)
         self.assertNotIn("Panel nie ma dziś tego ekranu: to droga przez API", tekst)
         self.assertIn("`POST /auth/login` (e-mail + hasło) i `POST /auth/verify-code` (starszy kod e-mailem) — wyzwanie "
-                      "zwrócą po wgraniu hotfiksu SF-752", tekst)
+                      "zwrócą po wgraniu hotfiksu", tekst)
 
     def test_temat_2fa_zdania_bezpieczenstwa(self):
         """Bramka 0.25.20 seweryna (accb15d6): T1, T2, T4, T6, T7 przeżyły — zdania, od których zależy, co agent powie."""
@@ -202,12 +202,12 @@ class TestPomocLogowanie0251(unittest.TestCase):
         from sf_kit import przeglad
         agent_md = przeglad.czytaj_agent_md(Path(__file__).resolve().parent.parent / "AGENT.md")
         tekst = " ".join("\n".join(tr for _, tr in przeglad.temat(agent_md, "2fa")).replace("\n>", "\n").split())
-        for fraza in ("(borys, `931b927b`, bramka zielona, czeka na wgranie)",           # T1: hotfix NIE wgrany
+        for fraza in ("**hotfix** (bramka zielona, czeka na wgranie)",                  # T1: hotfix NIE wgrany
                       "Bramka czerwona: kod zapasowy 2FA działa więcej niż raz",          # T2
-                      "(arek, gałąź `sf752-panel-2fa`, `5146b3e7`)",                      # SHA ekranu (zad. 58bed586)
+                      "**ekran**: włączanie i wyłączanie 2FA w panelu",                    # ekran w drodze
                       "Kto już ma 2FA, nie wyłącza go.",                                  # T4
                       "Limit: 5 prób na 5 minut, potem 429",                              # T6
-                      "(borys, gałąź `sf752-require-2fa`, za flagą)"):                    # T7
+                      "**wymóg 2FA Organizacji** (za flagą)"):                            # T7
             self.assertIn(fraza, tekst, fraza)
         for zle in ("hotfix wgrany", "niech go wyłączy", "domyślnie włączon"):
             self.assertNotIn(zle, tekst.lower(), zle)
@@ -221,7 +221,7 @@ class TestPomocLogowanie0251(unittest.TestCase):
         trafione = przeglad.temat(agent_md, "pliki w wydaniu")
         self.assertEqual(len(trafione), 1, [t for t, _ in trafione])
         tekst = " ".join(trafione[0][1].split())
-        for fraza in ("ADVERTPR-1762", "Wydanie zabiera całą bibliotekę plików serwisu",
+        for fraza in ("Wydanie zabiera całą bibliotekę plików serwisu",
                       "Usunięcie pliku z biblioteki jest natychmiastowe i bez kosza",
                       "pliki z **bieżącej** biblioteki", "3 ostatnie wydania", "**zostaje** w wydaniach",
                       "`/assets/dok/<id>.pdf`", "otwórz link w przeglądarce", "pokaże puste miejsce",

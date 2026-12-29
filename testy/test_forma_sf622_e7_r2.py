@@ -1,5 +1,7 @@
 """SF-622 E7 r2 — luki z bramki E7 (seweryn-watcher, wpis c0902608) i uwagi z bramki E6 (4f4c5fbc).
 
+v1.1.0 (29.12.2026) - APro Agents / klaudiusz-general · luka z odbioru E12: partia z jednym adresem odrzucona (422)
+        = adres pominięty, reszta oceniona (mutant „przerwij” ginie)
 v1.0.0 (29.12.2026) - APro Agents / klaudiusz-general
 
 Czego te testy pilnują (warunek trybu „odmów”, B3):
@@ -78,6 +80,23 @@ class TestOdrzuconeSprawdzenie(ZTrescia):
         self.assertEqual([len(c["odbiorcy"]) for c in a.sprawdzenia], [20, 5])
         self.assertEqual(a.odrzucone, [])
         self.assertIn("UWAGA: forma niezgodna", bl)
+
+    def test_partia_z_jednym_adresem_odrzucona_pomija_adres(self):
+        """Odbiór E12 (29.12): 21 adresatów, druga partia = jeden adres, SF go odrzuca (422).
+        Kod POMIJA ten adres i ocenia resztę; „przerwij” dałoby „nie sprawdzono” = w „odmów” blokada dobrej formy,
+        w „ostrzeż” wysyłkę bez uwag o formie z pierwszej partii."""
+        obs = [{"email": f"osoba{i:02d}@przyklad.test", "kind": "client"} for i in range(21)]
+        dobra_org = "Cześć,\n\nprzesyłam raport."          # osoby bez profilu = nagłówek warstwy Organizacji
+        for tryb, tresc, tekst in (("odmow", dobra_org, "pominąłem w sprawdzeniu 1 adres"),
+                                   ("ostrzez", ZLA_TRESC, "UWAGA: forma niezgodna")):
+            a = AtrapaSF(obserwujacy=obs, tryb=tryb, odrzuc=("osoba20@przyklad.test",))
+            k = _klient(a)
+            kod, _, bl = self.uruchom(["odpowiedz", LINK, "--opis", self.plik(tresc)], k)
+            self.assertEqual((kod, len(k.zapisane)), (0, 1), bl)
+            self.assertEqual([len(c["odbiorcy"]) for c in a.sprawdzenia], [20])               # pierwsza partia oceniona
+            self.assertEqual([c["odbiorcy"] for c in a.odrzucone], [["osoba20@przyklad.test"]])  # bez ponowienia
+            self.assertIn(tekst, bl)
+            self.assertIn("osoba20@przyklad.test", bl)
 
     def test_dluga_tresc_odmow_czytelna_odmowa(self):
         a = AtrapaSF(obserwujacy=JAN, tryb="odmow")

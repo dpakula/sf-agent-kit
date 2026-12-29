@@ -129,6 +129,30 @@ class Konfiguracja:
     #: w SF dostał 403 / brak członkostwa (`uwaga`, `wpis`) — treść leży w `uwagi-niewyslane/`, a koordynator dostaje
     #: wiadomość z nią i ścieżką. Pusty = bez wiadomości (tylko plik).
     koordynator_skrzynka: str = "agata"
+    #: SF-7 bramka wyjścia (E1): `cien` (analiza, zadania-bramki, ślad; nic nie blokuje) albo `wylaczona`. PUSTY (0.25.47)
+    #: = zależnie od profilu: flota (`worker`, `koordynator`) → `cien`, inni (np. `asystent` klienta) → `wylaczona`.
+    #: Env `SF_KIT_BRAMKA` wygrywa.
+    bramka_tryb: str = ""
+    #: 0.25.47: Organizacje (slugi po przecinku), w których bramka w cieniu ZAKŁADA zadania; w innych sam ślad.
+    #: Pusty = advertpro-co, sf.
+    bramka_organizacje: str = ""
+    #: 0.25.59 (SF-7 E2): plik reguł wykrywacza obietnic (`wykryj` + `terminy`, interfejs v14), np. nowsza wersja
+    #: z zespołu. Pusty = wbudowane v14. Env `SF_KIT_BRAMKA_REGULY` wygrywa.
+    bramka_reguly: str = ""
+    #: 0.25.53: sprawa, na której zakłada się decyzję „GO: wydanie Kita X @ SHA7” (`wydania --sprawdz-go`).
+    wydania_sprawa: str = "ADVERTPR-1601"
+    #: 0.25.53: konta, które mogą dać zgodę na wydanie (po przecinku; porównanie w całości z `decyzja.odpowiedzial` bez
+    #: prefiksu „api:”). Pusty = brak zgody (kod 2).
+    wydania_konta_go: str = ""
+    #: 0.25.53: konta, które mogą zatwierdzić wydanie mogące zmienić uprawnienia agentów (pole dziennika ≠ „nie”).
+    #: Pusty = takie wydanie nie przejdzie (kod 3).
+    wydania_konta_uprawnien: str = ""
+    #: ścieżka dziennika wydań (prowadzi go organizacja wydająca Kita; nie jest częścią paczki). Pusty = brak.
+    wydania_dziennik: str = ""
+    #: SF-771 (0.25.69): zadanie w kolejce starsze niż tyle dni (data z końcówki external_id, inaczej `created_at`)…
+    martwe_wiek_dni: int = 30
+    #: …przy sprawie bez wpisu od tylu dni = MARTWE — `nastepne`, worker i czujka je pomijają (jak dyspozytor floty).
+    martwe_cisza_dni: int = 14
 
     def braki(self) -> list[str]:
         """Czego brakuje, żeby worker mógł ruszyć. Pusta lista = wszystko jest.

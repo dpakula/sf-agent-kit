@@ -274,6 +274,132 @@ class TestParserIWpis(unittest.TestCase):
             self.assertIn(f, pomoc.getvalue())
 
 
+class AtrapaDecyzji(AtrapaKlienta):
+    def __init__(self):
+        super().__init__()
+        self.odpowiedz_pada = None
+        self.uzupelnij_pada = None
+
+    def odpowiedz_na_blok(self, ticket_id, box_id, tresc, opcja=None):
+        self.wolania.append(("odpowiedz", ticket_id, box_id, tresc, opcja))
+        if self.odpowiedz_pada:
+            raise self.odpowiedz_pada
+        return {}
+
+    def uzupelnij_decyzje(self, task_id, cialo):
+        self.wolania.append(("uzupelnij", task_id, cialo))
+        if self.uzupelnij_pada:
+            raise self.uzupelnij_pada
+        return {}
+
+
+class TestPolecenieDecyzja(ZAtrapa):
+    """Zadanie a670dcbc (tor SF-7): decyzja koordynatora = zadanie decide agenta; bieg na atrapie, nie na PROD."""
+
+    def setUp(self):
+        super().setUp()
+        self.kl.__class__ = AtrapaDecyzji
+        self.kl.odpowiedz_pada = None
+        self.kl.uzupelnij_pada = None
+        l = mock.patch.object(cli, "_sprawa_dla_zapisu", return_value=(dict(SPRAWA), ""))
+        l.start(); self.lata.append(l)
+        l = mock.patch.object(cli, "_pokaz_sprawe")
+        l.start(); self.lata.append(l)
+
+    def args(self, **kw):
+        a = dict(sprawa="ADVERTPR-9", pytanie="Bramka + rejestr + pamięć: osobny tor czy w 1601",
+                 opcja=["A=Dokładamy do 1601", "B=Osobny tor i statek"], wybrana="B",
+                 uzasadnienie="1601 przeładowany", skutek="Tor 1775, statek SF-7", termin="2099-12-25 00:45",
+                 zadanie_do=None, json=False)
+        a.update(kw)
+        return a
+
+    UUID_ZAD7 = "7a7a7a7a-0000-4000-8000-000000000007"
+
+    def test_trzy_kroki_blok_do_siebie_wybor_pola(self):
+        with mock.patch.object(cli.koordynator, "po_external_id", return_value=({"id": self.UUID_ZAD7}, 1, False)):
+            kod, out, err = self.wolaj(cli.polecenie_decyzja, **self.args(zadanie_do=["zad-7"]))
+        self.assertEqual(kod, 0, err)
+        b = self.bloki[0]
+        self.assertEqual((b["rodzaj"], b["adresat_id"], b["sprawa"], b["bez_dedupu"]), ("action", "u-ja", "t-9", True))
+        self.assertEqual([o["klucz"] for o in b["opcje"]], ["A", "B"])
+        self.assertTrue([o for o in b["opcje"] if o["klucz"] == "B"][0]["rekomendowana"])
+        odp = [w for w in self.kl.wolania if w[0] == "odpowiedz"][0]
+        self.assertEqual((odp[1], odp[2], odp[4]), ("t-9", "b-1", "B"))
+        for fraza in ("Uzasadnienie: 1601 przeładowany", "Oczekiwany skutek: Tor 1775", "Termin skutku: 2099-12-25T00:45",
+                      "Zadania wykonawcze: zad-7"):
+            self.assertIn(fraza, odp[3])
+        uz = [w for w in self.kl.wolania if w[0] == "uzupelnij"][0]
+        self.assertEqual(uz[1], "z-77")
+        self.assertEqual(set(uz[2]), {"uzasadnienie", "oczekiwany_skutek", "termin", "zadania_wykonawcze"})
+        self.assertEqual(uz[2]["zadania_wykonawcze"], [self.UUID_ZAD7], "SF przyjmuje tylko UUID (DecyzjaUpdate)")
+        self.assertIn("zadanie decide z-77", out)
+
+    def test_0_25_32_external_id_nieznaleziony_to_uwaga_uuid_wprost(self):
+        with mock.patch.object(cli.koordynator, "po_external_id", return_value=(None, 5, False)) as szukaj:
+            kod, _, err = self.wolaj(cli.polecenie_decyzja, **self.args(zadanie_do=["brak-1", self.UUID_ZAD7]))
+        self.assertEqual(kod, 0, err)
+        szukaj.assert_called_once()
+        self.assertIn("nie znalazłem zadania „brak-1”", err)
+        uz = [w for w in self.kl.wolania if w[0] == "uzupelnij"][0]
+        self.assertEqual(uz[2]["zadania_wykonawcze"], [self.UUID_ZAD7])
+
+    def test_brak_trasy_patch_to_uwaga_kod_0(self):
+        from sf_kit.api import BrakTrasy
+        self.kl.uzupelnij_pada = BrakTrasy("x", kod=404)
+        kod, _, err = self.wolaj(cli.polecenie_decyzja, **self.args())
+        self.assertEqual(kod, 0)
+        self.assertIn("czekają na trasę SF", err)
+
+    def test_inny_blad_patch_kod_3(self):
+        self.kl.uzupelnij_pada = BladAPI("500", kod=500)
+        self.assertEqual(self.wolaj(cli.polecenie_decyzja, **self.args())[0], 3)
+
+    def test_0_25_50_patch_403_mowi_o_prawie(self):
+        """Eryk 89372c56: `PATCH /tasks/{id}/decyzja` wymaga `plans:write`/`tasks:manage` — klucz z `tasks:own` = 403."""
+        from sf_kit.api import BrakUprawnienia
+        self.kl.uzupelnij_pada = BrakUprawnienia("403", kod=403)
+        kod, _, err = self.wolaj(cli.polecenie_decyzja, **self.args())
+        self.assertEqual(kod, 3)
+        self.assertIn("poproś prowadzącego", err)
+        self.assertIn("`plans:write` albo `tasks:manage`", err)
+
+    def test_wybor_nieudany_mowi_prawde_kod_3(self):
+        self.kl.odpowiedz_pada = BladAPI("403", kod=403)
+        kod, _, err = self.wolaj(cli.polecenie_decyzja, **self.args())
+        self.assertEqual(kod, 3)
+        self.assertIn("blok #77 JEST, ale wyboru NIE zapisałem", err)
+        self.assertIn("sf-kit odpowiedz ADVERTPR-9 --blok #77 --opcja B", err)
+        self.assertFalse(any(w[0] == "uzupelnij" for w in self.kl.wolania))
+
+    def test_0_25_41_przekierowany_blok_bez_odpowiedzi(self):
+        """SF bez prawa dyspozycji przekierowuje blok do koordynatora (`triaz_powod`) — Kit nie odpowiada za niego."""
+        for blok in ({"id": "b-1", "numer": "#77", "converted_task_id": "z-77", "assignee_user_id": "u-agata",
+                      "adresat_slug": "agata"},
+                     {"id": "b-1", "numer": "#77", "converted_task_id": "z-77", "assignee_user_id": "u-ja",
+                      "triaz_powod": "brak prawa dyspozycji"}):
+            self.kl.wolania.clear()
+            with mock.patch.object(cli.konsola, "zaloz_blok", return_value=(blok, True)):
+                kod, _, err = self.wolaj(cli.polecenie_decyzja, **self.args())
+            self.assertEqual(kod, 3)
+            self.assertIn("SF przekierował blok #77", err)
+            self.assertFalse(any(w[0] in ("odpowiedz", "uzupelnij") for w in self.kl.wolania), self.kl.wolania)
+
+    def test_0_25_41_adresat_ja_odpowiada(self):
+        blok = {"id": "b-1", "numer": "#77", "converted_task_id": "z-77", "assignee_user_id": "u-ja"}
+        with mock.patch.object(cli.konsola, "zaloz_blok", return_value=(blok, True)):
+            kod, _, err = self.wolaj(cli.polecenie_decyzja, **self.args())
+        self.assertEqual(kod, 0, err)
+        self.assertTrue(any(w[0] == "odpowiedz" for w in self.kl.wolania))
+
+    def test_zle_argumenty_bez_zapytania(self):
+        for kw in (dict(opcja=None), dict(opcja=["A=x"]), dict(wybrana="C")):
+            with self.subTest(kw=kw):
+                self.bloki.clear()
+                kod, _, _ = self.wolaj(cli.polecenie_decyzja, **self.args(**kw))
+                self.assertEqual((kod, self.bloki), (2, []))
+
+
 class TestKlient(unittest.TestCase):
     def test_trasy(self):
         k = Klient.__new__(Klient)
@@ -281,9 +407,11 @@ class TestKlient(unittest.TestCase):
         k._wywolaj = lambda metoda, sciezka, **kw: wolane.append((metoda, sciezka, kw.get("cialo"))) or {}
         k.zadania_organizacji(kind="decide", kto="human", statusy=["queued", "on_hold"], limit=999)
         k.termin_zadania("z-1", "2099-01-01T12:00+01:00")
+        k.uzupelnij_decyzje("z 2", {"uzasadnienie": "x"})
         self.assertEqual(wolane[0][:2], ("GET", "tasks?limit=200&offset=0&kind=decide&assignee_kind=human"
                                                 "&status=queued&status=on_hold"))
         self.assertEqual(wolane[1], ("PATCH", "tasks/z-1", {"deadline": "2099-01-01T12:00+01:00"}))
+        self.assertEqual(wolane[2], ("PATCH", "tasks/z%202/decyzja", {"uzasadnienie": "x"}))
 
 
 class TestPomoc(unittest.TestCase):
