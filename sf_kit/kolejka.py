@@ -455,6 +455,12 @@ KARENCJA_ODDANIA_H = 24
 _ODDANIE_RE = re.compile(r"^ODDAN[EO]\s*:", re.IGNORECASE)
 
 
+def czy_oddanie(zadanie: dict, slug: str | None) -> bool:
+    """Czy `--status queued` to ODDANIE: wykonawca (`slug`) odkłada własne zadanie, które ma w toku albo w kolejce.
+    Koordynator na cudzym zadaniu i powrót z `on_hold`/`completed` to wznowienie — bez karencji (zwykła reguła notki)."""
+    return bool(slug) and zadanie.get("assigned_agent_slug") == slug and zadanie.get("status") in ("in_progress", "queued")
+
+
 def notka_oddania(notka: str) -> str:
     """Treść komentarza przy oddaniu do kolejki: `ODDANE: <notka>`; notka z jawnym znacznikiem zostaje bez zmian."""
     tekst = (notka or "").strip()

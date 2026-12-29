@@ -95,7 +95,7 @@ class TestQueued(unittest.TestCase):
         kod, out, err = _uruchom(["zadanie", "P6-zamowienia", "--status", "queued", "--notka", "czeka na P4"], k)
         self.assertEqual(kod, 0, err)
         k.ustaw_status.assert_called_once_with(CUDZE["id"], "queued", wersja=2)      # nie PODOBNE (podciąg)
-        k.komentarz_zadania.assert_called_once_with(CUDZE["id"], "ODDANE: czeka na P4")   # 0.25.71 SF-783: znacznik oddania
+        k.komentarz_zadania.assert_called_once_with(CUDZE["id"], "czeka na P4")   # cudze zadanie = bez karencji (SF-783)
         self.assertEqual(len(k.zapytania), 1)
         self.assertEqual((k.zapytania[0]["q"], k.zapytania[0]["slug"]), ("P6-zamowienia", None))
         self.assertIn("in_progress → queued", out)

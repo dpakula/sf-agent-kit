@@ -148,7 +148,7 @@ class TestCli(unittest.TestCase):
     def test_zadanie_queued_zapisuje_znacznik(self):
         import argparse
         uid = "a1b2c3d4-0000-4000-8000-000000000783"
-        kl = _Klient([dict(self.ODDANE, id=uid, status="in_progress")], {})
+        kl = _Klient([dict(self.ODDANE, id=uid, status="in_progress", assigned_agent_slug="ag")], {})
         for notka, zapis in (("E14 — wraca po P4", "ODDANE: E14 — wraca po P4"),
                              ("WSTRZYMANE: do decyzji", "WSTRZYMANE: do decyzji")):
             args = argparse.Namespace(zadanie=uid, status="queued", notka=notka, godziny=None, bez_godzin=None,
@@ -160,6 +160,30 @@ class TestCli(unittest.TestCase):
             self.assertEqual(kl.dodane[-1], (uid, zapis))
             self.assertEqual(kl.statusy[-1], (uid, "queued"))
             self.assertEqual("karencja oddania" in out.getvalue(), zapis.startswith("ODDANE"))
+
+    def test_wznowienie_i_cudze_zadanie_bez_karencji(self):
+        """Bramka 29.12: `--notka` przy `queued` jest obowiązkowa, więc koordynator zdejmujący `on_hold` zostawiał `ODDANE:`
+        i zadanie stało jeszcze 24 h. Karencja tylko dla wykonawcy, który oddaje własne zadanie."""
+        import argparse
+        uid = "a1b2c3d4-0000-4000-8000-000000000784"
+        for status, wykonawca, znacznik in (("in_progress", "ag", True), ("queued", "ag", True), ("on_hold", "ag", False),
+                                            ("completed", "ag", False), ("in_progress", "inny", False),
+                                            ("on_hold", "inny", False), ("in_progress", None, False)):
+            with self.subTest(status=status, wykonawca=wykonawca):
+                z = dict(self.ODDANE, id=uid, status=status, assigned_agent_slug=wykonawca)
+                kl = _Klient([z], {})
+                args = argparse.Namespace(zadanie=uid, status="queued", notka="GO jest, można brać", godziny=None,
+                                          bez_godzin=None, org="moja-org", tytul=None, wersja=None)
+                out, err = io.StringIO(), io.StringIO()
+                with mock.patch.object(cli.konfiguracja, "wczytaj", return_value=SimpleNamespace(slug="ag")), \
+                        mock.patch.object(cli, "_klient", return_value=kl), redirect_stdout(out), redirect_stderr(err):
+                    self.assertEqual(cli.polecenie_zadanie(args), 0, err.getvalue())
+                tresc = kl.dodane[-1][1]
+                self.assertEqual(tresc, "ODDANE: GO jest, można brać" if znacznik else "GO jest, można brać")
+                self.assertEqual("karencja oddania" in out.getvalue(), znacznik)
+                powod = kolejka.powod_notki([{"content": tresc, "created_at": datetime.now(timezone.utc).isoformat()}])
+                self.assertEqual(powod is not None, znacznik)
+
 
 if __name__ == "__main__":
     unittest.main()

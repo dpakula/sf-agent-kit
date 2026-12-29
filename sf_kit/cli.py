@@ -1372,8 +1372,9 @@ def polecenie_zadanie(args) -> int:
                       "albo poproś koordynatora o `on_hold`.", file=sys.stderr)
             return 1
         notka_ = args.notka
-        if notka_ and args.status == "queued":
+        if notka_ and args.status == "queued" and kolejka.czy_oddanie(z, konf.slug):
             # SF-783: znacznik oddania — `nastepne`/worker/czujka nie podadzą zadania przez KARENCJA_ODDANIA_H.
+            # Tylko wykonawca oddający własne zadanie: koordynator zdejmujący `on_hold` też MUSI podać notkę, a chce ruszyć pracę.
             notka_ = kolejka.notka_oddania(notka_)
         if notka_:
             try:
