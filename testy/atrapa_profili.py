@@ -1,4 +1,4 @@
-"""Atrapa SF dla profilu komunikacji — przykład SECO z kontraktu API v1.0 SF-622 §9 (wartości ilustracyjne, nie dane SECO).
+"""Atrapa SF dla profilu komunikacji — przykład z kontraktu API v1.0 SF-622 §9 (osoby i wartości zmyślone).
 
 v1.3.0 (29.12.2026) - APro Agents / klaudiusz-general · SF-622 E7 r3: `GET /engagement/ticket/config` (`domyslni`) i
         `GET /tenants/biezaca/czlonek` (`czlonkowie`; spoza = 404) — mail „Nowe zgłoszenie” przy `nowa-sprawa`
@@ -6,7 +6,7 @@ v1.2.0 (29.12.2026) - APro Agents / klaudiusz-general · SF-622 E7 r2: `/sprawdz
         > 20 adresatach, treści > 50 000 znaków, adresie spoza wzorca albo z `odrzuc` (adresy, które „serwer” odrzuca)
 v1.1.0 (29.12.2026) - APro Agents / klaudiusz-general · SF-622 E7: `POST /sprawdz` wg kontraktu §6 (nagłówek, zakazy,
         forma; tryb z warstwy Organizacji; `wynik` ok/ostrzezenie/odmowa) i `GET /tickets/{id}/watchers`; przed E13 = 405
-v1.0.0 (29.12.2026) - APro Agents / cezary-dpakula · SF-622 E6 (dowód odbioru: „wynik dla przykładu SECO na atrapie”)
+v1.0.0 (29.12.2026) - APro Agents / cezary-dpakula · SF-622 E6 (dowód odbioru: „wynik dla przykładu z kontraktu na atrapie”)
 
 Podstawia `Klient._wywolaj`: trasy `/profile-komunikacji/{rozstrzygnij,organizacja,nadawcy,po-adresie}`, lista z filtrami,
 POST (409 na zajęty klucz zakresu) i PATCH z `wersja` (409 przy niezgodnej). Rozstrzyganie jak w kontrakcie §4: para →
@@ -24,29 +24,29 @@ import uuid
 
 from sf_kit import api, profil
 
-U_KSECO = "11111111-1111-4111-8111-111111111111"
+U_AGENT = "11111111-1111-4111-8111-111111111111"
 U_AGATA = "22222222-2222-4222-8222-222222222222"
-NADAWCY = [{"user_id": U_KSECO, "nazwa": "Klaudiusz SECO", "rodzaj": "agent", "slug": "klaudiusz-seco", "zrodlo": "czlonek"},
+NADAWCY = [{"user_id": U_AGENT, "nazwa": "Agent Przykład", "rodzaj": "agent", "slug": "agent-przyklad", "zrodlo": "czlonek"},
            {"user_id": U_AGATA, "nazwa": "Agata", "rodzaj": "agent", "slug": "agata", "zrodlo": "flota"}]
 DOMYSLNY = {"forma_zwrotu": "pan_pani", "naglowek": "Dzień dobry,", "ton": "L1", "jezyk": "pl", "tryb_sprawdzania": "ostrzez"}
 SKALARNE = ("forma_zwrotu", "zwrot", "naglowek", "podpis", "ton", "styl", "kto_pisze", "jezyk", "kanal_preferowany",
             "kanaly_dozwolone", "tryb_sprawdzania", "polityka_terminow")
 
 
-def warstwy_seco() -> list[dict]:
-    """Kontrakt §9: organizacja · osoba emil@ · osoba maia@ · para maia@ × k-seco."""
+def warstwy_przykladu() -> list[dict]:
+    """Kontrakt §9: organizacja · osoba jan@ · osoba anna@ · para anna@ × agent-przyklad."""
     return [
         {"id": "p-org", "zakres": "organizacja", "email": None, "nadawca_user_id": None, "wersja": 3, "forma_zwrotu": "ty",
          "naglowek": "Cześć,", "ton": "L1", "styl": "krótko, po ludzku", "tryb_sprawdzania": "ostrzez",
          "zakazy": [{"id": "z-org-1", "fraza": "Państwo", "aktywny": True},
                     {"id": "z-org-2", "fraza": "Szanowni", "aktywny": True}], "reguly": [], "przyklady": []},
-        {"id": "p-emil", "zakres": "osoba", "email": "emil@seco.test", "nadawca_user_id": None, "wersja": 2,
-         "naglowek": "Cześć Emil,", "zwrot": "Emilu", "kto_pisze": "Damian; agenci szkicują",
+        {"id": "p-jan", "zakres": "osoba", "email": "jan@przyklad.test", "nadawca_user_id": None, "wersja": 2,
+         "naglowek": "Cześć Jan,", "zwrot": "Janie", "kto_pisze": "Damian; agenci szkicują",
          "zakazy": [], "reguly": [], "przyklady": []},
-        {"id": "p-maia", "zakres": "osoba", "email": "maia@seco.test", "nadawca_user_id": None, "wersja": 1,
-         "naglowek": "Cześć Maia,", "styl": "konkretnie, z listą kroków", "zakazy": [], "reguly": [], "przyklady": []},
-        {"id": "p-para", "zakres": "para", "email": "maia@seco.test", "nadawca_user_id": U_KSECO, "wersja": 1,
-         "naglowek": "Hej Maia,", "podpis": "Klaudiusz (SECO)",
+        {"id": "p-anna", "zakres": "osoba", "email": "anna@przyklad.test", "nadawca_user_id": None, "wersja": 1,
+         "naglowek": "Cześć Anna,", "styl": "konkretnie, z listą kroków", "zakazy": [], "reguly": [], "przyklady": []},
+        {"id": "p-para", "zakres": "para", "email": "anna@przyklad.test", "nadawca_user_id": U_AGENT, "wersja": 1,
+         "naglowek": "Hej Anna,", "podpis": "Agent (Przykład)",
          "zakazy": [{"id": "z-para-1", "fraza": "Dzień dobry", "aktywny": True}], "reguly": [], "przyklady": []},
     ]
 
@@ -65,7 +65,7 @@ class AtrapaSF:
     def __init__(self, *, przed_e13: bool = False, ja: str = U_AGATA, tryb: str | None = None,
                  obserwujacy: list[dict] | None = None, odrzuc: tuple = (), domyslni: list | None = None,
                  czlonkowie: tuple = ("agata@zespol.test",)):
-        self.warstwy = warstwy_seco()
+        self.warstwy = warstwy_przykladu()
         self.przed_e13, self.ja = przed_e13, ja
         if tryb:
             self._warstwa("organizacja")["tryb_sprawdzania"] = tryb

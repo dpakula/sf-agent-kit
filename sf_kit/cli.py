@@ -8502,7 +8502,7 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     gp = pf.add_argument_group("ustaw (tylko podane pola; pusty napis czyści pole)")
     for opcja, pomoc in (("--nazwa", "imię i nazwisko / nazwa"), ("--relacja", f"{'/'.join(('zespol', 'wspolnik', 'klient', 'dostawca', 'partner', 'inna'))}"),
                          ("--relacja-opis", "relacja zdaniem"), ("--forma", "ty/wy/pan/pani/panstwo/pan_pani"),
-                         ("--zwrot", "wołacz, np. „Emilu”"), ("--naglowek", "dosłowny początek wiadomości, np. „Cześć Emil,”"),
+                         ("--zwrot", "wołacz, np. „Janie”"), ("--naglowek", "dosłowny początek wiadomości, np. „Cześć Jan,”"),
                          ("--podpis", "np. „Damian” albo „Zespół ADVERTpro”"), ("--ton", "L1/L2/L3 (poziom szczerości)"),
                          ("--styl", "ton zdaniem: „krótko, konkretnie”"), ("--kto-pisze", "np. „maile pisze Damian, agenci szkicują”"),
                          ("--jezyk", "pl, en…"), ("--kanal", "kanał preferowany"), ("--kanaly", "dozwolone, po przecinku"),

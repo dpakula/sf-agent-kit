@@ -15,5 +15,5 @@ Zmiana niełamiąca w parserze, `min` bez zmian (0.20.2). Opis zmian: `CHANGELOG
 ## Po wydaniu
 
 1. Ogłoszenie w SF: `PUT /api/v1/super-admin/kit/version` (superadmin), skrypt `homes/seweryn/scripts/sf/kit-0241-ustaw-wersje.sh`.
-2. `sf-kit update` na maszynach floty. klaudiusz-seco: SECO-286 (lista do potwierdzenia dla Emila).
+2. `sf-kit update` na maszynach floty. klaudiusz-seco: SECO-286 (lista do potwierdzenia dla klienta).
 3. borys-sf: kandydaci 0.25 (SF-491) i 0.25.1 (AU-1) muszą stanąć nad v0.24.1 (rebase, CHANGELOG nad sekcją 0.24.1).

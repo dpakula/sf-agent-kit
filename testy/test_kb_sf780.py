@@ -1,5 +1,6 @@
 """SF-780 — `sf-kit kb dodaj | edytuj`: zapis dokumentów Bazy wiedzy z kontrolą dubla, kopią przed i odczytem po.
 
+v1.0.1 (29.12.2026) - APro Agents / klaudiusz-general · kandydat 2912 r2: kopia KB z prawami 600 (mutant 644 przeżywał)
 v1.0.0 (29.12.2026) - APro Agents / cezary-dpakula
 
 CZEGO PILNUJĘ
@@ -19,6 +20,8 @@ import contextlib
 import copy
 import io
 import json
+import os
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -212,6 +215,7 @@ class TestEdytuj(ZAtrapa):
         kopie = self.kopie()
         self.assertEqual(len(kopie), 1)
         self.assertEqual(json.loads(kopie[0].read_text(encoding="utf-8"))["body"], SLOWNIK["body"], "kopia = stan PRZED")
+        self.assertEqual(stat.S_IMODE(os.stat(kopie[0]).st_mode), 0o600, "kopia dokumentu tylko dla właściciela (600)")
         self.assertIn(str(kopie[0]), out)
         i_patch = self.kl.wolania.index(("patch", did, cialo))
         self.assertEqual(self.kl.wolania[i_patch + 1], ("get", did), "po PATCH odczyt kontrolny")

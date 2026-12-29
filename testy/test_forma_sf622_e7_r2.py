@@ -29,13 +29,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from sf_kit import api, cli, forma  # noqa: E402
-from atrapa_profili_seco import AtrapaSF  # noqa: E402
+from atrapa_profili import AtrapaSF  # noqa: E402
 import test_forma_sf622_e7 as e7  # noqa: E402
-from test_forma_sf622_e7 import EMIL, LINK, TICKET, ZTrescia, _klient  # noqa: E402
+from test_forma_sf622_e7 import JAN, LINK, TICKET, ZTrescia, _klient  # noqa: E402
 
-ZLY = {"email": "emil(at)seco", "kind": "client", "notify_on": "all"}
+ZLY = {"email": "jan(at)przyklad", "kind": "client", "notify_on": "all"}
 ZLA_TRESC = "Dzień dobry,\n\nprzesyłam raport."
-DOBRA_TRESC = "Cześć Emil,\n\nprzesyłam raport."
+DOBRA_TRESC = "Cześć Jan,\n\nprzesyłam raport."
 WPIS = "e0000000-0000-4000-8000-00000000e7e7"
 
 
@@ -43,34 +43,34 @@ class TestOdrzuconeSprawdzenie(ZTrescia):
     """Bramka c0902608 pkt 1: „jeden błędny adres wśród obserwujących wyłącza całe sprawdzenie i wiadomość wychodzi”."""
 
     def test_bledny_adres_nie_wylacza_odmowy(self):
-        a = AtrapaSF(obserwujacy=[ZLY, *EMIL], tryb="odmow")
+        a = AtrapaSF(obserwujacy=[ZLY, *JAN], tryb="odmow")
         k = _klient(a)
         kod, _, bl = self.uruchom(["odpowiedz", LINK, "--opis", self.plik(ZLA_TRESC)], k)
         self.assertEqual((kod, k.zapisane), (forma.KOD_ODMOWY, []))          # odmowa DZIAŁA mimo złego adresu
-        self.assertEqual(a.sprawdzenia[0]["odbiorcy"], ["emil@seco.test"])   # zły adres nie poszedł do SF
+        self.assertEqual(a.sprawdzenia[0]["odbiorcy"], ["jan@przyklad.test"])   # zły adres nie poszedł do SF
         self.assertEqual(a.odrzucone, [])
         self.assertIn("pominąłem w sprawdzeniu 1 adres", bl)
-        self.assertIn("emil(at)seco", bl)
+        self.assertIn("jan(at)przyklad", bl)
 
     def test_bledny_adres_poprawna_forma_wychodzi_z_uwaga(self):
-        k = _klient(AtrapaSF(obserwujacy=[ZLY, *EMIL], tryb="odmow"))
+        k = _klient(AtrapaSF(obserwujacy=[ZLY, *JAN], tryb="odmow"))
         kod, _, bl = self.uruchom(["odpowiedz", LINK, "--opis", self.plik(DOBRA_TRESC)], k)
         self.assertEqual((kod, len(k.zapisane)), (0, 1))
         self.assertIn("wobec nich formy nie sprawdziłem", bl)
 
     def test_adres_odrzucony_przez_sf_partia_adres_po_adresie(self):
-        a = AtrapaSF(obserwujacy=[{"email": "stary@seco.test", "kind": "client"}, *EMIL], tryb="odmow",
-                     odrzuc=("stary@seco.test",))
+        a = AtrapaSF(obserwujacy=[{"email": "stary@przyklad.test", "kind": "client"}, *JAN], tryb="odmow",
+                     odrzuc=("stary@przyklad.test",))
         k = _klient(a)
         kod, _, bl = self.uruchom(["odpowiedz", LINK, "--opis", self.plik(ZLA_TRESC)], k)
         self.assertEqual((kod, k.zapisane), (forma.KOD_ODMOWY, []))
-        self.assertEqual([c["odbiorcy"] for c in a.odrzucone], [["stary@seco.test", "emil@seco.test"],
-                                                                ["stary@seco.test"]])
-        self.assertEqual([c["odbiorcy"] for c in a.sprawdzenia], [["emil@seco.test"]])
-        self.assertIn("stary@seco.test", bl)
+        self.assertEqual([c["odbiorcy"] for c in a.odrzucone], [["stary@przyklad.test", "jan@przyklad.test"],
+                                                                ["stary@przyklad.test"]])
+        self.assertEqual([c["odbiorcy"] for c in a.sprawdzenia], [["jan@przyklad.test"]])
+        self.assertIn("stary@przyklad.test", bl)
 
     def test_ponad_20_adresatow_partiami(self):
-        obs = [{"email": f"osoba{i:02d}@seco.test", "kind": "client"} for i in range(25)]
+        obs = [{"email": f"osoba{i:02d}@przyklad.test", "kind": "client"} for i in range(25)]
         a = AtrapaSF(obserwujacy=obs)
         k = _klient(a)
         kod, _, bl = self.uruchom(["odpowiedz", LINK, "--opis", self.plik(ZLA_TRESC)], k)
@@ -80,7 +80,7 @@ class TestOdrzuconeSprawdzenie(ZTrescia):
         self.assertIn("UWAGA: forma niezgodna", bl)
 
     def test_dluga_tresc_odmow_czytelna_odmowa(self):
-        a = AtrapaSF(obserwujacy=EMIL, tryb="odmow")
+        a = AtrapaSF(obserwujacy=JAN, tryb="odmow")
         k = _klient(a)
         dluga = DOBRA_TRESC + "\n" + "x" * forma.LIMIT_TRESCI
         kod, _, bl = self.uruchom(["odpowiedz", LINK, "--opis", self.plik(dluga)], k)
@@ -90,14 +90,14 @@ class TestOdrzuconeSprawdzenie(ZTrescia):
         self.assertIn("Skróć wiadomość albo podziel ją", bl)
 
     def test_dluga_tresc_ostrzez_wychodzi_z_uwaga(self):
-        k = _klient(AtrapaSF(obserwujacy=EMIL))
+        k = _klient(AtrapaSF(obserwujacy=JAN))
         kod, _, bl = self.uruchom(["odpowiedz", LINK, "--opis", self.plik(DOBRA_TRESC + "x" * forma.LIMIT_TRESCI)], k)
         self.assertEqual((kod, len(k.zapisane)), (0, 1))
         self.assertIn("formę sprawdziłem w pierwszych 50000", bl)
 
     def test_422_bez_winnego_adresu_tryb_organizacji(self):
         for tryb, kod_oczekiwany, zapisow in (("odmow", forma.KOD_ODMOWY, 0), ("ostrzez", 0, 1)):
-            a = AtrapaSF(obserwujacy=EMIL, tryb=tryb)
+            a = AtrapaSF(obserwujacy=JAN, tryb=tryb)
             prawdziwe = a.__call__
 
             def zly_ksztalt(metoda, sciezka, _p=prawdziwe, **kw):
@@ -115,7 +115,7 @@ class TestInneDrogi(ZTrescia):
     """Bramka c0902608 pkt 2: `raport --widocznosc external`, `wpis-widocznosc` na publiczny, `wpis-edytuj` publicznego."""
 
     def test_raport_external_odmowa_internal_bez_sprawdzania(self):
-        a = AtrapaSF(obserwujacy=EMIL, tryb="odmow")
+        a = AtrapaSF(obserwujacy=JAN, tryb="odmow")
         k = _klient(a)
         k.raporty = []
         k.raport = lambda sid, tresc, **kw: k.raporty.append(kw) or {}
@@ -133,7 +133,7 @@ class TestInneDrogi(ZTrescia):
 
     def test_wpis_widocznosc_na_public_sprawdza_tresc_wpisu(self):
         for poziom in ("public", "external"):
-            a = AtrapaSF(obserwujacy=EMIL, tryb="odmow")
+            a = AtrapaSF(obserwujacy=JAN, tryb="odmow")
             k = _klient(a)
             self._os(k, "team")
             kod, _, bl = self.uruchom(["wpis-widocznosc", LINK, WPIS, poziom], k)
@@ -141,20 +141,20 @@ class TestInneDrogi(ZTrescia):
             self.assertEqual(a.sprawdzenia[0]["tresc"], ZLA_TRESC)
 
     def test_wpis_widocznosc_ostrzez_zmienia_a_internal_bez_sprawdzania(self):
-        a = AtrapaSF(obserwujacy=EMIL)
+        a = AtrapaSF(obserwujacy=JAN)
         k = _klient(a)
         self._os(k, "team")
         kod, _, bl = self.uruchom(["wpis-widocznosc", LINK, WPIS, "public"], k)
         self.assertEqual((kod, k.zmiany), (0, ["public"]), bl)
         self.assertIn("UWAGA: forma niezgodna", bl)
-        a2 = AtrapaSF(obserwujacy=EMIL, tryb="odmow")
+        a2 = AtrapaSF(obserwujacy=JAN, tryb="odmow")
         k2 = _klient(a2)
         self._os(k2, "public")
         self.assertEqual(self.uruchom(["wpis-widocznosc", LINK, WPIS, "internal"], k2)[0], 0)
         self.assertEqual(a2.sprawdzenia, [])
 
     def test_wpis_widocznosc_nieczytelny_wpis_w_odmow_odmowa(self):
-        a = AtrapaSF(obserwujacy=EMIL, tryb="odmow")
+        a = AtrapaSF(obserwujacy=JAN, tryb="odmow")
         k = _klient(a)
         self._os(k, "team")
         k.wpis_sprawy = mock.Mock(side_effect=api.BladAPI("nie ma takiego obiektu (404)", kod=404))
@@ -176,20 +176,20 @@ class TestInneDrogi(ZTrescia):
             return self.uruchom(["wpis-edytuj", LINK, WPIS, "--tresc", tresc], k)
 
     def test_wpis_edytuj_publiczny_odmowa_bez_edycji(self):
-        a = AtrapaSF(obserwujacy=EMIL, tryb="odmow")
+        a = AtrapaSF(obserwujacy=JAN, tryb="odmow")
         k = self._edycja(a, "public")
         kod, _, bl = self.uruchom_edycje(k, ZLA_TRESC)
         self.assertEqual((kod, k.edycje), (forma.KOD_ODMOWY, []), bl)
-        self.assertEqual(a.sprawdzenia[0]["odbiorcy"], ["emil@seco.test"])
+        self.assertEqual(a.sprawdzenia[0]["odbiorcy"], ["jan@przyklad.test"])
 
     def test_wpis_edytuj_wewnetrzny_bez_sprawdzania(self):
-        a = AtrapaSF(obserwujacy=EMIL, tryb="odmow")
+        a = AtrapaSF(obserwujacy=JAN, tryb="odmow")
         k = self._edycja(a, "team")
         kod, _, bl = self.uruchom_edycje(k, ZLA_TRESC)
         self.assertEqual((kod, len(k.edycje), a.sprawdzenia), (0, 1, []), bl)
 
     def test_krok_zamknij_external_odmowa_przed_wpisem_i_statusem(self):
-        a = AtrapaSF(obserwujacy=EMIL, tryb="odmow")
+        a = AtrapaSF(obserwujacy=JAN, tryb="odmow")
         k = _klient(a)
         k.sprawa = lambda sid: {"id": sid, "status": "open"}
         with mock.patch.object(cli.koordynacja, "zmien_status") as status:
@@ -217,7 +217,7 @@ class TestJsonPowod(ZTrescia):
 class TestFunkcjeCzysteR2(unittest.TestCase):
 
     def test_poprawny_adres_jak_e5(self):
-        for a, ok in (("emil@seco.test", True), ("emil(at)seco", False), ("a@b", False), ("a b@c.pl", False),
+        for a, ok in (("jan@przyklad.test", True), ("jan(at)przyklad", False), ("a@b", False), ("a b@c.pl", False),
                       ("x" * 195 + "@a.pl", True), ("x" * 196 + "@a.pl", False), ("", False)):
             self.assertEqual(forma.poprawny_adres(a), ok, a)
 
@@ -238,7 +238,7 @@ def _profil(atrapa: AtrapaSF, cel: str, **opcje):
     k = api.Klient.__new__(api.Klient)
     k._wywolaj = atrapa
     args = argparse.Namespace(**{**PUSTE, "cel": cel, "jako": None, "json": False, "warstwa": False, "sucho": False,
-                                 "org": "seco", **opcje})
+                                 "org": "przyklad", **opcje})
     out, err = io.StringIO(), io.StringIO()
     with mock.patch.object(cli.konfiguracja, "wczytaj", return_value=SimpleNamespace(slug="agata")), \
             mock.patch.object(cli, "_klient", return_value=k), \
@@ -251,9 +251,9 @@ class TestUwagiE6(unittest.TestCase):
 
     def test_regula_jeszcze_raz_wlacza_wylaczona(self):
         a = AtrapaSF()
-        emil = a._warstwa("osoba", "emil@seco.test")
-        emil["reguly"] = [{"warunek": "termin", "dzialanie": "podaj datę", "aktywna": False}]
-        kod, out, err = _profil(a, "emil@seco.test", regula=["termin => podaj datę"])
+        jan = a._warstwa("osoba", "jan@przyklad.test")
+        jan["reguly"] = [{"warunek": "termin", "dzialanie": "podaj datę", "aktywna": False}]
+        kod, out, err = _profil(a, "jan@przyklad.test", regula=["termin => podaj datę"])
         self.assertEqual(kod, 0, err)
         self.assertNotIn("nic do zmiany", out)
         self.assertIn("reguła włączona: Gdy: termin → podaj datę", out)
@@ -261,15 +261,15 @@ class TestUwagiE6(unittest.TestCase):
 
     def test_regula_aktywna_jeszcze_raz_nic_do_zmiany(self):
         a = AtrapaSF()
-        a._warstwa("osoba", "emil@seco.test")["reguly"] = [{"warunek": "termin", "dzialanie": "podaj datę", "aktywna": True}]
-        kod, out, _ = _profil(a, "emil@seco.test", regula=["termin => podaj datę"])
+        a._warstwa("osoba", "jan@przyklad.test")["reguly"] = [{"warunek": "termin", "dzialanie": "podaj datę", "aktywna": True}]
+        kod, out, _ = _profil(a, "jan@przyklad.test", regula=["termin => podaj datę"])
         self.assertEqual(kod, 0)
         self.assertIn("nic do zmiany", out)
         self.assertEqual(a.zapisy, [])
 
     def test_naglowek_sucho_przed_e13_ostrzega(self):
         a = AtrapaSF(przed_e13=True)
-        kod, out, err = _profil(a, "emil@seco.test", naglowek="Cześć Emil!", sucho=True)
+        kod, out, err = _profil(a, "jan@przyklad.test", naglowek="Cześć Jan!", sucho=True)
         self.assertEqual(kod, 0, err)
         self.assertIn("(--sucho: nic nie zapisałem)", out)
         self.assertIn("prawdziwy zapis zostanie ODRZUCONY", err)
@@ -277,12 +277,12 @@ class TestUwagiE6(unittest.TestCase):
         self.assertEqual(a.zapisy, [])
 
     def test_naglowek_sucho_po_e13_bez_ostrzezenia(self):
-        kod, _, err = _profil(AtrapaSF(), "emil@seco.test", naglowek="Cześć Emil!", sucho=True)
+        kod, _, err = _profil(AtrapaSF(), "jan@przyklad.test", naglowek="Cześć Jan!", sucho=True)
         self.assertEqual(kod, 0)
         self.assertNotIn("ODRZUCONY", err)
 
     def test_sucho_przed_e13_tylko_pola_612_bez_ostrzezenia(self):
-        kod, _, err = _profil(AtrapaSF(przed_e13=True), "emil@seco.test", ton="L2", sucho=True)
+        kod, _, err = _profil(AtrapaSF(przed_e13=True), "jan@przyklad.test", ton="L2", sucho=True)
         self.assertEqual(kod, 0)
         self.assertNotIn("ODRZUCONY", err)
 

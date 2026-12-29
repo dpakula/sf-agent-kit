@@ -14,7 +14,7 @@ Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z
   `sf-kit profil … --naglowek`. Przy `dostep: brak` tej podpowiedzi nie ma (profil może istnieć).
 - Dziś (PROD przed E13) trasa odpowiada 405 — Kit pisze jedno zdanie „formy nie sprawdziłem… E13” i wysyła. Inny błąd
   SF też nie blokuje wysyłki (uwaga na stderr). `poczta odpowiedz --json` niesie pole `forma` (wynik, tryb, uwagi).
-- Nowy moduł `sf_kit/forma.py`, `Klient.profil_sprawdz`; atrapa SECO z `POST /sprawdz` (kontrakt §6) i obserwującymi.
+- Nowy moduł `sf_kit/forma.py`, `Klient.profil_sprawdz`; atrapa przykładowa z `POST /sprawdz` (kontrakt §6) i obserwującymi.
 - r2 (bramka E7 c0902608, warunek trybu „odmów”): odrzucone sprawdzenie (422) nie wyłącza już całości. Błędny adres
   obserwującego odpada przed wysłaniem (wzorzec adresu jak w SF), reszta jest sprawdzona; adresaci idą partiami po 20,
   partia odrzucona przez SF — adres po adresie. Treść ponad 50 000 znaków: sprawdzony początek, w trybie „odmów”
@@ -52,7 +52,7 @@ Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z
   422 `uuid_parsing` (trasa `/{profil_id}`), nie 404, a kod E5 bez rewizji 622 odpowiada 503. Oba przypadki Kit
   traktuje jak brak trasy. Nowa osoba bez pola `zakres`. Pola 622 przed E13 dają jasne „czekają na E13” zamiast 422.
   Ponowny `--zakaz` włącza wyłączony zakaz i bierze nowy powód, zamiast „nic do zmiany”. Przy `dostep: brak` Kit nie
-  podpowiada już, że osoba nie ma profilu. Atrapa SECO ma styl Mai z warstwy osoby, więc widać trzy warstwy naraz.
+  podpowiada już, że osoba nie ma profilu. Atrapa przykładowa ma styl Anny z warstwy osoby, więc widać trzy warstwy naraz.
 
 ## Niewydane (gałąź `klaudiusz/sf623-e0-slownik`, do bramki) — słownik Strona · Serwis · Deck (SF-623 E0)
 

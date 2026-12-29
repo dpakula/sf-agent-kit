@@ -1,15 +1,15 @@
 """SF-622 E7 (tor SF-4) — sprawdzenie formy wiadomości do klienta w `odpowiedz`, `wpis --widocznosc external`
-i `poczta odpowiedz` wobec profilu komunikacji (przykład SECO z kontraktu §9 na atrapie).
+i `poczta odpowiedz` wobec profilu komunikacji (przykład z kontraktu §9 (osoby zmyślone) na atrapie).
 
 v1.0.0 (29.12.2026) - APro Agents / klaudiusz-general · dowód odbioru E7 (model v1.1 §5)
 
 Czego te testy pilnują:
-  · DOWÓD ODBIORU: szkic „Dzień dobry” do Emila = OSTRZEŻENIE (uwaga `naglowek` z podpowiedzią „Cześć Emil,”, wiadomość
+  · DOWÓD ODBIORU: szkic „Dzień dobry” do Jana = OSTRZEŻENIE (uwaga `naglowek` z podpowiedzią „Cześć Jan,”, wiadomość
     wychodzi, kod 0); w trybie „odmów” Organizacji = kod 4 (≠ 0) i NIC nie wychodzi (zero zapisów);
   · te same reguły w trzech drogach do klienta: `odpowiedz`, `wpis --widocznosc external`, `poczta odpowiedz`
     (odmowa = bez szkicu, akceptu i wysyłki); notatka (`--wewn`, `wpis` internal) — bez sprawdzania;
   · adresaci: `--adresat` > Do + DW (poczta) > obserwujący po stronie klienta; zespół się nie liczy;
-  · osoba bez własnego profilu = podpowiedź „zapytaj koordynatora” (model §2.4); para k-seco × Maia = zakaz „Dzień dobry”;
+  · osoba bez własnego profilu = podpowiedź „zapytaj koordynatora” (model §2.4); para agent-przyklad × Anna = zakaz „Dzień dobry”;
   · SF bez trasy `/sprawdz` (dziś PROD, 405) = jawna uwaga i wysyłka (fail-open), inny błąd SF też nie blokuje;
   · treść szkicu idzie tylko w ciele `POST /sprawdz` (nie w adresie), z `sprawa` i `kanal`.
 
@@ -29,11 +29,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from sf_kit import api, cli, forma  # noqa: E402
-from atrapa_profili_seco import U_KSECO, AtrapaSF  # noqa: E402
+from atrapa_profili import U_AGENT, AtrapaSF  # noqa: E402
 
-TICKET = "c518f0fd-0000-4000-8000-000000000622"
-LINK = f"https://sf.dpakula.pl/tickets/{TICKET}?org=seco"
-EMIL = [{"email": "emil@seco.test", "kind": "client", "notify_on": "all"},
+TICKET = "f0f0f0f0-0000-4000-8000-000000000622"
+LINK = f"https://sf.dpakula.pl/tickets/{TICKET}?org=przyklad"
+JAN = [{"email": "jan@przyklad.test", "kind": "client", "notify_on": "all"},
         {"email": "agata@zespol.test", "kind": "team", "notify_on": "all"}]
 
 
@@ -72,30 +72,30 @@ class ZTrescia(unittest.TestCase):
 
 
 class TestDowodOdbioruE7(ZTrescia):
-    """Model v1.1 §5, E7: „szkic »Dzień dobry« do Emila = ostrzeżenie, w trybie odmów = kod ≠ 0 bez wysyłki”."""
+    """Model v1.1 §5, E7: „szkic »Dzień dobry« do Jana = ostrzeżenie, w trybie odmów = kod ≠ 0 bez wysyłki”."""
 
-    def test_dzien_dobry_do_emila_ostrzezenie_i_wysylka(self):
-        a = AtrapaSF(obserwujacy=EMIL)
+    def test_dzien_dobry_do_jana_ostrzezenie_i_wysylka(self):
+        a = AtrapaSF(obserwujacy=JAN)
         k = _klient(a)
         kod, _, bl = self.uruchom(["odpowiedz", LINK, "--opis", self.plik("Dzień dobry,\n\nprzesyłam raport.")], k)
         self.assertEqual(kod, 0, bl)
         self.assertIn("UWAGA: forma niezgodna z profilem komunikacji (tryb „ostrzeż” — wysyłam mimo to)", bl)
-        self.assertIn("[naglowek · osoba] Szkic zaczyna się od „Dzień dobry,”, profil: „Cześć Emil,” → Cześć Emil,", bl)
+        self.assertIn("[naglowek · osoba] Szkic zaczyna się od „Dzień dobry,”, profil: „Cześć Jan,” → Cześć Jan,", bl)
         self.assertEqual(len(k.zapisane), 1)                          # wiadomość WYSZŁA
-        self.assertEqual(a.sprawdzenia[0]["odbiorcy"], ["emil@seco.test"])   # zespół (team) się nie liczy
+        self.assertEqual(a.sprawdzenia[0]["odbiorcy"], ["jan@przyklad.test"])   # zespół (team) się nie liczy
 
     def test_tryb_odmow_kod_4_bez_wysylki(self):
-        k = _klient(AtrapaSF(obserwujacy=EMIL, tryb="odmow"))
+        k = _klient(AtrapaSF(obserwujacy=JAN, tryb="odmow"))
         kod, _, bl = self.uruchom(["odpowiedz", LINK, "--opis", self.plik("Dzień dobry,\n\nprzesyłam raport.")], k)
         self.assertEqual(kod, forma.KOD_ODMOWY)
         self.assertNotEqual(kod, 0)
         self.assertEqual(k.zapisane, [])                              # NIC nie wyszło
         self.assertIn("NIC NIE WYSŁAŁEM", bl)
-        self.assertIn("zacznij od „Cześć Emil,”", bl)
+        self.assertIn("zacznij od „Cześć Jan,”", bl)
 
     def test_poprawny_naglowek_ok_bez_uwag(self):
-        k = _klient(AtrapaSF(obserwujacy=EMIL, tryb="odmow"))
-        kod, _, bl = self.uruchom(["odpowiedz", LINK, "--opis", self.plik("Cześć Emil,\n\nprzesyłam raport.")], k)
+        k = _klient(AtrapaSF(obserwujacy=JAN, tryb="odmow"))
+        kod, _, bl = self.uruchom(["odpowiedz", LINK, "--opis", self.plik("Cześć Jan,\n\nprzesyłam raport.")], k)
         self.assertEqual(kod, 0, bl)
         self.assertEqual(len(k.zapisane), 1)
         self.assertNotIn("forma niezgodna", bl)
@@ -104,38 +104,38 @@ class TestDowodOdbioruE7(ZTrescia):
 class TestDrogiDoKlienta(ZTrescia):
 
     def test_wpis_external_ostrzega_a_odmow_blokuje(self):
-        k = _klient(AtrapaSF(obserwujacy=EMIL))
+        k = _klient(AtrapaSF(obserwujacy=JAN))
         kod, _, bl = self.uruchom(["wpis", LINK, "--widocznosc", "external", "--tresc", "Szanowni Państwo, raport."], k)
         self.assertEqual(kod, 0, bl)
         self.assertIn("[zakaz · organizacja] Fraza „Państwo”", bl)
         self.assertIn("[forma · organizacja]", bl)
         self.assertEqual(len(k.zapisane), 1)
-        k = _klient(AtrapaSF(obserwujacy=EMIL, tryb="odmow"))
+        k = _klient(AtrapaSF(obserwujacy=JAN, tryb="odmow"))
         kod, _, _ = self.uruchom(["wpis", LINK, "--widocznosc", "external", "--tresc", "Szanowni Państwo, raport."], k)
         self.assertEqual((kod, k.zapisane), (forma.KOD_ODMOWY, []))
 
     def test_notatki_bez_sprawdzania(self):
-        a = AtrapaSF(obserwujacy=EMIL, tryb="odmow")
+        a = AtrapaSF(obserwujacy=JAN, tryb="odmow")
         k = _klient(a)
         self.assertEqual(self.uruchom(["wpis", LINK, "--tresc", "Dzień dobry — notatka zespołu"], k)[0], 0)
         self.assertEqual(self.uruchom(["odpowiedz", LINK, "--wewn", "--opis", self.plik("Dzień dobry")], k)[0], 0)
         self.assertEqual((len(k.zapisane), a.sprawdzenia), (2, []))
 
-    def test_adresat_z_opcji_para_kseco_maia(self):
-        a = AtrapaSF(obserwujacy=EMIL, ja=U_KSECO)
+    def test_adresat_z_opcji_para_agent_anna(self):
+        a = AtrapaSF(obserwujacy=JAN, ja=U_AGENT)
         k = _klient(a)
-        kod, _, bl = self.uruchom(["odpowiedz", LINK, "--adresat", "Maia@SECO.test",
-                                   "--opis", self.plik("Dzień dobry Maia,\n\nkroki poniżej.")], k)
+        kod, _, bl = self.uruchom(["odpowiedz", LINK, "--adresat", "Anna@PRZYKLAD.test",
+                                   "--opis", self.plik("Dzień dobry Anna,\n\nkroki poniżej.")], k)
         self.assertEqual(kod, 0, bl)
-        self.assertEqual(a.sprawdzenia[0]["odbiorcy"], ["maia@seco.test"])   # --adresat wygrywa z obserwującymi
-        self.assertIn("profil: „Hej Maia,” → Hej Maia,", bl)
+        self.assertEqual(a.sprawdzenia[0]["odbiorcy"], ["anna@przyklad.test"])   # --adresat wygrywa z obserwującymi
+        self.assertIn("profil: „Hej Anna,” → Hej Anna,", bl)
         self.assertIn("[zakaz · para] Fraza „Dzień dobry”", bl)
 
     def test_osoba_bez_profilu_pytanie_do_koordynatora(self):
-        k = _klient(AtrapaSF(obserwujacy=[{"email": "nowy@seco.test", "kind": "client"}]))
+        k = _klient(AtrapaSF(obserwujacy=[{"email": "nowy@przyklad.test", "kind": "client"}]))
         kod, _, bl = self.uruchom(["odpowiedz", LINK, "--opis", self.plik("Cześć,\n\nraport.")], k)
         self.assertEqual(kod, 0, bl)
-        self.assertIn("Osoba nowy@seco.test nie ma własnego profilu komunikacji — piszesz wg warstwy organizacja. "
+        self.assertIn("Osoba nowy@przyklad.test nie ma własnego profilu komunikacji — piszesz wg warstwy organizacja. "
                       "Zapytaj koordynatora o profil", bl)
 
     def test_bez_adresata_sprawdza_wg_organizacji(self):
@@ -148,24 +148,24 @@ class TestDrogiDoKlienta(ZTrescia):
         self.assertIn("Wskaż go: `--adresat ADRES`", bl)
 
     def test_cialo_sprawdzenia_tresc_sprawa_kanal(self):
-        a = AtrapaSF(obserwujacy=EMIL)
+        a = AtrapaSF(obserwujacy=JAN)
         k = _klient(a)
-        self.uruchom(["odpowiedz", LINK, "--opis", self.plik("Cześć Emil,\nok")], k)
-        self.assertEqual(a.sprawdzenia, [{"odbiorcy": ["emil@seco.test"], "tresc": "Cześć Emil,\nok",
+        self.uruchom(["odpowiedz", LINK, "--opis", self.plik("Cześć Jan,\nok")], k)
+        self.assertEqual(a.sprawdzenia, [{"odbiorcy": ["jan@przyklad.test"], "tresc": "Cześć Jan,\nok",
                                           "kanal": "sf", "sprawa": TICKET}])
 
 
 class TestPrzedE13(ZTrescia):
 
     def test_brak_trasy_405_uwaga_i_wysylka(self):
-        k = _klient(AtrapaSF(przed_e13=True, obserwujacy=EMIL))
+        k = _klient(AtrapaSF(przed_e13=True, obserwujacy=JAN))
         kod, _, bl = self.uruchom(["odpowiedz", LINK, "--opis", self.plik("Dzień dobry,\nraport.")], k)
         self.assertEqual(kod, 0, bl)
         self.assertEqual(len(k.zapisane), 1)
         self.assertIn("Formy nie sprawdziłem: ten SF nie ma jeszcze sprawdzania profilu (SF-622, wdrożenie E13)", bl)
 
     def test_inny_blad_sf_nie_blokuje(self):
-        a = AtrapaSF(obserwujacy=EMIL)
+        a = AtrapaSF(obserwujacy=JAN)
         prawdziwe = a.__call__
 
         def awaria(metoda, sciezka, **kw):
@@ -191,8 +191,8 @@ class TestPrzedE13(ZTrescia):
 
 
 PRZYCHODZACA = {"id": "aaaaaaaa-0000-4000-8000-000000000001", "ticket_id": TICKET, "kierunek": "in",
-                "konto_id": "k1", "od": "Emil <emil@seco.test>", "adresaci": ["biuro@dpakula.test"], "dw": [],
-                "temat": "Raport", "message_id": "<a@seco.test>", "stan": "odebrana"}
+                "konto_id": "k1", "od": "Jan <jan@przyklad.test>", "adresaci": ["biuro@dpakula.test"], "dw": [],
+                "temat": "Raport", "message_id": "<a@przyklad.test>", "stan": "odebrana"}
 
 
 class TestPoczta(ZTrescia):
@@ -205,7 +205,7 @@ class TestPoczta(ZTrescia):
         k.szkic_poczty = lambda sid: None
         k.zapisz_szkic_poczty = lambda sid, cialo: (k.zapisy.append(cialo) or {"wiadomosc_id": "g1", "wersja": {"nr": 1}})
         k.wyslij_szkic_poczty = lambda sid, **kw: (k.wysylki.append(kw) or {"stan": "wyslana"})
-        args = SimpleNamespace(sprawa=LINK, org="seco", na=None, opis=self.plik(tresc), do_akceptu=False,
+        args = SimpleNamespace(sprawa=LINK, org="przyklad", na=None, opis=self.plik(tresc), do_akceptu=False,
                                akceptujacy=None, wyslij=False, json=True, adresat=None)
         for n, v in flagi.items():
             setattr(args, n, v)
@@ -220,7 +220,7 @@ class TestPoczta(ZTrescia):
         kod, out, err, k = self.uruchom_poczte(a, "Dzień dobry,\n\nw załączeniu raport.", wyslij=True)
         self.assertEqual(kod, 0, err)
         self.assertEqual((len(k.zapisy), len(k.wysylki)), (1, 1))
-        self.assertEqual(a.sprawdzenia[0]["odbiorcy"], ["emil@seco.test"])      # Do z wątku (bez własnej skrzynki)
+        self.assertEqual(a.sprawdzenia[0]["odbiorcy"], ["jan@przyklad.test"])      # Do z wątku (bez własnej skrzynki)
         self.assertEqual(a.sprawdzenia[0]["kanal"], "email")
         self.assertEqual(json.loads(out)["forma"]["wynik"], "ostrzezenie")
 
@@ -236,14 +236,14 @@ class TestFunkcjeCzyste(unittest.TestCase):
 
     def test_adresaci_sprawy(self):
         self.assertEqual(forma.adresaci_sprawy([
-            {"email": "Emil@SECO.test", "kind": "client"}, {"email": "emil@seco.test", "kind": "client"},
+            {"email": "Jan@PRZYKLAD.test", "kind": "client"}, {"email": "jan@przyklad.test", "kind": "client"},
             {"email": "zespol@x.test", "kind": "team"}, {"email": "cichy@x.test", "kind": "client", "notify_on": "none"},
-            {"email": "", "kind": "client"}, "śmieć"]), ["emil@seco.test"])
+            {"email": "", "kind": "client"}, "śmieć"]), ["jan@przyklad.test"])
 
     def test_brak_dostepu_bez_podpowiedzi_o_braku_profilu(self):
         w = forma.ocen({"wynik": "ok", "dostep": "brak", "uwagi": [],
-                        "profil": {"odbiorcy": [{"email": "emil@seco.test", "warstwa": "platforma", "dostep": "brak"}]}},
-                       ["emil@seco.test"])
+                        "profil": {"odbiorcy": [{"email": "jan@przyklad.test", "warstwa": "platforma", "dostep": "brak"}]}},
+                       ["jan@przyklad.test"])
         self.assertTrue(w.wolno)
         self.assertEqual(w.bez_profilu, [])
         self.assertIn("brak dostępu do profili", " ".join(w.linie))

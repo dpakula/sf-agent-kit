@@ -11,7 +11,7 @@ PO CO
 Jak piszemy do człowieka (forma, nagłówek, podpis, ton, zakazy) żyje w SF w trzech warstwach Organizacji odbiorcy:
 **organizacja** (domyślnie dla jej ludzi) → **osoba** (adres) → **para** (TEN nadawca × TA osoba). SF rozstrzyga je
 pole po polu (`GET /profile-komunikacji/rozstrzygnij`). Agent czyta profil PRZED każdą wiadomością
-(`sf-kit profil ADRES`), koordynator albo człowiek go ustawia (`sf-kit profil ADRES --naglowek "Cześć Emil,"`).
+(`sf-kit profil ADRES`), koordynator albo człowiek go ustawia (`sf-kit profil ADRES --naglowek "Cześć Jan,"`).
 
 CO TU SIEDZI
 Czyste funkcje bez sieci: cel polecenia (org / osoba / para), zmiany z opcji → ciało POST/PATCH, „było → będzie”,

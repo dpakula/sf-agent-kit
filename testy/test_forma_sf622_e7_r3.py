@@ -24,20 +24,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from sf_kit import api, cli, forma  # noqa: E402
-from atrapa_profili_seco import AtrapaSF  # noqa: E402
+from atrapa_profili import AtrapaSF  # noqa: E402
 import test_tura_sf574 as tura_t  # noqa: E402
 
 ZLY_OPIS = "Dzień dobry,\n\nzakładam sprawę o raport."
-DOBRY_OPIS = "Cześć Emil,\n\nzakładam sprawę o raport."
+DOBRY_OPIS = "Cześć Jan,\n\nzakładam sprawę o raport."
 
 
 def _klient(atrapa: AtrapaSF):
     k = api.Klient.__new__(api.Klient)
     k._wywolaj = atrapa
     k.zalozone = []
-    k.zaloz_sprawe = lambda **kw: (k.zalozone.append(kw) or {"ticket_id": "t-622", "ticket_prefix": "SECO",
+    k.zaloz_sprawe = lambda **kw: (k.zalozone.append(kw) or {"ticket_id": "t-622", "ticket_prefix": "PRZ",
                                                               "ticket_number": 1})
-    k.organizacja = "org-seco"
+    k.organizacja = "org-przyklad"
     return k
 
 
@@ -51,7 +51,7 @@ def _nowa(klient, opis, *argv, polecenie="nowa-sprawa"):
             mock.patch.object(cli, "_dodaj_obserwujacych", return_value=[]), \
             mock.patch.object(cli, "_pokaz_sprawe"), \
             contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        kod = cli.main(["--org", "seco", polecenie, "--tytul", "Raport", *argv])
+        kod = cli.main(["--org", "przyklad", polecenie, "--tytul", "Raport", *argv])
     return kod, out.getvalue(), err.getvalue()
 
 
@@ -59,34 +59,34 @@ class TestNowaSprawa(unittest.TestCase):
 
     def test_domyslny_obserwujacy_klient_odmow_sprawa_nie_powstaje(self):
         for polecenie in ("nowa-sprawa", "zglos"):
-            a = AtrapaSF(tryb="odmow", domyslni=["emil@seco.test", "agata@zespol.test"])
+            a = AtrapaSF(tryb="odmow", domyslni=["jan@przyklad.test", "agata@zespol.test"])
             k = _klient(a)
             kod, _, bl = _nowa(k, ZLY_OPIS, polecenie=polecenie)
             self.assertEqual((kod, k.zalozone), (forma.KOD_ODMOWY, []), bl)
-            self.assertEqual(a.sprawdzenia[0]["odbiorcy"], ["emil@seco.test"])   # zespół odsiany
+            self.assertEqual(a.sprawdzenia[0]["odbiorcy"], ["jan@przyklad.test"])   # zespół odsiany
             self.assertEqual(a.sprawdzenia[0]["kanal"], "email")
             self.assertIn("NIC NIE WYSŁAŁEM", bl)
 
     def test_ostrzez_sprawa_powstaje_z_uwaga(self):
-        k = _klient(AtrapaSF(domyslni=["emil@seco.test"]))
+        k = _klient(AtrapaSF(domyslni=["jan@przyklad.test"]))
         kod, _, bl = _nowa(k, ZLY_OPIS)
         self.assertEqual((kod, len(k.zalozone)), (0, 1), bl)
         self.assertIn("UWAGA: forma niezgodna", bl)
 
     def test_poprawny_opis_w_odmow_przechodzi(self):
-        k = _klient(AtrapaSF(tryb="odmow", domyslni=["emil@seco.test"]))
+        k = _klient(AtrapaSF(tryb="odmow", domyslni=["jan@przyklad.test"]))
         kod, _, bl = _nowa(k, DOBRY_OPIS)
         self.assertEqual((kod, len(k.zalozone)), (0, 1), bl)
 
     def test_obserwujacy_spoza_zespolu_tez_sprawdzany(self):
         a = AtrapaSF(tryb="odmow")
         k = _klient(a)
-        kod, _, _ = _nowa(k, ZLY_OPIS, "--obserwujacy", "emil@seco.test")
+        kod, _, _ = _nowa(k, ZLY_OPIS, "--obserwujacy", "jan@przyklad.test")
         self.assertEqual((kod, k.zalozone), (forma.KOD_ODMOWY, []))
-        self.assertEqual(a.sprawdzenia[0]["odbiorcy"], ["emil@seco.test"])
+        self.assertEqual(a.sprawdzenia[0]["odbiorcy"], ["jan@przyklad.test"])
 
     def test_szkic_i_sam_zespol_bez_sprawdzania(self):
-        a = AtrapaSF(tryb="odmow", domyslni=["emil@seco.test"])
+        a = AtrapaSF(tryb="odmow", domyslni=["jan@przyklad.test"])
         k = _klient(a)
         self.assertEqual(_nowa(k, ZLY_OPIS, "--szkic")[0], 0)
         a2 = AtrapaSF(tryb="odmow")                     # domyślni nieustawieni = koordynator (zespół)
@@ -104,26 +104,26 @@ class TestNowaSprawa(unittest.TestCase):
             return prawdziwe(metoda, sciezka, **kw)
         k = _klient(a)
         k._wywolaj = bez_konfiguracji
-        kod, _, bl = _nowa(k, ZLY_OPIS, "--obserwujacy", "emil@seco.test")
+        kod, _, bl = _nowa(k, ZLY_OPIS, "--obserwujacy", "jan@przyklad.test")
         self.assertEqual((kod, k.zalozone), (forma.KOD_ODMOWY, []))
         self.assertIn("nie odczytałem domyślnych obserwujących", bl)
 
     def test_przed_e13_sprawa_powstaje(self):
-        k = _klient(AtrapaSF(przed_e13=True, domyslni=["emil@seco.test"]))
+        k = _klient(AtrapaSF(przed_e13=True, domyslni=["jan@przyklad.test"]))
         kod, _, bl = _nowa(k, ZLY_OPIS)
         self.assertEqual((kod, len(k.zalozone)), (0, 1), bl)
         self.assertIn("Formy nie sprawdziłem", bl)
 
 
 class AtrapaTury(tura_t.Atrapa):
-    """Klient `tura zamknij` z testów SF-574 + sprawdzenie formy przez atrapę SECO."""
+    """Klient `tura zamknij` z testów SF-574 + sprawdzenie formy przez atrapę przykładu."""
 
     def __init__(self, sf: AtrapaSF, **kw):
         super().__init__(**kw)
         self._wywolaj = sf
 
     def obserwujacy(self, sid):
-        return [{"email": "emil@seco.test", "kind": "client"}]
+        return [{"email": "jan@przyklad.test", "kind": "client"}]
 
     profil_sprawdz = api.Klient.profil_sprawdz
     profil_rozstrzygnij = api.Klient.profil_rozstrzygnij
@@ -147,7 +147,7 @@ class TestTuraZamknij(tura_t.TestPolecenie):
         kod, _, err = self.uruchom(k, "--tresc", "Dzień dobry, zrobione X.", "--nastepny", "Y", "--bez-decyzji",
                                    "--widocznosc", "external")
         self.assertEqual((kod, len(k.wpisy), k.wpisy[0][2]), (0, 1, "external"), err)
-        self.assertEqual(sf.sprawdzenia[0]["odbiorcy"], ["emil@seco.test"])
+        self.assertEqual(sf.sprawdzenia[0]["odbiorcy"], ["jan@przyklad.test"])
         sf2 = AtrapaSF(tryb="odmow")
         k2 = AtrapaTury(sf2)
         kod, _, _ = self.uruchom(k2, "--tresc", "Dzień dobry, zrobione X.", "--nastepny", "Y", "--bez-decyzji")

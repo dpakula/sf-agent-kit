@@ -19,18 +19,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from sf_kit import forma  # noqa: E402
-from atrapa_profili_seco import AtrapaSF  # noqa: E402
+from atrapa_profili import AtrapaSF  # noqa: E402
 import test_forma_sf622_e7 as e7  # noqa: E402
-from test_forma_sf622_e7 import EMIL, LINK, ZTrescia, _klient  # noqa: E402
+from test_forma_sf622_e7 import JAN, LINK, ZTrescia, _klient  # noqa: E402
 
 ZLA = "Dzień dobry,\n\nprzesyłam raport."
-DOBRA = "Cześć Emil,\n\nprzesyłam raport."
+DOBRA = "Cześć Jan,\n\nprzesyłam raport."
 
 
 class TestSuchoSprawa(ZTrescia):
 
     def test_odpowiedz_sucho_ostrzez_kod_0_nic_nie_zapisane(self):
-        a = AtrapaSF(obserwujacy=EMIL)
+        a = AtrapaSF(obserwujacy=JAN)
         k = _klient(a)
         kod, out, bl = self.uruchom(["odpowiedz", LINK, "--sucho", "--opis", self.plik(ZLA)], k)
         self.assertEqual((kod, k.zapisane, len(a.sprawdzenia)), (0, [], 1), bl)
@@ -38,20 +38,20 @@ class TestSuchoSprawa(ZTrescia):
         self.assertIn("(--sucho: nic nie zapisałem) Forma: uwagi wyżej, tryb „ostrzeż”", out)
 
     def test_odpowiedz_sucho_odmow_kod_4(self):
-        k = _klient(AtrapaSF(obserwujacy=EMIL, tryb="odmow"))
+        k = _klient(AtrapaSF(obserwujacy=JAN, tryb="odmow"))
         kod, out, _ = self.uruchom(["odpowiedz", LINK, "--sucho", "--opis", self.plik(ZLA)], k)
         self.assertEqual((kod, k.zapisane), (forma.KOD_ODMOWY, []))
         self.assertIn("wysyłka by NIE przeszła (kod 4)", out)
 
     def test_odpowiedz_sucho_poprawna_forma_w_odmow_kod_0(self):
-        k = _klient(AtrapaSF(obserwujacy=EMIL, tryb="odmow"))
+        k = _klient(AtrapaSF(obserwujacy=JAN, tryb="odmow"))
         kod, out, _ = self.uruchom(["odpowiedz", LINK, "--sucho", "--opis", self.plik(DOBRA)], k)
         self.assertEqual((kod, k.zapisane), (0, []))
         self.assertIn("zgodna z profilem", out)
 
     def test_wpis_external_sucho_bez_zapisu_i_bez_wiadomosci_do(self):
         for tryb, kod_oczekiwany in (("ostrzez", 0), ("odmow", forma.KOD_ODMOWY)):
-            k = _klient(AtrapaSF(obserwujacy=EMIL, tryb=tryb))
+            k = _klient(AtrapaSF(obserwujacy=JAN, tryb=tryb))
             k.wiadomosci = []
             k.wyslij_wiadomosc = lambda *a, **kw: k.wiadomosci.append(a) or {}
             kod, _, bl = self.uruchom(["wpis", LINK, "--widocznosc", "external", "--sucho", "--do", "agata",
@@ -59,14 +59,14 @@ class TestSuchoSprawa(ZTrescia):
             self.assertEqual((kod, k.zapisane, k.wiadomosci), (kod_oczekiwany, [], []), bl)
 
     def test_wpis_sucho_json(self):
-        k = _klient(AtrapaSF(obserwujacy=EMIL, tryb="odmow"))
+        k = _klient(AtrapaSF(obserwujacy=JAN, tryb="odmow"))
         kod, out, _ = self.uruchom(["wpis", LINK, "--widocznosc", "external", "--sucho", "--json", "--tresc", ZLA], k)
         d = json.loads(out)
         self.assertEqual((kod, d["akcja"], d["kod"], d["forma"]["wynik"], d["forma"]["wolno"], d["forma"]["wyslano"]),
                          (forma.KOD_ODMOWY, "sucho", 4, "odmowa", False, False))
 
     def test_przed_e13_sucho_kod_0_z_powodem(self):
-        k = _klient(AtrapaSF(przed_e13=True, obserwujacy=EMIL))
+        k = _klient(AtrapaSF(przed_e13=True, obserwujacy=JAN))
         kod, out, bl = self.uruchom(["odpowiedz", LINK, "--sucho", "--opis", self.plik(ZLA)], k)
         self.assertEqual((kod, k.zapisane), (0, []))
         self.assertIn("nie sprawdzona (przed_e13)", out)
@@ -77,7 +77,7 @@ class TestSuchoSprawa(ZTrescia):
                      ["odpowiedz", LINK, "--wewn", "--sucho", "--opis", None],
                      ["wpis", LINK, "--widocznosc", "external", "--sucho", "--zalacz", None]):
             with self.subTest(argv[:2]):
-                a = AtrapaSF(obserwujacy=EMIL)
+                a = AtrapaSF(obserwujacy=JAN)
                 k = _klient(a)
                 argv = [self.plik(ZLA) if x is None else x for x in argv]
                 kod, _, _ = self.uruchom(argv, k)
@@ -92,7 +92,7 @@ class TestSuchoPoczta(ZTrescia):
             kod, out, err, k = self.uruchom_poczte(AtrapaSF(tryb=tryb), ZLA, wyslij=True, sucho=True)
             self.assertEqual((kod, k.zapisy, k.wysylki), (kod_oczekiwany, [], []), err)
             d = json.loads(out)
-            self.assertEqual((d["akcja"], d["do"], d["forma"]["wyslano"]), ("sucho", ["emil@seco.test"], False))
+            self.assertEqual((d["akcja"], d["do"], d["forma"]["wyslano"]), ("sucho", ["jan@przyklad.test"], False))
 
 
 if __name__ == "__main__":

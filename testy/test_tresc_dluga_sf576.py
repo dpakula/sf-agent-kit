@@ -26,8 +26,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sf_kit import cli, nawyki  # noqa: E402
 
 ZGLOSZENIE = ("SECO-334: flota NIE ma dostępu do strefy secocosmetics.com w dhosting (brak w AProCredentials, Pęku, "
-              "pamięci floty i sprawach). Konto ma Damian albo Emil, rozstrzygnie Damian. Gotowa linia strefy, szkic dla "
-              "Emila i ważna uwaga (SOA zmienione dziś, serial 2026112401) są w wpisie na ADVERTPR-1362. Po dopisaniu "
+              "pamięci floty i sprawach). Konto ma Damian albo Jan, rozstrzygnie Damian. Gotowa linia strefy, szkic dla "
+              "Jana i ważna uwaga (SOA zmienione dziś, serial 2026112401) są w wpisie na ADVERTPR-1362. Po dopisaniu "
               "sprawdzam dig i podaję godzinę. — klaudiusz-seco")
 
 
