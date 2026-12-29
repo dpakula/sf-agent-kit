@@ -1371,15 +1371,22 @@ def polecenie_zadanie(args) -> int:
                       f"`{_jak_wolac()} zadanie {z.get('id')} --status queued --notka \"powód\"`, "
                       "albo poproś koordynatora o `on_hold`.", file=sys.stderr)
             return 1
-        if args.notka:
+        notka_ = args.notka
+        if notka_ and args.status == "queued":
+            # SF-783: znacznik oddania — `nastepne`/worker/czujka nie podadzą zadania przez KARENCJA_ODDANIA_H.
+            notka_ = kolejka.notka_oddania(notka_)
+        if notka_:
             try:
-                klient.komentarz_zadania(str(z["id"]), args.notka)
+                klient.komentarz_zadania(str(z["id"]), notka_)
             except BladAPI as blad:
                 print(f"✓ {z.get('external_id') or z.get('id')}: {z.get('status')} → {args.status}, ale notki NIE "
                       f"dodałem ({blad}). Dopisz ją w panelu albo `{_jak_wolac()} wpis` na sprawie.", file=sys.stderr)
                 return 1
         print(f"✓ {z.get('external_id') or z.get('id')}: {z.get('status')} → {args.status}"
               + (" (notka pod zadaniem)" if args.notka else "") + (f" · {linia_czasu}" if linia_czasu else ""))
+        if args.status == "queued" and notka_ and notka_.upper().startswith("ODDAN"):
+            print(f"  `nastepne` nie poda go przez {kolejka.KARENCJA_ODDANIA_H} h (karencja oddania); wcześniej wróci, "
+                  "gdy koordynator dopisze komentarz `WZNOWIONE: …`.")
         return 0
     print(f"{z.get('external_id') or ''}  {z.get('title') or ''}")
     termin = z.get("deadline")
@@ -2345,8 +2352,7 @@ def polecenie_nastepne(args) -> int:
             powod = blokery(z)
             if not powod:
                 try:
-                    notka = kolejka.notka_wstrzymania(_komentarze_zadania(klient, z)(z))
-                    powod = f"notka: „{notka}”" if notka else None
+                    powod = kolejka.powod_notki(_komentarze_zadania(klient, z)(z))   # SF-783 karencja + 1782
                 except BladAPI as blad_k:
                     powod = f"komentarzy zadania nie odczytałem ({blad_k}) — nie wiem, czy nie jest wstrzymane"
             if powod:

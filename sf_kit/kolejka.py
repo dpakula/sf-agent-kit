@@ -441,12 +441,56 @@ def komentarze_z_odpowiedzi(odp) -> list[dict]:
     return [k for k in lista if isinstance(k, dict)] if isinstance(lista, list) else []
 
 
+# ── karencja oddania (SF-783, Kit 0.25.71) ───────────────────────────────────────────────────────────────
+#
+# ZGŁOSZENIE: wykonawca oddaje zadanie do kolejki z notką („E14 — wraca po zakończeniu P4”, „oddaję, bo …”), a
+# `nastepne` podaje mu je z powrotem od razu — notka nie zaczynała się frazą wstrzymania, więc nic jej nie łapało.
+# ZASADA: `zadanie --status queued --notka X` zapisuje komentarz `ODDANE: X`. Najnowszy komentarz `ODDANE:` młodszy
+# niż KARENCJA_ODDANIA_H = nie biorę (oddanie to decyzja „nie teraz”, bez względu na słowa). Po karencji działa zwykła
+# reguła wyżej — „ODDANE: czeka na decyzję” dalej wstrzymuje bez terminu, „ODDANE: wraca po P4” wraca do kolejki.
+# Kit nigdy nie bierze zadania wcześniej niż przed 0.25.71. Wybór zamiast `on_hold` przez wykonawcę: SF daje `on_hold`
+# tylko prowadzącemu (`tasks:own` = 403), a odłożone tak zadanie ktoś musiałby ręcznie przywrócić.
+ZNACZNIK_ODDANIA = "ODDANE:"
+KARENCJA_ODDANIA_H = 24
+_ODDANIE_RE = re.compile(r"^ODDAN[EO]\s*:", re.IGNORECASE)
+
+
+def notka_oddania(notka: str) -> str:
+    """Treść komentarza przy oddaniu do kolejki: `ODDANE: <notka>`; notka z jawnym znacznikiem zostaje bez zmian."""
+    tekst = (notka or "").strip()
+    if _ODDANIE_RE.match(tekst) or _ZNACZNIK_RE.match(tekst):
+        return tekst
+    return f"{ZNACZNIK_ODDANIA} {tekst}"
+
+
+def _najnowszy_komentarz(komentarze: Iterable[dict] | None) -> dict | None:
+    lista = [k for k in komentarze or [] if isinstance(k, dict) and (k.get("content") or "").strip()]
+    return max(lista, key=lambda k: str(k.get("created_at") or "")) if lista else None
+
+
+def powod_notki(komentarze: Iterable[dict] | None, teraz=None, karencja_h: int = KARENCJA_ODDANIA_H) -> str | None:
+    """Powód pominięcia z najnowszego komentarza: karencja oddania (SF-783) albo notka wstrzymania (1782); `None` = biorę."""
+    from datetime import datetime, timedelta, timezone
+    najnowszy = _najnowszy_komentarz(komentarze)
+    if najnowszy is None:
+        return None
+    surowa = str(najnowszy.get("content"))
+    tresc = " ".join(surowa.split())
+    if _ODDANIE_RE.match(_ZNACZNIKI_ZDANIA.sub("", surowa)):
+        kiedy = _czas_iso(najnowszy.get("created_at"))
+        if kiedy is not None:
+            powrot = kiedy + timedelta(hours=karencja_h)
+            if (teraz or datetime.now(timezone.utc)) < powrot:
+                return (f"oddane do kolejki {kiedy.astimezone():%d.%m %H:%M} — wraca po {powrot.astimezone():%d.%m %H:%M} "
+                        f"(karencja {karencja_h} h): „{tresc[:120]}”")
+    return f"notka: „{tresc[:140]}”" if czy_wstrzymane(surowa) else None
+
+
 def notka_wstrzymania(komentarze: Iterable[dict] | None) -> str | None:
     """Treść najnowszego komentarza zadania, gdy go wstrzymuje (`czy_wstrzymane`); inaczej `None`."""
-    lista = [k for k in komentarze or [] if isinstance(k, dict) and (k.get("content") or "").strip()]
-    if not lista:
+    najnowszy = _najnowszy_komentarz(komentarze)
+    if najnowszy is None:
         return None
-    najnowszy = max(lista, key=lambda k: str(k.get("created_at") or ""))
     tresc = " ".join(str(najnowszy.get("content")).split())
     return tresc[:140] if czy_wstrzymane(str(najnowszy.get("content"))) else None
 
@@ -681,10 +725,9 @@ def powod_niebrania(zadanie: dict, zadania_sprawy, pamiec: dict, komentarze=None
     if powod or komentarze is None:
         return powod
     try:
-        notka = notka_wstrzymania(komentarze(zadanie))
+        return powod_notki(komentarze(zadanie))       # SF-783: karencja oddania + notka wstrzymania (1782)
     except Exception as blad_k:                    # noqa: BLE001 — nieczytelne komentarze = nie biorę (jak zależności)
         return f"komentarzy zadania nie odczytałem ({blad_k}) — nie wiem, czy nie jest wstrzymane"
-    return f"notka: „{notka}”" if notka else None
 
 
 def czy_biore(zadanie: dict, *, zadania_sprawy, komentarze=None, pamiec: dict | None = None,
