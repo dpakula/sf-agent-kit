@@ -2,7 +2,7 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
-## Nieopublikowane — kody „SF-4 E6: …” w zależnościach, `zadanie --tytul` (SF-779)
+## 0.25.31 (wydanie, data = dzień tagu) — kody „SF-4 E6: …” w zależnościach, `zadanie --tytul` (SF-779)
 
 - `sf-kit nastepne` (zależności `[czeka: …]` / „Zależy od:”) rozpoznaje kod zadania także w tytule z prefiksem numeru
   sprawy albo toru: „SF-4 E6: …”, „ADVERTPR-1601 E3: …”. Dotąd takie zadania nie miały kodu, więc `[czeka: E6, E5]`
