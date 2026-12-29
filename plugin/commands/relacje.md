@@ -4,7 +4,7 @@ argument-hint: "<sprawa> [--historia]"
 allowed-tools: "Bash(sf-kit:*), PowerShell(sf-kit *)"
 disable-model-invocation: true
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.76; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.77; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit relacje $ARGUMENTS`
 
