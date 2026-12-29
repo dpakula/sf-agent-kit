@@ -9,7 +9,8 @@ Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z
   przy E7 kończyło się „E6 (nie ma w sprawie)”, choć E6 i E5 są w sprawie (SF-622, zgłoszenie k-generala).
 - Nowe `sf-kit zadanie <id> --tytul "…" [--wersja N]`: zmiana tytułu zadania, zawsze z kontrolą wersji (409 = ktoś
   zmienił zadanie, nic nie nadpisane). Prowadzący (`plans:write`/`tasks:manage`); wykonawca z `tasks:own` dostaje
-  403 z powodem i podpowiedzią. `sf-kit zadanie <id>` pokazuje „wersja: N”.
+  403 z powodem i podpowiedzią. `sf-kit zadanie <id>` pokazuje „wersja: N”. `--notka` przy `--tytul` trafia pod
+  zadanie jako powód zmiany (bramka e46fd990: dotąd pomijana po cichu).
 - `--godziny 0`: komunikat „liczba godzin musi być większa od zera; bez niej: --bez-godzin "powód"” zamiast
   sprzecznego „0 h poza zakresem 0–200 h”.
 

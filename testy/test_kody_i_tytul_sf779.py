@@ -1,5 +1,7 @@
 """SF-779 — `nastepne` rozpoznaje kody w tytułach „SF-4 E6: …”; `sf-kit zadanie <id> --tytul "…"` z kontrolą wersji.
 
+v1.1.0 (29.12.2026) - APro Agents / cezary-dpakula · bramka e46fd990: `--tytul` z `--notka` — notka pod zadaniem
+  (dotąd pomijana po cichu); nieudana notka = kod 1 z informacją, tytuł już zmieniony
 v1.0.0 (29.12.2026) - APro Agents / cezary-dpakula · zgłoszenie k-generala (wpis 2e63fe07), przypadek SF-622 (tor SF-4)
 
 Czego te testy pilnują:
@@ -95,8 +97,14 @@ class TestZaleznosciSF622(unittest.TestCase):
 
 
 class _Klient:
-    def __init__(self, zadanie: dict, blad: Exception | None = None):
-        self.z, self.blad, self.patche = zadanie, blad, []
+    def __init__(self, zadanie: dict, blad: Exception | None = None, blad_notki: Exception | None = None):
+        self.z, self.blad, self.patche, self.notki, self.blad_notki = zadanie, blad, [], [], blad_notki
+
+    def komentarz_zadania(self, task_id, tresc, **_):
+        if self.blad_notki:
+            raise self.blad_notki
+        self.notki.append((task_id, tresc))
+        return {}
 
     def zadanie(self, _id):
         return dict(self.z)
@@ -165,6 +173,20 @@ class TestTytul(unittest.TestCase):
         kod, out, _ = _wolaj(kl, tytul=ZAD["title"])
         self.assertEqual((kod, kl.patche), (0, []))
         self.assertIn("już jest taki", out)
+
+    def test_notka_przy_tytule_trafia_pod_zadanie(self):
+        kl = _Klient(ZAD)
+        kod, out, _ = _wolaj(kl, tytul="SF-4 E6: Kit profil", notka="E3 i E5 zrobione — zdejmuję [czeka]")
+        self.assertEqual(kod, 0)
+        self.assertEqual(kl.notki, [(ID, "E3 i E5 zrobione — zdejmuję [czeka]")])
+        self.assertIn("(notka pod zadaniem)", out)
+
+    def test_nieudana_notka_przy_tytule_nie_po_cichu(self):
+        kl = _Klient(ZAD, blad_notki=api.BladAPI("nie wolno ci (POST …, 403).", kod=403))
+        kod, _, err = _wolaj(kl, tytul="SF-4 E6: Kit profil", notka="powód")
+        self.assertEqual(kod, 1)
+        self.assertEqual(len(kl.patche), 1, "tytuł zmieniony")
+        self.assertIn("notki NIE dodałem", err)
 
     def test_api_wysyla_title_i_version(self):
         k = api.Klient.__new__(api.Klient)

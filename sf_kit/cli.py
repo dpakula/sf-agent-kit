@@ -1285,7 +1285,7 @@ def polecenie_zadanie(args) -> int:
               f"z `sf-kit tasks` (kolumna id).", file=sys.stderr)
         return 1
     if nowy_tytul is not None:
-        return _zmien_tytul_zadania(klient, z, nowy_tytul, getattr(args, "wersja", None))
+        return _zmien_tytul_zadania(klient, z, nowy_tytul, getattr(args, "wersja", None), getattr(args, "notka", None))
     if getattr(args, "status", None):
         # 0.20 (SF-486, test czystym agentem): agent zmienia status WŁASNEGO zadania bez demona workera —
         # in_progress przy podjęciu, completed po wyniku na sprawie, on_hold z powodem w notce.
@@ -1341,12 +1341,13 @@ def polecenie_zadanie(args) -> int:
     return 0
 
 
-def _zmien_tytul_zadania(klient: Klient, z: dict, tytul: str, wersja: int | None) -> int:
+def _zmien_tytul_zadania(klient: Klient, z: dict, tytul: str, wersja: int | None, notka: str | None = None) -> int:
     """`zadanie <id> --tytul "…"` (SF-779): np. zdjęcie `[czeka: …]` po spełnieniu zależności albo poprawka kodu etapu.
 
     OCC zawsze: `version` z `--wersja` (gdy decyzja zapadła na wcześniej odczytanym stanie) albo z odczytu przed chwilą.
     Zmiana w międzyczasie = 409 i nic nie nadpisane. Prawo do zmiany rozstrzyga SF: prowadzący (`plans:write` /
-    `tasks:manage`) tak; wykonawca z `tasks:own` zmienia wyłącznie status (403 z powodem, ADVERTPR-778)."""
+    `tasks:manage`) tak; wykonawca z `tasks:own` zmienia wyłącznie status (403 z powodem, ADVERTPR-778).
+    `notka` (bramka SF-779 e46fd990): powód zmiany pod zadaniem, jak przy `--status` — dotąd pomijana po cichu."""
     nazwa = z.get("external_id") or z.get("id")
     stary = z.get("title") or ""
     v = wersja if wersja is not None else z.get("version")
@@ -1370,7 +1371,16 @@ def _zmien_tytul_zadania(klient: Klient, z: dict, tytul: str, wersja: int | None
                   "zmienia tylko status — poproś koordynatora o zmianę tytułu.", file=sys.stderr)
         return 1
     nowa_v = wynik.get("version") if isinstance(wynik, dict) else None
-    print(f"✓ {nazwa}: tytuł zmieniony" + (f" (v{v} → v{nowa_v})" if nowa_v else ""))
+    notka = (notka or "").strip()
+    if notka:
+        try:
+            klient.komentarz_zadania(str(z["id"]), notka)
+        except BladAPI as blad:
+            print(f"✓ {nazwa}: tytuł zmieniony, ale notki NIE dodałem ({blad}). Dopisz ją w panelu albo "
+                  f"`{_jak_wolac()} wpis` na sprawie.", file=sys.stderr)
+            print(f"  było: {stary}\n  jest: {(wynik or {}).get('title') or tytul}")
+            return 1
+    print(f"✓ {nazwa}: tytuł zmieniony" + (f" (v{v} → v{nowa_v})" if nowa_v else "") + (" (notka pod zadaniem)" if notka else ""))
     print(f"  było: {stary}\n  jest: {(wynik or {}).get('title') or tytul}")
     return 0
 
@@ -7551,7 +7561,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                          "się, completed = wynik jest na sprawie, queued = oddaję do kolejki (WYMAGA --notka), "
                          "on_hold = czekam — tylko z uprawnieniem prowadzącego (agent z `tasks:own` dostanie 403; "
                          "ADVERTPR-1561). Kit wysyła odczytaną `version`: zmiana w międzyczasie = 409, nic nie nadpisze")
-    zd.add_argument("--notka", default=None, metavar="TEKST", help="przy --status: jedno zdanie pod zadaniem")
+    zd.add_argument("--notka", default=None, metavar="TEKST",
+                    help="przy --status albo --tytul: jedno zdanie pod zadaniem (np. powód zmiany tytułu)")
     zd.add_argument("--tytul", default=None, metavar="TEKST",
                     help="nowy tytuł zadania (SF-779), np. bez `[czeka: …]` po spełnieniu zależności. Prowadzący "
                          "(`plans:write`/`tasks:manage`); wykonawca z `tasks:own` dostanie 403 (zmienia tylko status). "
