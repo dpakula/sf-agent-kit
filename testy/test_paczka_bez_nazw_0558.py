@@ -20,6 +20,8 @@ punkt 1 (numery spraw, adresy, maszyny) obejmuje ją jak resztę.
 8. (0.25.75) SKRYPTY paczki (`install.sh`, `install.ps1`, `uruchamianie/*.sh`, `sf-kit`, `hooks/*`) jak kod; nazwy-FRAZY
    (tryb `~`: kolejne słowa po normalizacji, np. „Zielony Dom”, `zielony-dom`) — gdy pierwsze słowo samo jest zwykłym słowem;
    testy z pełną listą porównują tekst po normalizacji (bez polskich znaków, małe litery), tak jak skróty.
+9. (0.25.76) Pozycje odmienne zapisane jako RDZEŃ (`^`), żeby łapać polskie odmiany; całym słowem zostają tylko pozycje,
+   których rdzeń trafiałby w zwykłe słowa (przegląd fałszywych trafień na całym repo przed zmianą listy).
 7. OPISY COMMITÓW od ostatniego tagu (`git log --format=%B <tag>..HEAD`) bez nazw klientów — opis trafia do publicznej
    historii na stałe. Bez `.git` albo bez tagu test się pomija (bramka na archiwum sprawdza pliki, nie historię).
 """
@@ -40,25 +42,25 @@ POMIJANE_KATALOGI = {".git", "testy", "__pycache__", ".pytest_cache", "outgoing"
 
 #: (tryb, długość, sha256[:16]) nazw klientów: „=” całe słowo, „^” początek słowa (odmiany).
 KLIENCI = {
-    ("=", 8, "4c22b33f6e5e56fe"),
+    ("^", 8, "4c22b33f6e5e56fe"),
     ("~", 9, "28868633d627c7d1"),     # fraza (dwa słowa); samo pierwsze słowo jest zwykłym słowem
-    ("=", 6, "863fcac51c36f469"),
-    ("=", 10, "acba0de24c5f5e11"),
-    ("=", 6, "5ddc3fd6a455addd"),
-    ("=", 8, "98b7a845825459ef"),
-    ("=", 4, "f1777572b442a40e"),
+    ("^", 6, "863fcac51c36f469"),
+    ("^", 10, "acba0de24c5f5e11"),
+    ("^", 5, "406c9b0d40c5a6e4"),
+    ("^", 8, "98b7a845825459ef"),
+    ("^", 4, "f1777572b442a40e"),
     ("=", 5, "aee81ccdc6ecd279"),
     ("=", 10, "f3e5bb934597183a"),
-    ("=", 8, "7a25d123ef35fb86"),
-    ("=", 12, "1c222aea0d774c45"),
-    ("=", 8, "94b52d9206b6d5c9"),
-    ("=", 7, "b32bf9e84057621b"),
-    ("=", 14, "b7f0d859ef07119f"),
-    ("=", 7, "02e9abff3b021815"),
+    ("^", 8, "7a25d123ef35fb86"),
+    ("^", 12, "1c222aea0d774c45"),
+    ("^", 8, "94b52d9206b6d5c9"),
+    ("^", 6, "0e1a9ff8e94f4ad1"),
+    ("^", 14, "b7f0d859ef07119f"),
+    ("^", 6, "93fc0319509ef56e"),
     ("^", 6, "a7e140083b476456"),
     ("=", 4, "dc9aa932c68af6af"),
-    ("=", 9, "3673263e4cd52a81"),
-    ("=", 7, "0c2b2fff8fe732bc"),
+    ("^", 7, "b6e5ce7454d0d225"),
+    ("^", 7, "0c2b2fff8fe732bc"),
 }
 
 #: Argument `pojazdy` w przykładach: tylko nazwy przykładowe i miejsca na argument.
