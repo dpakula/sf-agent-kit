@@ -2543,19 +2543,25 @@ def polecenie_kolejka(args) -> int:
     if args.agent_slug:
         zadania = [z for z in zadania
                    if (z.get("assigned_agent_slug") or "") == args.agent_slug]
+    podsumowanie_ = ""
     if getattr(args, "do_wziecia", False):
         # ADVERTPR-1782: czujka szarży liczy tylko to, co `nastepne` by wzięło — ta sama funkcja (`kolejka.czy_biore`).
         pamiec: dict = {}
         karty_: dict = {}
         brac = []
+        powody_: list[str] = []
         for z in zadania:
             powod = kolejka.czy_biore_klientem(klient, z, pamiec, karty=karty_, progi=kolejka.progi_martwych(konf))
             if powod:
+                powody_.append(powod)
                 print(f"  pomijam {z.get('external_id')} ({z.get('assigned_agent_slug') or '—'}): {powod}",
                       file=sys.stderr)
             else:
                 brac.append(z)
         zadania = brac
+        # 0.25.73 (P2): podsumowanie na stdout — czujka i koordynator widzą, że kolejka NIE jest pusta i co w niej stoi
+        # (linia bez „[status]”, więc parser kolejki w czujce floty jej nie liczy jako zadania).
+        podsumowanie_ = kolejka.podsumowanie_pominietych(powody_)
     if getattr(args, "stare", None):
         try:
             dni = koordynacja.wiek_w_dniach(args.stare)
@@ -2567,8 +2573,10 @@ def polecenie_kolejka(args) -> int:
               + (" · zamknięcie hurtem (koordynator, `plans:write`): sf-kit odbierz --hurt <id…> --status cancelled "
                  "--notka \"…\"" if zadania else ""))
     if not zadania:
-        print(f"Nic w toku w „{org.slug}”"
+        print(f"Nic {'do wzięcia' if getattr(args, 'do_wziecia', False) else 'w toku'} w „{org.slug}”"
               f"{f' dla {args.agent_slug}' if args.agent_slug else ''}.")
+        if podsumowanie_:
+            print(podsumowanie_)
         return 0
 
     print(f"Kolejka floty w „{org.slug}” ({len(zadania)}):\n")
@@ -2579,6 +2587,8 @@ def polecenie_kolejka(args) -> int:
         print(f"      {z.get('title')}")
         if not sprawa:
             print("      ⚠ bez sprawy — wynik trafi tylko do komentarza zadania")
+    if podsumowanie_:
+        print(f"\n{podsumowanie_}")
     if urwane:
         print(f"\nUWAGA: to nie jest cała kolejka — {'; '.join(urwane)}. "
               f"Zawęź przez --agent-slug albo --status.")

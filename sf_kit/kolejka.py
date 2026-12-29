@@ -649,6 +649,43 @@ def powod_martwego(zadanie: dict, karta: dict | None, ostatni_wpis, teraz, *, wi
     return None
 
 
+#: SF-783/P2 (0.25.73): rodzaje powodów pominięcia — do podsumowania `status --kolejka --do-wziecia` (czujka, koordynator).
+RODZAJE_POWODU = ("martwe", "oddane", "wstrzymane", "czeka", "nieczytelne")
+
+
+def rodzaj_powodu(powod: str | None) -> str | None:
+    """`martwe` (sprawa zamknięta / stare bez ruchu) · `oddane` (karencja oddania) · `wstrzymane` (notka) · `czeka`
+    (zależności, relacje „blokuje”, bramka startu) · `nieczytelne` (nie odczytałem — ostrożnie nie biorę); None = biorę."""
+    if not powod:
+        return None
+    if czy_martwy_powod(powod):
+        return "martwe"
+    if powod.startswith("oddane do kolejki"):
+        return "oddane"
+    if powod.startswith("notka:"):
+        return "wstrzymane"
+    if "nie odczytałem" in powod or "niekompletna" in powod:
+        return "nieczytelne"
+    return "czeka"
+
+
+def podsumowanie_pominietych(powody) -> str:
+    """„Pominięte (nie do wzięcia): 4 — martwe 2, oddane w karencji 1, wstrzymane 1” albo pusty napis."""
+    licz = {r: 0 for r in RODZAJE_POWODU}
+    for p in powody:
+        r = rodzaj_powodu(p)
+        if r:
+            licz[r] += 1
+    razem = sum(licz.values())
+    if not razem:
+        return ""
+    etykiety = {"martwe": "martwe (do zamknięcia albo odświeżenia)", "oddane": "oddane w karencji",
+                "wstrzymane": "wstrzymane notką", "czeka": "czeka na inne zadanie albo start",
+                "nieczytelne": "nie dało się sprawdzić"}
+    return (f"Pominięte (nie do wzięcia): {razem} — "
+            + ", ".join(f"{etykiety[r]} {n}" for r, n in licz.items() if n))
+
+
 def czy_martwy_powod(powod: str | None) -> bool:
     """Czy powód pominięcia pochodzi z reguły martwego zadania (do licznika w komunikacie)."""
     return bool(powod) and bool(_POWOD_MARTWEGO.match(powod))
