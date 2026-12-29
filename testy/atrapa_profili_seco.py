@@ -1,5 +1,7 @@
 """Atrapa SF dla profilu komunikacji — przykład SECO z kontraktu API v1.0 SF-622 §9 (wartości ilustracyjne, nie dane SECO).
 
+v1.3.0 (29.12.2026) - APro Agents / klaudiusz-general · SF-622 E7 r3: `GET /engagement/ticket/config` (`domyslni`) i
+        `GET /tenants/biezaca/czlonek` (`czlonkowie`; spoza = 404) — mail „Nowe zgłoszenie” przy `nowa-sprawa`
 v1.2.0 (29.12.2026) - APro Agents / klaudiusz-general · SF-622 E7 r2: `/sprawdz` z granicami `SprawdzIn` E5 — 422 przy
         > 20 adresatach, treści > 50 000 znaków, adresie spoza wzorca albo z `odrzuc` (adresy, które „serwer” odrzuca)
 v1.1.0 (29.12.2026) - APro Agents / klaudiusz-general · SF-622 E7: `POST /sprawdz` wg kontraktu §6 (nagłówek, zakazy,
@@ -61,7 +63,8 @@ def _wzorzec(fraza: str):
 
 class AtrapaSF:
     def __init__(self, *, przed_e13: bool = False, ja: str = U_AGATA, tryb: str | None = None,
-                 obserwujacy: list[dict] | None = None, odrzuc: tuple = ()):
+                 obserwujacy: list[dict] | None = None, odrzuc: tuple = (), domyslni: list | None = None,
+                 czlonkowie: tuple = ("agata@zespol.test",)):
         self.warstwy = warstwy_seco()
         self.przed_e13, self.ja = przed_e13, ja
         if tryb:
@@ -70,6 +73,7 @@ class AtrapaSF:
         self.zapisy: list[tuple[str, str, dict]] = []
         self.sprawdzenia: list[dict] = []
         self.odrzuc = {a.lower() for a in odrzuc}
+        self.domyslni, self.czlonkowie = domyslni, {c.lower() for c in czlonkowie}
         self.odrzucone: list[dict] = []          # ciała `/sprawdz`, które dostały 422 (do asercji partii)
 
     def sprawdz(self, cialo: dict) -> dict:
@@ -171,6 +175,12 @@ class AtrapaSF:
             return self.sprawdz(cialo)
         if metoda == "GET" and sciezka_bez.startswith("tickets/") and sciezka_bez.endswith("/watchers"):
             return copy.deepcopy(self.obserwujacy)
+        if metoda == "GET" and sciezka_bez == "engagement/ticket/config":
+            return {"entity_type": "ticket", "config": {"domyslni_obserwujacy_api": copy.deepcopy(self.domyslni)}}
+        if metoda == "GET" and sciezka_bez == "tenants/biezaca/czlonek":
+            if (q.get("email") or "").lower() not in self.czlonkowie:
+                raise api.BladAPI("nie ma takiego obiektu (404)", kod=404)
+            return {"user_id": "u-" + q["email"], "email": q["email"]}
         if metoda == "GET" and sciezka_bez == "profile-komunikacji/nadawcy":
             return {"items": copy.deepcopy(NADAWCY)}
         if metoda == "GET" and sciezka_bez == "profile-komunikacji/rozstrzygnij":

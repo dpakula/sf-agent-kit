@@ -22,6 +22,12 @@ Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z
   nie wychodzi. Sprawdzane są też `raport --widocznosc external`, `wpis-widocznosc … public|external` (treść wpisu
   przed zmianą poziomu), `wpis-edytuj` publicznego wpisu i `krok zamknij` / `tura zamknij` z `--widocznosc external`.
   `--json` poczty: pola `powod` (przed_e13, blad_sf, odrzucone, za_dluga…) i `pominiete`.
+- r3 (bramka E7 87c51a2c): `nowa-sprawa` / `zglos` bez `--szkic` sprawdzają opis, zanim sprawa powstanie. Mail
+  „Nowe zgłoszenie” z opisem dostają obserwujący dopisani przez SF PRZED zdarzeniem utworzenia; przy kluczu API to
+  domyślni obserwujący Organizacji (`GET /engagement/ticket/config`, ADVERTPR-791), wśród których bywa klient. Kit
+  sprawdza adresy spoza zespołu (członek Organizacji = zespół): domyślnych i z `--obserwujacy`. „Odmów” = kod 4
+  i sprawa nie powstaje. Test `tura zamknij --widocznosc external`. Próba na routerze E5 (`testy/proby/`): zły
+  adres, 25 adresatów i 60 000 znaków bez ani jednego 422.
 - r2 (bramka E6 4f4c5fbc): `sf-kit profil … --regula` z regułą, która już jest wyłączona, włącza ją („reguła włączona”),
   jak przy zakazach. `--naglowek` (i inne pola 622) z `--sucho` na SF sprzed E13 od razu ostrzega, że prawdziwy zapis
   zostanie odrzucony.

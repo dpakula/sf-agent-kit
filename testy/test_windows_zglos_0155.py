@@ -58,6 +58,13 @@ class Atrapa:
         self.zalozona = kw
         return {"ticket_id": "t-1", "ticket_prefix": "JULIAPAK", "ticket_number": 12}
 
+    # SF-622 E7 r3: SF jak dziś — domyślni obserwujący klucza API nieustawieni (koordynator), adres = członek zespołu.
+    def domyslni_obserwujacy_api(self):
+        return None
+
+    def czlonek(self, email):
+        return {"user_id": "u-" + email, "email": email}
+
 
 def _zglos(argv, *, obserwatorzy_domyslni=(), atrapa=None):
     a = atrapa or Atrapa()

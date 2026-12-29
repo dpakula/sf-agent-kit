@@ -95,6 +95,13 @@ class _KlientZapisu:
             raise self.blad
         self.opisy.append((ticket_id, opis))
 
+    # SF-622 E7 r3: SF jak dziś — domyślni obserwujący klucza API nieustawieni (koordynator), adres = członek zespołu.
+    def domyslni_obserwujacy_api(self):
+        return None
+
+    def czlonek(self, email):
+        return {"user_id": "u-" + email, "email": email}
+
     def zaloz_sprawe(self, **kwargs):
         if self.blad:
             raise self.blad

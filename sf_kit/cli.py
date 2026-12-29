@@ -3790,6 +3790,36 @@ def polecenie_nowa_sprawa(args) -> int:
     return _nowa_sprawa(args)[0]
 
 
+def _forma_nowej_sprawy(klient: Klient, opis: str, obserwujacy: list[str]):
+    """SF-622 E7 r3: opis nowej sprawy wobec profilu adresatów spoza zespołu, którzy mogą dostać mail o utworzeniu.
+
+    Kod SF (`tickets/service.create_ticket`, ADVERTPR-737/791): mail „Nowe zgłoszenie” (opis do 1200 znaków,
+    `notifications/defaults._default_ticket_created`) dostają obserwujący dopisani PRZED emisją `ticket.created`:
+    `watcher_user_ids` i strażnicy (członkowie — zespół) oraz przy kluczu API `domyslni_obserwujacy_api` Organizacji
+    (dowolne adresy; adres bez konta dostaje mail wprost, `notification_service.send_notification_to_users`).
+    `--obserwujacy` Kit dopisuje PO założeniu — mail o utworzeniu ich omija (dostają tylko zaproszenie do SF bez treści),
+    ale dostaną każdy następny, więc też ich sprawdzam. Członek Organizacji (`czlonek` ≠ 404) = zespół, bez sprawdzania.
+    Brak kogokolwiek spoza zespołu = `Wynik(powod="bez_klienta")`, bez pytania SF."""
+    from . import forma
+    try:
+        domyslni = klient.domyslni_obserwujacy_api()
+        domyslni = domyslni if isinstance(domyslni, list) else []      # None = koordynator (zespół)
+    except BladAPI as blad:
+        domyslni = []
+        print(f"UWAGA: nie odczytałem domyślnych obserwujących Organizacji ({blad}) — formę opisu sprawdzam tylko "
+              "wobec --obserwujacy.", file=sys.stderr)
+    zewnetrzni: list[str] = []
+    for adres in dict.fromkeys(a.strip().lower() for a in [*domyslni, *(obserwujacy or [])] if a and a.strip()):
+        try:
+            klient.czlonek(adres)
+            continue                         # członek Organizacji = zespół
+        except BladAPI:
+            zewnetrzni.append(adres)         # 404 = spoza zespołu; inny błąd = nie wiem → sprawdzam
+    if not zewnetrzni:
+        return forma.Wynik(powod="bez_klienta")
+    return _forma_przed_wysylka(klient, None, opis, SimpleNamespace(), kanal="email", odbiorcy=zewnetrzni)
+
+
 def _nowa_sprawa(args) -> tuple[int, dict]:
     """Rdzeń `nowa-sprawa`. → (kod wyjścia, dane do `--json`)."""
     dane: dict = {}
@@ -3816,6 +3846,15 @@ def _nowa_sprawa(args) -> tuple[int, dict]:
         except ValueError as blad:
             print(str(blad), file=sys.stderr)
             return 2, {"blad": str(blad)}
+    if not getattr(args, "szkic", False):
+        # SF-622 E7 r3 (bramka 87c51a2c): sprawa z klucza API = mail „Nowe zgłoszenie” z opisem do obserwujących
+        # dopisanych PRZED `ticket.created` — w tym domyślnych obserwujących Organizacji (791), którymi bywa klient.
+        from . import forma
+        spr = _forma_nowej_sprawy(klient, opis, obserwujacy)
+        if not spr.wolno:
+            return forma.KOD_ODMOWY, {"blad": "odmowa_formy", "forma": spr.json()}
+        if spr.wynik is not None or spr.powod not in (None, "bez_klienta"):
+            dane["forma"] = spr.json()
     try:
         odp = klient.zaloz_sprawe(
             tytul=args.tytul, opis=opis, kategoria=kategoria,

@@ -1,5 +1,7 @@
 """Rozmowa z SalesForge. Wyłącznie biblioteka standardowa — zero `pip install`.
 
+v0.7 (29.12.2026) - APro Agents / klaudiusz-general
+  0.7 — SF-622 E7 r3: `domyslni_obserwujacy_api` (`GET /engagement/ticket/config`) — kto dostaje mail „Nowe zgłoszenie”.
 v0.6 (29.12.2026) - APro Agents / klaudiusz-general
   0.6 — SF-622 E7: `profil_sprawdz` (`POST /profile-komunikacji/sprawdz`; 404/405/503 sprzed E13 = `BrakTrasy`).
 
@@ -678,6 +680,14 @@ class Klient:
         """SF-598/SF-607 e1: `POST /console/alerty` — blok `info` u adresatów + drabina push → e-mail → SMS.
         → `{priorytet, bloki: [{id, numer, adresat}], plan}`; 422 = adresat spoza Organizacji / eskalacja wyłączona."""
         return self._wywolaj("POST", "console/alerty", cialo=cialo)
+
+    def domyslni_obserwujacy_api(self) -> list[str] | None:
+        """Adresy, które SF dopisuje jako obserwujących sprawy zakładanej KLUCZEM API (ADVERTPR-791), PRZED `ticket.created`
+        — więc to oni dostają mail „Nowe zgłoszenie” z opisem. `GET /engagement/ticket/config` (odczyt: każdy uwierzytelniony).
+        None = nie ustawiono (SF dopisuje koordynatora Organizacji, czyli zespół); `[]` = nikogo."""
+        odp = self._wywolaj("GET", "engagement/ticket/config")
+        wartosc = ((odp or {}).get("config") or {}).get("domyslni_obserwujacy_api") if isinstance(odp, dict) else None
+        return [str(a).strip().lower() for a in wartosc if str(a).strip()] if isinstance(wartosc, list) else None
 
     def czlonek(self, email: str) -> dict:
         """SF-170: członek TEJ Organizacji po adresie → `{user_id, email, nazwa}`; 404 = nie członek."""
