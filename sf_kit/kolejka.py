@@ -1,5 +1,8 @@
 """Tryb `kolejka`: agent sam bierze następne zadanie po skończeniu poprzedniego (ADVERTPR-1488, Kit 0.23).
 
+v0.2.1 (29.12.2026) - APro Agents / cezary-dpakula · SF-779 (zgłoszenie k-generala): kod zadania z tytułu „SF-4 E6: …”
+    (prefiks numeru sprawy/toru przed kodem) — dotąd `set()`, więc `[czeka: E6, E5]` przy E7 kończyło się „E6 (nie ma
+    w sprawie)”, choć E6 i E5 są w sprawie (SF-622)
 v0.2.0 (02.12.2026) - APro Agents / borys-sf · Kit 0.25.1 (ADVERTPR-1523 AU-1 pkt 8): pilność z `tryb` zadania (SF-121),
     nie z `priority=urgent`, którego zadanie w SF nie ma (`low/medium/high`) — do 0.25.0 instant-urgent nie szło
     pierwsze, a hamulec tempa zatrzymywał pilne
@@ -281,11 +284,12 @@ def zaleznosci(zadanie: dict) -> tuple[list[str], list[str]]:
     return list(dict.fromkeys(kody)), opisowe
 
 
-_GLOWA_RE = re.compile(rf"^(?:\d+\s+)?((?:{_KOD})(?:\s*[/+]\s*{_KOD})*)(?=\s*[·:\-–—(]|\s|$)")
+#: Przed kodem może stać numer (`1420 E5v`) albo prefiks sprawy/toru `SF-4 E6:`, `ADVERTPR-1601 E3:` (SF-779).
+_GLOWA_RE = re.compile(rf"^(?:\d+\s+|[A-Z][A-Z0-9]*-\d+\s+)?((?:{_KOD})(?:\s*[/+]\s*{_KOD})*)(?=\s*[·:\-–—(]|\s|$)")
 
 
 def _kody_zadania(z: dict) -> set[str]:
-    """Kody, które zadanie WYKONUJE — z głowy tytułu: „W4 · …”, „1420 E5v · …”, „TOR Nowy sklep · E002: …”,
+    """Kody, które zadanie WYKONUJE — z głowy tytułu: „W4 · …”, „1420 E5v · …”, „SF-4 E6: …” (SF-779), „TOR Nowy sklep · E002: …”,
     „TOR · E028/E029 …”. Głowa = początek pierwszego albo drugiego segmentu „ · ”. Wzmianki dalej („odbiór E139a”,
     „przegląd … przed E139b”) to inne zadania — nie liczą się (1420: 924 zadania, przegląd 14.12)."""
     t = re.sub(r"^[\s#>*_`~|]+", "", z.get("title") or "")

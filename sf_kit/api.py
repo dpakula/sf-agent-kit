@@ -529,6 +529,13 @@ class Klient:
             pass
         return wynik
 
+    def zmien_tytul(self, task_id: str, tytul: str, *, wersja: int) -> dict:
+        """Nowy tytuł zadania (SF-779) — ZAWSZE z `version` (OCC): zmiana w międzyczasie = 409, nic nie nadpisze.
+
+        Prawo: prowadzący (`plans:write` / `tasks:manage`). Wykonawca z `tasks:own` zmienia wyłącznie status — SF
+        odpowie 403 z powodem (ADVERTPR-778). Długość tytułu waliduje SF (limit z kolumny, 422 z polem)."""
+        return self._wywolaj("PATCH", f"tasks/{task_id}", cialo={"title": tytul, "version": int(wersja)})
+
     # ── sprawy: profil ASYSTENT (v0.3) ──────────────────────────────────────────
 
     def zaloz_sprawe(self, *, tytul: str, opis: str, priorytet: str = "medium",

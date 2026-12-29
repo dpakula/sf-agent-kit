@@ -1204,6 +1204,19 @@ def polecenie_zadanie(args) -> int:
     ADVERTPR-1561 (0.24.2): `nastepne` bierze zadania ze WSZYSTKICH Organizacji klucza, a `zadanie` pytało tylko
     domyślną — zadanie z innej Organizacji „nie istniało” albo zmiana statusu szła w złą stronę. Bez `--org` Kit
     szuka teraz w pozostałych Organizacjach z nadaniami i mówi, w której znalazł."""
+    nowy_tytul = getattr(args, "tytul", None)
+    if nowy_tytul is not None:
+        nowy_tytul = " ".join(nowy_tytul.split())       # jedna linia: tytuł z \n psuje listy i kody zadań (SF-779)
+        if not nowy_tytul:
+            print("--tytul: pusty tytuł — podaj nowy tytuł zadania.", file=sys.stderr)
+            return 2
+        if getattr(args, "status", None):
+            print("--tytul i --status osobno: każde to osobna zmiana z kontrolą wersji (najpierw jedno, potem drugie).",
+                  file=sys.stderr)
+            return 2
+    elif getattr(args, "wersja", None) is not None:
+        print("--wersja działa tylko z --tytul.", file=sys.stderr)
+        return 2
     if getattr(args, "status", None) == "queued" and not (getattr(args, "notka", None) or "").strip():
         # ADVERTPR-1602 / SF-637: oddanie do kolejki bez powodu to zadanie, które „samo wróciło” — nikt nie wie czemu.
         print("--status queued wymaga --notka \"powód\" (np. „czeka na P4 — nie zaczęte”); notka trafia pod zadanie.",
@@ -1271,6 +1284,8 @@ def polecenie_zadanie(args) -> int:
         print(f"Nie znalazłem zadania „{wskazanie}”{gdzie}. Podaj identyfikator "
               f"z `sf-kit tasks` (kolumna id).", file=sys.stderr)
         return 1
+    if nowy_tytul is not None:
+        return _zmien_tytul_zadania(klient, z, nowy_tytul, getattr(args, "wersja", None))
     if getattr(args, "status", None):
         # 0.20 (SF-486, test czystym agentem): agent zmienia status WŁASNEGO zadania bez demona workera —
         # in_progress przy podjęciu, completed po wyniku na sprawie, on_hold z powodem w notce.
@@ -1313,14 +1328,50 @@ def polecenie_zadanie(args) -> int:
     print(f"{z.get('external_id') or ''}  {z.get('title') or ''}")
     termin = z.get("deadline")
     tryb_z = z.get("tryb_wykonania")
+    wersja_z = z.get("version")          # SF-779: do `zadanie <id> --tytul … --wersja N`
     print(f"status: {z.get('status')} · priorytet: {z.get('priority')}"
           f"{f' · tryb: {tryb_z}' if tryb_z else ''}"
           f"{' · PILNE' if kolejka.pilne(z) else ''}"
-          f"{f' · termin: {termin}' if termin else ''}")
+          f"{f' · termin: {termin}' if termin else ''}"
+          f"{f' · wersja: {wersja_z}' if wersja_z is not None else ''}")
     sprawa = z.get("ticket_ref") or z.get("ticket_id")
     print(f"sprawa: {sprawa}" if sprawa else "sprawa: brak — wynik trafi tylko do komentarza zadania")
     print(f"id: {z.get('id')}\n")
     _drukuj_tresc_zadania(z)
+    return 0
+
+
+def _zmien_tytul_zadania(klient: Klient, z: dict, tytul: str, wersja: int | None) -> int:
+    """`zadanie <id> --tytul "…"` (SF-779): np. zdjęcie `[czeka: …]` po spełnieniu zależności albo poprawka kodu etapu.
+
+    OCC zawsze: `version` z `--wersja` (gdy decyzja zapadła na wcześniej odczytanym stanie) albo z odczytu przed chwilą.
+    Zmiana w międzyczasie = 409 i nic nie nadpisane. Prawo do zmiany rozstrzyga SF: prowadzący (`plans:write` /
+    `tasks:manage`) tak; wykonawca z `tasks:own` zmienia wyłącznie status (403 z powodem, ADVERTPR-778)."""
+    nazwa = z.get("external_id") or z.get("id")
+    stary = z.get("title") or ""
+    v = wersja if wersja is not None else z.get("version")
+    if v is None:
+        print("SF nie podał wersji zadania — bez niej nie zmieniam tytułu (zmiana mogłaby nadpisać cudzą).",
+              file=sys.stderr)
+        return 1
+    if tytul == stary:
+        print(f"Tytuł {nazwa} już jest taki — nic nie zmieniam.")
+        return 0
+    try:
+        wynik = klient.zmien_tytul(str(z["id"]), tytul, wersja=int(v))
+    except BladAPI as blad:
+        print(f"Nie zmieniłem tytułu zadania: {blad}", file=sys.stderr)
+        kod = getattr(blad, "kod", None)
+        if kod == 409:
+            print(f"Zadanie zmieniło się po odczycie (Kit wysłał v{v}). Sprawdź je: `{_jak_wolac()} zadanie {z.get('id')}` "
+                  "i powtórz, jeśli zmiana nadal ma sens.", file=sys.stderr)
+        elif kod == 403:
+            print("Tytuł zmienia prowadzący (uprawnienie `plans:write` albo `tasks:manage`). Wykonawca z `tasks:own` "
+                  "zmienia tylko status — poproś koordynatora o zmianę tytułu.", file=sys.stderr)
+        return 1
+    nowa_v = wynik.get("version") if isinstance(wynik, dict) else None
+    print(f"✓ {nazwa}: tytuł zmieniony" + (f" (v{v} → v{nowa_v})" if nowa_v else ""))
+    print(f"  było: {stary}\n  jest: {(wynik or {}).get('title') or tytul}")
     return 0
 
 
@@ -7478,7 +7529,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                                     "identyfikator `czeka-na-start-…`, tytuł `[czeka na start] …` albo linia treści "
                                     "zaczynająca się od „CZEKA NA START” (5 pierwszych niepustych). Pomija też zadania "
                                     "z niespełnionymi zależnościami (SF-637): `[czeka: E4, E5]` w tytule albo „Zależy od: "
-                                    "Z6, W4” w treści — kody sprawdza wśród zadań tej samej sprawy (wszystkie completed = "
+                                    "Z6, W4” w treści — kody sprawdza wśród zadań tej samej sprawy, po głowie tytułu „E6 · …” albo "
+                                    "„SF-4 E6: …” (SF-779) (wszystkie completed = "
                                     "biorę; otwarte, nieznane, opisowe albo nieczytelna lista = pomijam). Pominięte wypisuje "
                                     "z powodem; gdy nic nie zostaje — „Nic do wzięcia”, kod 0.")
     nx.add_argument("--po-end-task", action="store_true", dest="po_end_task",
@@ -7500,6 +7552,13 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                          "on_hold = czekam — tylko z uprawnieniem prowadzącego (agent z `tasks:own` dostanie 403; "
                          "ADVERTPR-1561). Kit wysyła odczytaną `version`: zmiana w międzyczasie = 409, nic nie nadpisze")
     zd.add_argument("--notka", default=None, metavar="TEKST", help="przy --status: jedno zdanie pod zadaniem")
+    zd.add_argument("--tytul", default=None, metavar="TEKST",
+                    help="nowy tytuł zadania (SF-779), np. bez `[czeka: …]` po spełnieniu zależności. Prowadzący "
+                         "(`plans:write`/`tasks:manage`); wykonawca z `tasks:own` dostanie 403 (zmienia tylko status). "
+                         "Zawsze z kontrolą wersji: zmiana w międzyczasie = 409, nic nie nadpisze. Osobno od --status")
+    zd.add_argument("--wersja", type=int, default=None, metavar="N",
+                    help="przy --tytul: wersja zadania, na której oparłeś decyzję (widać ją w `sf-kit zadanie <id>`: "
+                         "„wersja: N”); bez niej Kit bierze wersję odczytaną tuż przed zmianą")
     zd.add_argument("--godziny", default=None, metavar="H",
                     help="przy --status completed: czas pracy w godzinach (wpis czasu → actual_hours) — WYMAGANE "
                          "albo --bez-godzin, chyba że czas już jest w SF (ADVERTPR-1436)")

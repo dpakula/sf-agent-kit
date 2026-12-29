@@ -44,13 +44,17 @@ class Decyzja:
     komentarz: str | None          # „BEZ …: powód” do komentarza zadania albo None
 
 
-def _liczba(wartosc, flaga: str) -> float:
+def _liczba(wartosc, flaga: str, flaga_bez: str | None = None) -> float:
     try:
         h = float(str(wartosc).replace(",", "."))
     except (TypeError, ValueError):
         raise BrakDecyzji(f"{flaga}: „{wartosc}” nie jest liczbą godzin (np. 2.5)") from None
-    if not 0 < h <= MAKS_GODZIN:
-        raise BrakDecyzji(f"{flaga}: {h:g} h poza zakresem 0–{MAKS_GODZIN} h")
+    if h <= 0:
+        # SF-779 (nieudane polecenie k-generala 28.12): „0 h poza zakresem 0–200 h” brzmiało jak błąd Kita.
+        raise BrakDecyzji(f"{flaga}: {h:g} h — liczba godzin musi być większa od zera"
+                          + (f"; bez niej: {flaga_bez} \"powód\"" if flaga_bez else ""))
+    if h > MAKS_GODZIN:
+        raise BrakDecyzji(f"{flaga}: {h:g} h — najwyżej {MAKS_GODZIN} h na jedno zadanie")
     return round(h, 2)
 
 
@@ -58,7 +62,7 @@ def _decyzja(wartosc, powod: str | None, *, flaga: str, flaga_bez: str, etykieta
     if wartosc is not None and powod:
         raise BrakDecyzji(f"Podaj {flaga} ALBO {flaga_bez}, nie oba.")
     if wartosc is not None:
-        return Decyzja(_liczba(wartosc, flaga), None)
+        return Decyzja(_liczba(wartosc, flaga, flaga_bez), None)
     if powod is not None:
         p = " ".join(str(powod).split())
         if len(p) < MIN_POWOD:
