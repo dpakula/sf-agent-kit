@@ -1,8 +1,6 @@
-# SF Agent Kit 0.25.31 — kody „SF-4 E6: …” w zależnościach, `sf-kit zadanie --tytul` (SF-779)
+# SF Agent Kit 0.25.31 — kody „SF-4 E6: …” (SF-779), profil komunikacji i sprawdzenie formy (SF-622 E6/E7), `kb dodaj | edytuj` (SF-780)
 
-STAN: **KANDYDAT** (commit wydania na gałęzi `cezary/kit-02531` nad 0.25.30 `2cdf1f8`; wymaga bramki commitu wydania).
-Push robi Agata (M1); tag, instalator (M5/M1/b5c3/98a0) i ogłoszenie — seweryn po bramce i powrocie M5. Zadanie SF
-d28d5c59 (kickoff), SF-779.
+STAN: **wydane 29.12.2026** — tag `v0.25.31` nad 0.25.30 `2cdf1f8` (fast-forward). Zakres: CHANGELOG.md § 0.25.31.
 
 ## Skład
 
@@ -10,8 +8,10 @@ d28d5c59 (kickoff), SF-779.
 |---|---|---|
 | 0.25.30 | `2cdf1f8` (`origin/main`) | wydane |
 | kody „SF-4 E6: …” w zależnościach `nastepne`; `zadanie --tytul [--wersja]` z OCC; komunikat `--godziny 0` | `2603a65` → `3efd7ff` | ZIELONA e46fd990 + 6adb00ca |
-| `--tytul` z `--notka`: notka pod zadaniem zamiast cichego pominięcia (uwaga z bramki e46fd990) | `47b0542` | wymaga bramki (z commitem wydania) |
-| commit wydania: `WERSJA` 0.25.31, `pakiet --zapisz`, CHANGELOG, ten plik | ostatni | wymaga bramki |
+| `--tytul` z `--notka`: notka pod zadaniem zamiast cichego pominięcia (uwaga z bramki e46fd990) | `47b0542` | ZIELONA (kandydat r3 `9202a3f`) |
+| commit wydania: `WERSJA` 0.25.31, `pakiet --zapisz`, CHANGELOG, ten plik | ostatni | ZIELONA (kandydat r3 `9202a3f`) |
+| `sf-kit profil` (SF-622 E6), sprawdzenie formy + `--sucho` (SF-622 E7) | `1ae3759`, `903862b` → scalenie `528a4a5` | ZIELONA (kandydat r3 `9202a3f`) |
+| `sf-kit kb dodaj` / `edytuj` (SF-780), słownik Strona · Serwis · Deck (SF-623 E0) | `4c41f3f`, `4d675e5` | ZIELONA (kandydat r3 `9202a3f`) |
 
 ## Bramka
 

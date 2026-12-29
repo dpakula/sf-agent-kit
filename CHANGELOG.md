@@ -2,7 +2,9 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
-## Nieopublikowane — sprawdzenie formy przed wiadomością do klienta (SF-622 E7, tor SF-4)
+## 0.25.31 (wydanie 29.12.2026) — profil komunikacji i sprawdzenie formy (SF-622 E6/E7), `kb dodaj | edytuj` (SF-780), słownik Strona · Serwis · Deck (SF-623 E0), kody „SF-4 E6: …” (SF-779)
+
+### Sprawdzenie formy przed wiadomością do klienta (SF-622 E7, tor SF-4)
 
 - `sf-kit odpowiedz` (bez `--wewn`), `sf-kit wpis --widocznosc external` i `sf-kit poczta odpowiedz` przed zapisem
   wołają `POST /profile-komunikacji/sprawdz` (kontrakt API v1.0 §6, bez AI): nagłówek, zakazy, forma, kanał wobec
@@ -38,7 +40,7 @@ Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z
 - Poza Kitem (repo floty): `kickoff.sh wyslij … --adresat EMAIL` dopisuje do pliku kickoffu profil adresata
   (`sf-kit profil <adres> --jako <agent>`), zanim trafi do inboxu agenta.
 
-## Nieopublikowane — `sf-kit profil`: profil komunikacji warstwowy (SF-622 E6, tor SF-4)
+### `sf-kit profil`: profil komunikacji warstwowy (SF-622 E6, tor SF-4)
 
 - Nowe `sf-kit profil <adres|org> [--jako NADAWCA]`: profil ROZSTRZYGNIĘTY (para nadawca × osoba → osoba →
   Organizacja → domyślny platformy) z warstwą przy każdym polu — czytany przed każdą wiadomością. Z opcjami pól
@@ -54,14 +56,14 @@ Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z
   Ponowny `--zakaz` włącza wyłączony zakaz i bierze nowy powód, zamiast „nic do zmiany”. Przy `dostep: brak` Kit nie
   podpowiada już, że osoba nie ma profilu. Atrapa przykładowa ma styl Anny z warstwy osoby, więc widać trzy warstwy naraz.
 
-## Niewydane (gałąź `klaudiusz/sf623-e0-slownik`, do bramki) — słownik Strona · Serwis · Deck (SF-623 E0)
+### Słownik Strona · Serwis · Deck (SF-623 E0)
 
 - AGENT.md § 13a: słownik wspólny dla wszystkich Organizacji: serwis, podstrona, deck, rejestr deków, rodzaj budowy,
   Deck Platform, ramy, link odbiorcy, warsztat; porównanie serwis/deck i stan „jest / w budowie”. Temat pomocy:
   `sf-kit pomoc deck`, `sf-kit pomoc serwis`, `sf-kit pomoc strona`. Tabela § 13 ma trzy nowe wiersze, § 10i odsyła do decku.
 - ZALOZENIA.md: zasada „Jeden słownik”. Bez zmian w kodzie i bez nowego polecenia (`sf-kit deck` = etap E4).
 
-## Niewydane — `sf-kit kb dodaj | edytuj`: zapis Bazy wiedzy (SF-780)
+### `sf-kit kb dodaj | edytuj`: zapis Bazy wiedzy (SF-780)
 
 - Nowe `sf-kit kb dodaj TYTUŁ --plik X.md [--rodzaj] [--sprawa] [--opublikuj] [--sucho]`: dokument Bazy wiedzy
   (`POST /knowledge/documents`). Przed zapisem kontrola dubla tytułu (bez wielkości liter i spacji, także szkice,
@@ -78,7 +80,7 @@ Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z
   prawa 600, bez nadpisania; odsyłacz porównywany całą linią; kontrola dubla czyta wszystkie strony listy;
   brak odpowiedzi przy samym odczycie = „nic nie zapisałem”.
 
-## 0.25.31 (wydanie, data = dzień tagu) — kody „SF-4 E6: …” w zależnościach, `zadanie --tytul` (SF-779)
+### Kody „SF-4 E6: …” w zależnościach, `zadanie --tytul` (SF-779)
 
 - `sf-kit nastepne` (zależności `[czeka: …]` / „Zależy od:”) rozpoznaje kod zadania także w tytule z prefiksem numeru
   sprawy albo toru: „SF-4 E6: …”, „ADVERTPR-1601 E3: …”. Dotąd takie zadania nie miały kodu, więc `[czeka: E6, E5]`
