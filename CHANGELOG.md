@@ -14,6 +14,10 @@ Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z
 - `--sprawa`: schemat KB nie ma pola sprawy, więc link do sprawy idzie na koniec treści (raz).
 - `sf-kit kontrakt wiedza` wskazuje nowe polecenia zamiast „zapisu Kit nie obsługuje”.
 - Dokumentacja: AGENT.md § 10o, przegląd poleceń (linia modułów treści).
+- r2 (bramka 3219f11c, łatka seweryn-watcher): `kb edytuj --json` = sam JSON na stdout, także „bez zmian” i `--sucho`;
+  zmiana tytułu/rodzaju/statusu nie wysyła `body` (dokument `body: null` nie dostaje 422); kopia z mikrosekundami,
+  prawa 600, bez nadpisania; odsyłacz porównywany całą linią; kontrola dubla czyta wszystkie strony listy;
+  brak odpowiedzi przy samym odczycie = „nic nie zapisałem”.
 
 ## 0.25.31 (wydanie, data = dzień tagu) — kody „SF-4 E6: …” w zależnościach, `zadanie --tytul` (SF-779)
 

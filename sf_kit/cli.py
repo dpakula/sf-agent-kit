@@ -5512,13 +5512,15 @@ def polecenie_kurs(args) -> int:
     return 0
 
 
-def _kb_blad(blad: BladAPI, co: str) -> int:
+def _kb_blad(blad: BladAPI, co: str, *, zapis: bool = True) -> int:
     """SF-780: odmowa SF przy zapisie KB po ludzku. Kod 1 — nic do poprawienia w argumentach."""
-    if isinstance(blad, BrakOdpowiedzi):
+    if isinstance(blad, BrakOdpowiedzi) and not zapis:
+        print(f"{co}: SF nie odpowiedział. Nic nie zapisałem — ponów za chwilę.", file=sys.stderr)
+    elif isinstance(blad, BrakOdpowiedzi):
         print(f"{co}: SF nie odpowiedział i NIE WIEM, czy zapis się wykonał. Zanim ponowisz, sprawdź dokument "
               f"(`sf-kit kb … --sucho` pokaże dubel albo bieżący stan) — ponowienie na ślepo może dać drugi dokument.",
               file=sys.stderr)
-    elif blad.kod == 403:
+    elif blad.kod == 403 and zapis:
         print(f"{co}: SF odmówił (403) — klucz nie ma `knowledge:write` (redagowanie Bazy wiedzy) w tej Organizacji. "
               f"Sprawdź --org; nadanie daje admin Organizacji.", file=sys.stderr)
     elif blad.kod == 404:
@@ -5554,8 +5556,19 @@ def _kb_link_sprawy(klient: Klient, konf, wskazanie: str | None) -> tuple[str, s
     return numer, asystent.adres_sprawy(sid, baza=konf.adres, org=org_z_linku or klient.organizacja or None), sid
 
 
-def _kb_dokumenty_o_tytule(klient: Klient, tytul: str) -> list[dict]:
-    return baza_wiedzy.o_tytule(klient.dokumenty_kb(q=baza_wiedzy.zapytanie_o_tytul(tytul)), tytul)
+def _kb_lista(klient: Klient, q: str | None = None) -> list[dict]:
+    """Lista dokumentów stronami do końca — dubel za 200. trafieniem też jest dublem."""
+    wynik: list[dict] = []
+    for strona in range(baza_wiedzy.MAKS_STRON):
+        porcja = klient.dokumenty_kb(q=q, limit=baza_wiedzy.STRONA, offset=strona * baza_wiedzy.STRONA)
+        wynik += porcja
+        if len(porcja) < baza_wiedzy.STRONA:
+            break
+    return wynik
+
+
+def _kb_dokumenty_o_tytule(klient: Klient, tytul: str, *, poza_id: str | None = None) -> list[dict]:
+    return baza_wiedzy.o_tytule(_kb_lista(klient, baza_wiedzy.zapytanie_o_tytul(tytul)), tytul, poza_id=poza_id)
 
 
 def _kb_znajdz(klient: Klient, wskazanie: str) -> dict:
@@ -5564,14 +5577,9 @@ def _kb_znajdz(klient: Klient, wskazanie: str) -> dict:
     if rodzaj == "uuid":
         return klient.dokument_kb(wskazanie.strip())
     if rodzaj == "tytul":
-        kandydaci = klient.dokumenty_kb(q=baza_wiedzy.zapytanie_o_tytul(wskazanie.strip()))
+        kandydaci = _kb_lista(klient, baza_wiedzy.zapytanie_o_tytul(wskazanie.strip()))
     else:
-        kandydaci = []
-        for strona in range(baza_wiedzy.MAKS_STRON):
-            porcja = klient.dokumenty_kb(limit=baza_wiedzy.STRONA, offset=strona * baza_wiedzy.STRONA)
-            kandydaci += porcja
-            if len(porcja) < baza_wiedzy.STRONA:
-                break
+        kandydaci = _kb_lista(klient)
     return klient.dokument_kb(str(baza_wiedzy.wybierz(kandydaci, wskazanie).get("id")))
 
 
@@ -5627,11 +5635,14 @@ def polecenie_kb_dodaj(args) -> int:
         print(blad, file=sys.stderr)
         return 2
     except BladAPI as blad:
-        return _kb_blad(blad, "Kontrola dubla tytułu")
+        return _kb_blad(blad, "Kontrola dubla tytułu", zapis=False)
     if link:
         tresc = baza_wiedzy.z_linkiem_sprawy(tresc, numer=link[0], adres=link[1], sprawa_id=link[2])
     cialo = {"title": tytul, "kind": args.rodzaj, "status": "published" if args.opublikuj else "draft", "body": tresc}
     if args.sucho:
+        if args.json:
+            print(json.dumps({"sucho": True, "dubel": False, "wysylka": cialo}, ensure_ascii=False, indent=2))
+            return 0
         print(f"--sucho: nic nie zapisuję. Założyłbym dokument „{tytul}” [{cialo['status']} · {cialo['kind']}], "
               f"treść {len(tresc.splitlines())} linii" + (f", link do sprawy {link[0]}" if link else "") + ".")
         print("  dubel tytułu: brak")
@@ -5668,8 +5679,7 @@ def polecenie_kb_edytuj(args) -> int:
         przed = _kb_znajdz(klient, args.dokument)
         did = str(przed.get("id"))
         if nowy_tytul and baza_wiedzy.normalny_tytul(nowy_tytul) != baza_wiedzy.normalny_tytul(przed.get("title")):
-            zajety = baza_wiedzy.o_tytule(klient.dokumenty_kb(q=baza_wiedzy.zapytanie_o_tytul(nowy_tytul)), nowy_tytul,
-                                          poza_id=did)
+            zajety = _kb_dokumenty_o_tytule(klient, nowy_tytul, poza_id=did)
             if zajety:
                 print(f"Tytuł „{nowy_tytul}” ma już inny dokument — nie zmieniam, żeby nie było dwóch o tej nazwie:\n"
                       f"{baza_wiedzy.opis_kandydatow(zajety)}", file=sys.stderr)
@@ -5682,13 +5692,15 @@ def polecenie_kb_edytuj(args) -> int:
         print(blad, file=sys.stderr)
         return 1
     except BladAPI as blad:
-        return _kb_blad(blad, "Odczyt dokumentu")
+        return _kb_blad(blad, "Odczyt dokumentu", zapis=False)
     body = tresc if tresc is not None else (przed.get("body") or "")
     if linia:
         body = baza_wiedzy.z_odsylaczem(body, linia)
     if link:
         body = baza_wiedzy.z_linkiem_sprawy(body, numer=link[0], adres=link[1], sprawa_id=link[2])
-    nowe = {"body": body}
+    # Treść tylko, gdy ją zmieniamy: `body: null` → "" to zmiana, której nikt nie zlecił, a dokumentu bez treści
+    # (SF-415) SF z polem `body` w PATCH nie przyjmie (422), choć sam tytuł czy status przyjmuje.
+    nowe = {"body": body} if tresc is not None or linia or link else {}
     if nowy_tytul:
         nowe["title"] = nowy_tytul
     if args.rodzaj:
@@ -5699,20 +5711,28 @@ def polecenie_kb_edytuj(args) -> int:
     if "body" in cialo and not (przed.get("body") or "").strip() and przed.get("blocks"):
         print("Uwaga: dokument ma treść w blokach (`blocks`), nie w Markdown — Kit zmienia tylko `body`, bloki zostają.",
               file=sys.stderr)
-    print(f"Dokument: {did}  [{przed.get('status')} · {przed.get('kind')}]  {przed.get('title')}")
+    opis = sys.stderr if args.json else sys.stdout         # przy --json na stdout idzie wyłącznie JSON
+
+    def _bez_wysylki(**pola) -> int:
+        if args.json:
+            print(json.dumps({"id": did, "tytul": przed.get("title"), "status": przed.get("status"),
+                              "rodzaj": przed.get("kind"), **pola}, ensure_ascii=False, indent=2, default=str))
+        return 0
+
+    print(f"Dokument: {did}  [{przed.get('status')} · {przed.get('kind')}]  {przed.get('title')}", file=opis)
     if not cialo:
-        print("  bez zmian — SF ma już dokładnie ten stan (nic nie wysyłam)")
-        return 0
-    print("\n".join(baza_wiedzy.opis_zmian(przed, cialo)))
+        print("  bez zmian — SF ma już dokładnie ten stan (nic nie wysyłam)", file=opis)
+        return _bez_wysylki(bez_zmian=True)
+    print("\n".join(baza_wiedzy.opis_zmian(przed, cialo)), file=opis)
     if args.sucho:
-        print("--sucho: nic nie zapisuję (bez kopii i bez PATCH).")
-        return 0
+        print("--sucho: nic nie zapisuję (bez kopii i bez PATCH).", file=opis)
+        return _bez_wysylki(sucho=True, zmieniane_pola=list(cialo))
     try:
         kopia = baza_wiedzy.zapisz_kopie(magazyn_klucza.sciezka_konfiguracji() / "kopie-kb", przed)
     except OSError as blad:
         print(f"Nie mogę zapisać kopii dokumentu przed zmianą ({blad}) — nic nie wysyłam.", file=sys.stderr)
         return 1
-    print(f"  kopia sprzed zmiany: {kopia}")
+    print(f"  kopia sprzed zmiany: {kopia}", file=opis)
     try:
         klient.popraw_dokument_kb(did, cialo)
     except BladAPI as blad:

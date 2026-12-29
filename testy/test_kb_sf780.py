@@ -53,7 +53,7 @@ class Atrapa:
         docs = list(self.dok.values())
         if q:
             slowa = q.casefold().split()
-            docs = [d for d in docs if all(s in (d["title"] + " " + d["body"]).casefold() for s in slowa)]
+            docs = [d for d in docs if all(s in (d["title"] + " " + (d["body"] or "")).casefold() for s in slowa)]
         return copy.deepcopy(docs[offset:offset + limit])
 
     def dokument_kb(self, did):
@@ -283,6 +283,61 @@ class TestEdytuj(ZAtrapa):
         self.assertEqual(kod, 1)
         self.assertIn("knowledge:write", err)
         self.assertEqual(len(self.kopie()), 1, "kopia powstaje przed PATCH")
+
+
+class TestBramka(ZAtrapa):
+    """Znaleziska bramki seweryn-watchera (29.12)."""
+
+    def test_edytuj_json_to_sam_json(self):
+        p = self.plik("nowa")
+        for kw, klucz in ((dict(plik=p, sucho=True), "sucho"), (dict(plik=p), "zgodny"), (dict(plik=p), "bez_zmian")):
+            with self.subTest(klucz=klucz):
+                kod, out, _ = self.edytuj(SLOWNIK["id"], json=True, **kw)
+                self.assertEqual((kod, json.loads(out)[klucz]), (0, True))
+        kod, out, _ = self.dodaj("Nowy", p, json=True, sucho=True)
+        self.assertEqual((kod, json.loads(out)["sucho"]), (0, True))
+
+    def test_bez_zmiany_tresci_nie_ma_body_w_patch(self):
+        for bloki in ([], [{"type": "markdown"}]):
+            self.kl.dok[INNY["id"]].update(body=None, status="draft", blocks=bloki, title="Pusty")
+            self.kl.wolania.clear()
+            self.assertEqual(self.edytuj(INNY["id"], tytul="Inny tytuł", opublikuj=True)[0], 0)
+            self.assertEqual(self.kl.metody("patch")[0][2], {"title": "Inny tytuł", "status": "published"})
+
+    def test_dwie_poprawki_w_jednej_sekundzie_to_dwie_kopie(self):
+        self.edytuj(SLOWNIK["id"], plik=self.plik("v2"))
+        self.edytuj(SLOWNIK["id"], plik=self.plik("v3"))
+        tresci = [json.loads(k.read_text(encoding="utf-8"))["body"] for k in self.kopie()]
+        self.assertEqual(sorted(tresci), sorted([SLOWNIK["body"], "v2"]))
+
+    def test_odsylacz_bedacy_poczatkiem_innego(self):
+        self.edytuj(SLOWNIK["id"], dopisz_na_poczatku="> Zob. SF-780")
+        self.edytuj(SLOWNIK["id"], dopisz_na_poczatku="> Zob. SF-78")
+        self.assertEqual(len(self.kl.metody("patch")), 2)
+
+    def test_dubel_za_dwusetnym_trafieniem(self):
+        self.kl.dok = {str(i): dict(INNY, id=str(i), title=f"Raport {i}") for i in range(200)}
+        self.kl.dok["x"] = dict(INNY, id="x", title=" Raport ")
+        self.assertEqual(self.dodaj("raport", self.plik("t"))[0], 2)
+        self.assertEqual(self.kl.metody("post"), [])
+
+    def test_kopia_niemozliwa_bez_patch(self):
+        (self.katalog / "kopie-kb").write_text("to plik, nie katalog", encoding="utf-8")
+        self.assertEqual(self.edytuj(SLOWNIK["id"], plik=self.plik("v2"))[0], 1)
+        self.assertEqual(self.kl.metody("patch"), [])
+
+    def test_brak_odpowiedzi_przy_odczycie_to_nie_zapis(self):
+        self.kl.pada["lista"] = BrakOdpowiedzi("timeout")
+        kod, _, err = self.dodaj("Nowy", self.plik("t"))
+        self.assertEqual(kod, 1)
+        self.assertIn("Nic nie zapisałem", err)
+
+    def test_lista_prosi_o_dokumenty_po_waznosci(self):
+        from sf_kit.api import Klient
+        kl, adresy = Klient(baza="https://x", klucz="k"), []
+        kl._wywolaj = lambda metoda, sciezka, **_: adresy.append(sciezka) or []
+        kl.dokumenty_kb(q="a")
+        self.assertIn("include_expired=true", adresy[0])
 
 
 class TestModul(unittest.TestCase):

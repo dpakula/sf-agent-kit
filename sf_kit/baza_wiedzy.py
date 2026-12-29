@@ -1,5 +1,7 @@
 """Zapis dokumentów Bazy wiedzy — `sf-kit kb dodaj | edytuj` (SF-780).
 
+v1.0.1 (29.12.2026) - APro Agents / cezary-dpakula · r2, łatka z bramki 3219f11c (seweryn-watcher): kopia bez nadpisania
+  (mikrosekundy, O_EXCL, 600), odsyłacz porównywany całą linią
 v1.0.0 (29.12.2026) - APro Agents / cezary-dpakula · SF-780 (uwaga k-generala przy SF-623 E0: Kit tylko czytał KB)
 
 Trasy z PROD, bez nowych tras i bez migracji (`knowledge:write`, inaczej 403):
@@ -15,6 +17,7 @@ Moduł jest czysty (bez sieci): rozpoznaje dokument, składa treść i porównuj
 from __future__ import annotations
 
 import json
+import os
 import re
 from datetime import datetime
 from pathlib import Path
@@ -110,7 +113,7 @@ def linia_odsylacza(tekst: str | None) -> str | None:
 
 def z_odsylaczem(tresc: str, linia: str) -> str:
     """Linia nad treścią i pusta linia. Gdy treść już się nią zaczyna — bez zmian (drugie wywołanie nie dubluje)."""
-    if tresc.lstrip().startswith(linia):
+    if tresc.lstrip().split("\n", 1)[0].rstrip() == linia:      # cała linia, nie początek („SF-78” ≠ „SF-780”)
         return tresc
     return f"{linia}\n\n{tresc.lstrip()}" if tresc.strip() else linia
 
@@ -137,11 +140,14 @@ def zmiany(przed: dict, nowe: dict) -> dict:
 
 
 def zapisz_kopie(katalog: Path, dokument: dict, *, teraz: datetime | None = None) -> Path:
-    """Kopia dokumentu sprzed PATCH: `<katalog>/<id>-<RRRRMMDDTGGMMSS>.json` (cały dokument, jak go oddał SF)."""
+    """Kopia dokumentu sprzed PATCH: `<katalog>/<id>-<RRRRMMDDTGGMMSS>-<mikrosekundy>.json` (cały dokument, jak go
+    oddał SF). Prawa 600, istniejącej kopii nie nadpisuje (`O_EXCL`) — dwie poprawki w tej samej sekundzie to dwie kopie."""
     katalog.mkdir(parents=True, exist_ok=True)
-    znacznik = (teraz or datetime.now()).strftime("%Y%m%dT%H%M%S")
+    znacznik = (teraz or datetime.now()).strftime("%Y%m%dT%H%M%S-%f")
     plik = katalog / f"{dokument.get('id')}-{znacznik}.json"
-    plik.write_text(json.dumps(dokument, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+    fd = os.open(plik, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(json.dumps(dokument, ensure_ascii=False, indent=2, default=str))
     return plik
 
 

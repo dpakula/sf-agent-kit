@@ -2914,12 +2914,20 @@ sf-kit --org sf kb edytuj "Słownik SalesForge: Strona · Serwis · Deck" --opub
   treścią (drugi raz ta sama linia = bez zmian), `--tytul`, `--rodzaj`, `--opublikuj`. Wysyłane są **tylko pola,
   które się zmieniają**. Brak zmian = nic nie wysłane.
 - **Kopia przed zmianą:** przed PATCH cały dokument (tak, jak go oddał SF) ląduje w
-  `<katalog konfiguracji Kita>/kopie-kb/<id>-<RRRRMMDDTGGMMSS>.json`; ścieżka jest na wyjściu. Bez kopii nie ma PATCH.
+  `<katalog konfiguracji Kita>/kopie-kb/<id>-<RRRRMMDDTGGMMSS>-<mikrosekundy>.json` (prawa 600, istniejącej kopii Kit
+  nie nadpisuje — dwie poprawki w tej samej sekundzie to dwie kopie); ścieżka jest na wyjściu. Bez kopii nie ma PATCH.
 - **Odczyt po zapisie:** po POST/PATCH Kit czyta dokument i porównuje wysłane pola. Rozjazd = kod 1 z nazwami pól.
 - **`--sucho`:** kontrola dubla i opis zmian (linie i znaki treści, pozostałe pola) — bez kopii i bez zapisu.
+- **`--json`:** na stdout idzie WYŁĄCZNIE JSON (opis zmian i ścieżka kopii — na stderr), także przy „bez zmian”
+  (`bez_zmian: true`) i `--sucho` (`sucho: true`, `zmieniane_pola` / przy `dodaj` — `wysylka`).
+- **Treść tylko na żądanie:** `--tytul`, `--rodzaj` i `--opublikuj` bez `--plik`/`--dopisz-na-poczatku`/`--sprawa`
+  nie wysyłają `body`. Dokument bez treści (`body: null`, 15 takich na PROD 29.12) SF odrzuciłby wtedy w całości (422).
 - **Uprawnienie:** `knowledge:write` w Organizacji; bez niego 403 i zdanie, co nadać. Brak odpowiedzi SF przy zapisie =
   „nie wiem, czy się zapisało” — sprawdź `--sucho` przed ponowieniem (ponowiony `dodaj` i tak zatrzyma się na dublu).
 - Dokument z treścią tylko w blokach (`blocks`): Kit zmienia wyłącznie `body` i mówi to wprost; bloki zostają.
+  SF pokazuje wtedy bloki, więc odsyłacz dopisany do `body` czytelnik w panelu nie zobaczy (20 takich na PROD 29.12).
+- **Kontrola dubla czyta listę do końca** (stronami po 200), a odsyłacz porównuje całą pierwszą linię
+  („Zob. SF-78” to nie „Zob. SF-780”). Brak odpowiedzi SF przy samym odczycie = „nic nie zapisałem, ponów”.
 - Nie ma (świadomie): usuwania dokumentu, reindeksu, tagów i ACL — to panel Bazy wiedzy.
 - Kody: 0 zapisane / bez zmian / `--sucho`, 1 SF odmówił, brak dokumentu albo rozjazd po zapisie, 2 złe argumenty,
   dubel tytułu albo niejednoznaczne wskazanie.
