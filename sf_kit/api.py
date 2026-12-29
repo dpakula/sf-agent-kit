@@ -1,5 +1,8 @@
 """Rozmowa z SalesForge. Wyłącznie biblioteka standardowa — zero `pip install`.
 
+v0.6 (29.12.2026) - APro Agents / klaudiusz-general
+  0.6 — SF-622 E7: `profil_sprawdz` (`POST /profile-komunikacji/sprawdz`; 404/405/503 sprzed E13 = `BrakTrasy`).
+
 v0.5 (29.12.2026) - APro Agents / cezary-dpakula
   0.5 — SF-622 E6 (tor SF-4): profil komunikacji warstwowy — `profil_rozstrzygnij`, `profil_organizacji`,
         `profil_nadawcy`, `profile`, `profil_po_adresie`, `profil_utworz`, `profil_zmien` (z gałęzi 612 borysa
@@ -558,6 +561,30 @@ class Klient:
         parametry = {k: v for k, v in (("email", email), ("nadawca", nadawca)) if v}
         sciezka = "profile-komunikacji/rozstrzygnij" + ("?" + urllib.parse.urlencode(parametry) if parametry else "")
         return self._profil_trasa_622(sciezka)
+
+    def profil_sprawdz(self, tresc: str, odbiorcy: list[str], *, kanal: str | None = None,
+                       sprawa: str | None = None) -> dict:
+        """`POST /profile-komunikacji/sprawdz` (SF-622 E7, kontrakt §6): szkic wobec profilu każdego adresata, bez AI.
+
+        Zawsze HTTP 200 (`wynik` ok/ostrzezenie/odmowa) — o wysyłce decyduje Kit. Nadawca = konto klucza. Serwer treści nie
+        zapisuje ani nie loguje. SF bez tej trasy: 404 / 405 (dziś PROD: ścieżka pasuje do `/{profil_id}` innej metody)
+        albo 503 kodu E5 sprzed rewizji 622 → `BrakTrasy`."""
+        cialo: dict = {"odbiorcy": list(odbiorcy), "tresc": tresc}
+        if kanal:
+            cialo["kanal"] = kanal
+        if sprawa:
+            cialo["sprawa"] = sprawa
+        try:
+            return self._wywolaj("POST", "profile-komunikacji/sprawdz", cialo=cialo)
+        except BrakTrasy:
+            raise
+        except BladAPI as blad:
+            tresc_bledu = blad.szczegoly or ""
+            if blad.kod == 405 or (blad.kod == 503 and "profile_komunikacji_622" in tresc_bledu) or \
+                    (blad.kod == 422 and "uuid_parsing" in tresc_bledu and "profil_id" in tresc_bledu):
+                raise BrakTrasy(f"ten serwer SF nie ma jeszcze sprawdzania profilu (POST /profile-komunikacji/sprawdz, "
+                                f"{blad.kod})", kod=404, szczegoly=tresc_bledu) from None
+            raise
 
     def profil_organizacji(self) -> dict | None:
         """Surowa warstwa Organizacji albo None (404 „nie ma jeszcze profilu”). Brak trasy (`BrakTrasy`) leci dalej."""

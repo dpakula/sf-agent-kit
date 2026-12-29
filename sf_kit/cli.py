@@ -4152,6 +4152,11 @@ def polecenie_wpis(args) -> int:
 
     sprawa_id = str(sprawa["id"])
     _ostrzez_o_szkicu(klient, sprawa_id)
+    if args.widocznosc == "external" and tresc:
+        # SF-622 E7: wpis widoczny dla klienta = sprawdzenie formy wobec profilu adresatów PRZED zapisem.
+        from . import forma
+        if not _forma_przed_wysylka(klient, sprawa_id, tresc, args, kanal="sf").wolno:
+            return forma.KOD_ODMOWY
     try:
         if args.zalacz:
             _rodzic_wpisu(klient, sprawa_id, args)          # --w-odpowiedzi + --zalacz = czytelny błąd, nie cichy brak wątku
@@ -4721,6 +4726,25 @@ def _profil_ustaw(klient: Klient, args, c, nadawca: dict | None) -> int:
     return 0
 
 
+def _forma_przed_wysylka(klient: Klient, sprawa_id: str, tresc: str, args, *, kanal: str,
+                         odbiorcy: list[str] | None = None):
+    """SF-622 E7: sprawdzenie formy wiadomości do klienta PRZED zapisem (`forma.sprawdz`) — komunikat na stderr.
+
+    Adresaci: `--adresat` (gdy podany) albo `odbiorcy` polecenia (poczta: Do + DW), inaczej obserwujący sprawy po stronie
+    klienta. Zwraca `forma.Wynik`; `wolno=False` = tryb „odmów” Organizacji i nic nie może wyjść."""
+    from . import forma
+    adresaci = list(getattr(args, "adresat", None) or []) or list(odbiorcy or [])
+    if not adresaci and odbiorcy is None:
+        try:
+            adresaci = forma.adresaci_sprawy(klient.obserwujacy(sprawa_id))
+        except BladAPI:
+            adresaci = []          # bez listy obserwujących sprawdzamy wg profilu Organizacji (forma.ocen to mówi)
+    wynik = forma.sprawdz(klient, tresc, adresaci, kanal=kanal, sprawa=sprawa_id)
+    for linia in wynik.linie:
+        print(linia, file=sys.stderr)
+    return wynik
+
+
 def polecenie_odpowiedz(args) -> int:
     """Odpowiedź w ISTNIEJĄCEJ sprawie — domyślnie wiadomość widoczna na zewnątrz,
     z `--wewn` notatka wewnętrzna. Organizacja bierze się z linku do sprawy (`?org=`).
@@ -4770,6 +4794,11 @@ def polecenie_odpowiedz(args) -> int:
     # w niej klientowi nie dochodzą (SECO-286, 30.11). `--wewn` zostaje notatką.
     widocznosc = "internal" if args.wewn else "external"
     rodzaj = "note" if args.wewn else "message"
+    if not args.wewn and tresc:
+        # SF-622 E7: wiadomość do klienta = sprawdzenie formy wobec profilu adresatów PRZED zapisem.
+        from . import forma
+        if not _forma_przed_wysylka(klient, sprawa_id, tresc, args, kanal="sf").wolno:
+            return forma.KOD_ODMOWY
     try:
         if pliki:
             wynik = klient.wpis_z_plikami(sprawa_id, tresc, pliki, widocznosc=widocznosc, rodzaj=rodzaj)
@@ -6983,14 +7012,28 @@ def polecenie_poczta_odpowiedz(args) -> int:
         byl = klient.szkic_poczty(sid)
         nr_byl = ((byl or {}).get("wersja") or {}).get("nr")
         cialo = mod_poczta.szkic(w, tekst, wlasne=wlasne, oczekiwany_nr=nr_byl)
-        z = klient.zapisz_szkic_poczty(sid, cialo)
     except (ValueError, BladAPI) as blad:          # ZlaWiadomosc to ValueError
+        print(f"Nie zapisałem odpowiedzi: {blad}", file=sys.stderr)
+        return 1
+    # SF-622 E7: e-mail do klienta = sprawdzenie formy wobec profilu adresatów (Do + DW) PRZED zapisem szkicu.
+    # Tryb „odmów” = ani szkicu, ani akceptu, ani wysyłki: szkic w edytorze to też droga do wysłania.
+    from . import forma
+    odbiorcy = [mod_poczta.adres(a) or a for a in list(cialo.get("do") or []) + list(cialo.get("dw") or [])]
+    spr = _forma_przed_wysylka(klient, sid, tekst, args, kanal="email", odbiorcy=odbiorcy)
+    if not spr.wolno:
+        if args.json:
+            print(json.dumps({"sprawa": sid, "akcja": "odmowa_formy", "forma": spr.json()}, ensure_ascii=False,
+                             indent=2, default=str))
+        return forma.KOD_ODMOWY
+    try:
+        z = klient.zapisz_szkic_poczty(sid, cialo)
+    except (ValueError, BladAPI) as blad:
         print(f"Nie zapisałem odpowiedzi: {blad}", file=sys.stderr)
         return 1
     nr = (z.get("wersja") or {}).get("nr")
     wynik = {"sprawa": sid, "w_odpowiedzi_na": str(w["id"]), "wiadomosc_id": z.get("wiadomosc_id"), "nr": nr,
              "konto_id": cialo["konto_id"], "do": cialo["do"], "dw": cialo["dw"], "temat": cialo["temat"],
-             "szkic_byl": nr_byl is not None, "akcja": "szkic"}
+             "szkic_byl": nr_byl is not None, "akcja": "szkic", "forma": spr.json()}
     kod = 0
     try:
         if args.do_akceptu:
@@ -7973,6 +8016,9 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     wp.add_argument("--w-odpowiedzi", dest="w_odpowiedzi", default=None, metavar="WPIS",
                     help="odpowiedź W WĄTKU pod wpisem: id, jego początek (≥ 6 znaków) albo link …#wpis-<id> "
                          "(np. pod szkicem, który człowiek zaakceptował); bez --zalacz")
+    wp.add_argument("--adresat", action="append", default=None, metavar="ADRES",
+                    help="przy --widocznosc external: do kogo jest wpis — wobec jego profilu komunikacji Kit sprawdza "
+                         "formę przed zapisem (powtarzalne; domyślnie obserwujący sprawy po stronie klienta) — SF-622")
     wp.set_defaults(funkcja=polecenie_wpis)
 
     # SF-607 e1 (0.25): alert z eskalacją dla czujek każdej Organizacji (SF-598 `POST /console/alerty`).
@@ -8088,7 +8134,9 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                                            "wiadomość na zewnątrz / notatka --wewn (SF-51)",
                         description="Bez --wewn zapisuje WIADOMOŚĆ: klient dostaje ją mailem, a pliki z --zalacz "
                                     "razem z nią (w mailu nazwy plików, pobranie po zalogowaniu do SF). Pliki "
-                                    "z `sf-kit zalacz` i z notatek (`wpis --zalacz`) klientowi nie dochodzą.")
+                                    "z `sf-kit zalacz` i z notatek (`wpis --zalacz`) klientowi nie dochodzą. "
+                                    "Przed wysłaniem Kit sprawdza formę wobec profilu komunikacji adresata (SF-622): "
+                                    "tryb „ostrzeż” = uwagi i wysyłka, tryb „odmów” = nic nie wychodzi, kod 4.")
     od.add_argument("sprawa", help="link do sprawy (z ?org=…) albo numer — przy numerze "
                                    "Organizację podaj przez --org")
     od.add_argument("--opis", default=None, metavar="PLIK",
@@ -8107,6 +8155,9 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     od.add_argument("--zalacz", nargs="+", default=None, metavar="PLIK",
                     help="pliki przy tej WIADOMOŚCI — klient dostaje je razem z nią (mail z nazwami plików, "
                          "pobranie w SF); z --wewn trafiają do notatki — ADVERTPR-1573")
+    od.add_argument("--adresat", action="append", default=None, metavar="ADRES",
+                    help="do kogo jest ta wiadomość — wobec jego profilu komunikacji Kit sprawdza formę przed wysyłką "
+                         "(powtarzalne; domyślnie obserwujący sprawy po stronie klienta) — SF-622")
     od.set_defaults(funkcja=polecenie_odpowiedz)
 
     tv = pod.add_parser("tresc-wersja", help="[asystent] kolejna wersja treści: załącznik "
@@ -8452,7 +8503,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     pw.add_argument("sprawa", help="link do sprawy (z ?org=…) albo numer z --org")
     pw.add_argument("--json", action="store_true", help="lista JSON na stdout")
     pw.set_defaults(funkcja=polecenie_poczta_wiadomosci)
-    pq = po_pod.add_parser("odpowiedz", help="odpowiedz e-mailem w wątku: szkic; --do-akceptu albo --wyslij")
+    pq = po_pod.add_parser("odpowiedz", help="odpowiedz e-mailem w wątku: szkic; --do-akceptu albo --wyslij",
+                           description="Przed zapisem szkicu Kit sprawdza formę wobec profilu komunikacji adresatów "
+                                       "(Do + DW, SF-622): tryb „ostrzeż” = uwagi i dalej jak zwykle, tryb „odmów” = "
+                                       "bez szkicu, akceptu i wysyłki, kod 4.")
     pq.add_argument("sprawa", help="link do sprawy (z ?org=…) albo numer z --org")
     pq.add_argument("--na", default=None, metavar="ID",
                     help="id wiadomości (z `poczta wiadomosci`); bez tego — ostatnia przychodząca sprawy")

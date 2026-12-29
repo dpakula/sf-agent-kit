@@ -1,5 +1,7 @@
 """Atrapa SF dla profilu komunikacji — przykład SECO z kontraktu API v1.0 SF-622 §9 (wartości ilustracyjne, nie dane SECO).
 
+v1.1.0 (29.12.2026) - APro Agents / klaudiusz-general · SF-622 E7: `POST /sprawdz` wg kontraktu §6 (nagłówek, zakazy,
+        forma; tryb z warstwy Organizacji; `wynik` ok/ostrzezenie/odmowa) i `GET /tickets/{id}/watchers`; przed E13 = 405
 v1.0.0 (29.12.2026) - APro Agents / cezary-dpakula · SF-622 E6 (dowód odbioru: „wynik dla przykładu SECO na atrapie”)
 
 Podstawia `Klient._wywolaj`: trasy `/profile-komunikacji/{rozstrzygnij,organizacja,nadawcy,po-adresie}`, lista z filtrami,
@@ -45,11 +47,60 @@ def warstwy_seco() -> list[dict]:
     ]
 
 
+#: Kontrakt §6 (kopia słowników E5 `rozstrzyganie.py`, tylko na potrzeby atrapy).
+_GRZECZNOSCIOWE = ("Pan", "Pani", "Państwo", "Szanowni")
+_BEZPOSREDNIE = ("Cześć", "Hej")
+
+
+def _wzorzec(fraza: str):
+    import re
+    return re.compile(r"(?<!\w)" + re.escape(fraza.strip()) + r"(?!\w)", re.IGNORECASE)
+
+
 class AtrapaSF:
-    def __init__(self, *, przed_e13: bool = False, ja: str = U_AGATA):
+    def __init__(self, *, przed_e13: bool = False, ja: str = U_AGATA, tryb: str | None = None,
+                 obserwujacy: list[dict] | None = None):
         self.warstwy = warstwy_seco()
         self.przed_e13, self.ja = przed_e13, ja
+        if tryb:
+            self._warstwa("organizacja")["tryb_sprawdzania"] = tryb
+        self.obserwujacy = obserwujacy if obserwujacy is not None else []
         self.zapisy: list[tuple[str, str, dict]] = []
+        self.sprawdzenia: list[dict] = []
+
+    def sprawdz(self, cialo: dict) -> dict:
+        """Kontrakt §6: uwagi per odbiorca (nagłówek = pierwsza niepusta linia, zakazy całym słowem, forma), tryb z Org."""
+        tresc = cialo.get("tresc") or ""
+        nadawca = cialo.get("nadawca") or self.ja
+        linia = next((l.strip() for l in tresc.splitlines() if l.strip()), "")
+        organizacja = self.rozstrzygnij(None, None)
+        odbiorcy = [a.strip().lower() for a in cialo.get("odbiorcy") or []]
+        profile = [(a, self.rozstrzygnij(a, nadawca)) for a in odbiorcy] or [(None, organizacja)]
+        uwagi = []
+        for adres, p in profile:
+            zr = p.get("zrodla") or {}
+            nag = (p.get("naglowek") or "").strip()
+            if nag and not linia.casefold().startswith(nag.casefold()):
+                uwagi.append({"kod": "naglowek", "opis": f"Szkic zaczyna się od „{linia[:60]}”, profil: „{nag}”",
+                              "podpowiedz": nag, "warstwa": zr.get("naglowek"), "odbiorca": adres})
+            for z in p.get("zakazy") or []:
+                if _wzorzec(z["fraza"]).search(tresc):
+                    uwagi.append({"kod": "zakaz", "opis": f"Fraza „{z['fraza']}”", "podpowiedz": None,
+                                  "warstwa": z.get("warstwa"), "odbiorca": adres})
+            forma = p.get("forma_zwrotu")
+            if forma in ("ty", "wy") and any(_wzorzec(s).search(tresc) for s in _GRZECZNOSCIOWE):
+                uwagi.append({"kod": "forma", "opis": "Profil: na ty, a szkic ma zwrot grzecznościowy",
+                              "podpowiedz": None, "warstwa": zr.get("forma_zwrotu"), "odbiorca": adres})
+            elif forma in ("pan", "pani", "panstwo", "pan_pani") and any(_wzorzec(s).match(linia) for s in _BEZPOSREDNIE):
+                uwagi.append({"kod": "forma", "opis": "Profil: per Pan/Pani, a szkic zaczyna się od „Cześć/Hej”",
+                              "podpowiedz": p.get("naglowek"), "warstwa": zr.get("forma_zwrotu"), "odbiorca": adres})
+        tryb = organizacja.get("tryb_sprawdzania") or "ostrzez"
+        if tryb == "wylacz":
+            uwagi = []
+        wynik = "ok" if not uwagi else ("odmowa" if tryb == "odmow" else "ostrzezenie")
+        return {"wynik": wynik, "tryb": tryb, "dostep": "pelny", "uwagi": uwagi,
+                "profil": {**(profile[0][1] if odbiorcy else organizacja),
+                           "odbiorcy": [p for a, p in profile if a is not None]}}
 
     # — pomocnicze ——————————————————————————————————————————————————————————————————————————
     def _brak_trasy(self, sciezka):
@@ -96,6 +147,14 @@ class AtrapaSF:
         if self.przed_e13 and cialo and any(k in cialo for k in (*profil.POLA_622, "zakres", "nadawca_user_id")):
             raise api.BladAPI("wysłałem coś w złym kształcie (422)", kod=422, szczegoly=json.dumps(
                 {"detail": [{"type": "extra_forbidden", "loc": ["body", "naglowek"]}]}))
+        if metoda == "POST" and sciezka_bez == "profile-komunikacji/sprawdz":
+            if self.przed_e13:          # PROD 29.12: ścieżka pasuje do `/{profil_id}` (GET/PATCH/DELETE) → 405
+                raise api.BladAPI("nie wolno (POST /profile-komunikacji/sprawdz, 405)", kod=405,
+                                  szczegoly=json.dumps({"detail": "Method Not Allowed"}))
+            self.sprawdzenia.append(copy.deepcopy(cialo))
+            return self.sprawdz(cialo)
+        if metoda == "GET" and sciezka_bez.startswith("tickets/") and sciezka_bez.endswith("/watchers"):
+            return copy.deepcopy(self.obserwujacy)
         if metoda == "GET" and sciezka_bez == "profile-komunikacji/nadawcy":
             return {"items": copy.deepcopy(NADAWCY)}
         if metoda == "GET" and sciezka_bez == "profile-komunikacji/rozstrzygnij":

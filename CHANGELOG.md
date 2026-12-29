@@ -2,6 +2,22 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## Nieopublikowane — sprawdzenie formy przed wiadomością do klienta (SF-622 E7, tor SF-4)
+
+- `sf-kit odpowiedz` (bez `--wewn`), `sf-kit wpis --widocznosc external` i `sf-kit poczta odpowiedz` przed zapisem
+  wołają `POST /profile-komunikacji/sprawdz` (kontrakt API v1.0 §6, bez AI): nagłówek, zakazy, forma, kanał wobec
+  profilu rozstrzygniętego każdego adresata. Tryb „ostrzeż” = uwagi z warstwą i podpowiedzią na stderr, wysyłka jak
+  dotąd; tryb „odmów” = nic nie wychodzi (w poczcie także szkic, akcept i wysyłka), kod wyjścia 4. Notatki bez zmian.
+- Adresaci: nowe `--adresat ADRES` (powtarzalne) w `odpowiedz` i `wpis`; w poczcie Do + DW; inaczej obserwujący
+  sprawy po stronie klienta (`kind = client`). Bez adresata — sprawdzenie wg profilu Organizacji i podpowiedź.
+- Osoba bez własnego profilu (warstwa Organizacji albo platformy) = „zapytaj koordynatora o profil” z poleceniem
+  `sf-kit profil … --naglowek`. Przy `dostep: brak` tej podpowiedzi nie ma (profil może istnieć).
+- Dziś (PROD przed E13) trasa odpowiada 405 — Kit pisze jedno zdanie „formy nie sprawdziłem… E13” i wysyła. Inny błąd
+  SF też nie blokuje wysyłki (uwaga na stderr). `poczta odpowiedz --json` niesie pole `forma` (wynik, tryb, uwagi).
+- Nowy moduł `sf_kit/forma.py`, `Klient.profil_sprawdz`; atrapa SECO z `POST /sprawdz` (kontrakt §6) i obserwującymi.
+- Poza Kitem (repo floty): `kickoff.sh wyslij … --adresat EMAIL` dopisuje do pliku kickoffu profil adresata
+  (`sf-kit profil <adres> --jako <agent>`), zanim trafi do inboxu agenta.
+
 ## Nieopublikowane — `sf-kit profil`: profil komunikacji warstwowy (SF-622 E6, tor SF-4)
 
 - Nowe `sf-kit profil <adres|org> [--jako NADAWCA]`: profil ROZSTRZYGNIĘTY (para nadawca × osoba → osoba →
