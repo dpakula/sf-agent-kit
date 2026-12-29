@@ -4,7 +4,7 @@ argument-hint: "[serwis] [akcja] [podstrona|id] [--z PLIK] [--notatka T] [--wers
 allowed-tools: "Bash(sf-kit:*), PowerShell(sf-kit *)"
 disable-model-invocation: true
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.73; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.74; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit strony $ARGUMENTS`
 
