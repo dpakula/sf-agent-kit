@@ -1,5 +1,15 @@
 """Rozmowa z SalesForge. Wyłącznie biblioteka standardowa — zero `pip install`.
 
+v0.7 (29.12.2026) - APro Agents / klaudiusz-general
+  0.7 — SF-622 E7 r3: `domyslni_obserwujacy_api` (`GET /engagement/ticket/config`) — kto dostaje mail „Nowe zgłoszenie”.
+v0.6 (29.12.2026) - APro Agents / klaudiusz-general
+  0.6 — SF-622 E7: `profil_sprawdz` (`POST /profile-komunikacji/sprawdz`; 404/405/503 sprzed E13 = `BrakTrasy`).
+
+v0.5 (29.12.2026) - APro Agents / cezary-dpakula
+  0.5 — SF-622 E6 (tor SF-4): profil komunikacji warstwowy — `profil_rozstrzygnij`, `profil_organizacji`,
+        `profil_nadawcy`, `profile`, `profil_po_adresie`, `profil_utworz`, `profil_zmien` (z gałęzi 612 borysa
+        `kontakt`, rozszerzone o zakresy organizacja/osoba/para; kontrakt API v1.0 SF-622).
+
 v0.4 (14.12.2026) - APro Agents / arek-sf
   0.4 — SF-607 (recenzja 22a2bf9): `BrakOdpowiedzi` — żądanie wyszło, odpowiedzi brak (timeout odczytu,
         zerwane połączenie). Dotąd `TimeoutError`/`RemoteDisconnected` wychodziły z `_wywolaj` surowo
@@ -529,6 +539,102 @@ class Klient:
             pass
         return wynik
 
+    # ── profil komunikacji (ADVERTPR-612 → SF-622 warstwy) ───────────────────
+
+    def _profil_trasa_622(self, sciezka: str):
+        """GET trasy z E5. SF sprzed E13 ma `/profile-komunikacji/{profil_id}`, więc „rozstrzygnij”, „organizacja” i „nadawcy”
+        bierze za identyfikator i odpowiada 422 `uuid_parsing`, a NIE 404 (sprawdzone na PROD 29.12). Kod E5 bez rewizji
+        622 = 503. W obu wypadkach to brak trasy, nie zły kształt żądania."""
+        try:
+            return self._wywolaj("GET", sciezka)
+        except BrakTrasy:
+            raise
+        except BladAPI as blad:
+            tresc = blad.szczegoly or ""
+            if (blad.kod == 422 and "uuid_parsing" in tresc and "profil_id" in tresc) or \
+                    (blad.kod == 503 and "profile_komunikacji_622" in tresc):
+                raise BrakTrasy(f"ten serwer SF nie ma jeszcze warstw profilu (GET /{sciezka.split('?')[0]}, {blad.kod})",
+                                kod=404, szczegoly=tresc) from None
+            raise
+
+    def profil_rozstrzygnij(self, email: str | None, nadawca: str | None = None) -> dict:
+        """`GET /profile-komunikacji/rozstrzygnij` — profil pole po polu z warstwą przy każdym polu. Bez `email` =
+        warstwa Organizacji; `nadawca` (uuid) domyślnie = konto wołającego. Bez dostępu: domyślny, `dostep: brak`."""
+        parametry = {k: v for k, v in (("email", email), ("nadawca", nadawca)) if v}
+        sciezka = "profile-komunikacji/rozstrzygnij" + ("?" + urllib.parse.urlencode(parametry) if parametry else "")
+        return self._profil_trasa_622(sciezka)
+
+    def profil_sprawdz(self, tresc: str, odbiorcy: list[str], *, kanal: str | None = None,
+                       sprawa: str | None = None) -> dict:
+        """`POST /profile-komunikacji/sprawdz` (SF-622 E7, kontrakt §6): szkic wobec profilu każdego adresata, bez AI.
+
+        Zawsze HTTP 200 (`wynik` ok/ostrzezenie/odmowa) — o wysyłce decyduje Kit. Nadawca = konto klucza. Serwer treści nie
+        zapisuje ani nie loguje. SF bez tej trasy: 404 / 405 (dziś PROD: ścieżka pasuje do `/{profil_id}` innej metody)
+        albo 503 kodu E5 sprzed rewizji 622 → `BrakTrasy`."""
+        cialo: dict = {"odbiorcy": list(odbiorcy), "tresc": tresc}
+        if kanal:
+            cialo["kanal"] = kanal
+        if sprawa:
+            cialo["sprawa"] = sprawa
+        try:
+            return self._wywolaj("POST", "profile-komunikacji/sprawdz", cialo=cialo)
+        except BrakTrasy:
+            raise
+        except BladAPI as blad:
+            tresc_bledu = blad.szczegoly or ""
+            if blad.kod == 405 or (blad.kod == 503 and "profile_komunikacji_622" in tresc_bledu) or \
+                    (blad.kod == 422 and "uuid_parsing" in tresc_bledu and "profil_id" in tresc_bledu):
+                raise BrakTrasy(f"ten serwer SF nie ma jeszcze sprawdzania profilu (POST /profile-komunikacji/sprawdz, "
+                                f"{blad.kod})", kod=404, szczegoly=tresc_bledu) from None
+            raise
+
+    def profil_organizacji(self) -> dict | None:
+        """Surowa warstwa Organizacji albo None (404 „nie ma jeszcze profilu”). Brak trasy (`BrakTrasy`) leci dalej."""
+        try:
+            return self._profil_trasa_622("profile-komunikacji/organizacja")
+        except BrakTrasy:
+            raise
+        except BladAPI as blad:
+            if blad.kod == 404:
+                return None
+            raise
+
+    def profil_nadawcy(self) -> list[dict]:
+        """`GET /nadawcy` — konta, które mogą być nadawcą pary (członkowie ∪ flota), bez adresów e-mail."""
+        odp = self._profil_trasa_622("profile-komunikacji/nadawcy")
+        return list(odp.get("items") or []) if isinstance(odp, dict) else []
+
+    def profile(self, *, q: str = "", zakres: str | None = None, nadawca: str | None = None,
+                limit: int = 200, offset: int = 0) -> dict:
+        """Jedna strona surowych warstw Organizacji (`items`, `total`); filtr `zakres`, `nadawca` (SF-622)."""
+        parametry = {"limit": limit, "offset": offset}
+        for k, v in (("q", q), ("zakres", zakres), ("nadawca", nadawca)):
+            if v:
+                parametry[k] = v
+        odp = self._wywolaj("GET", "profile-komunikacji?" + urllib.parse.urlencode(parametry))
+        return odp if isinstance(odp, dict) else {"items": [], "total": 0}
+
+    def profil_po_adresie(self, email: str) -> dict | None:
+        """Warstwa osoby (`GET /po-adresie`, trasa 612 — jest na PROD) albo None (404 = brak profilu, a nie błąd)."""
+        try:
+            odp = self._wywolaj("GET", "profile-komunikacji/po-adresie?" + urllib.parse.urlencode({"email": email}))
+        except BrakTrasy:
+            raise
+        except BladAPI as blad:
+            if blad.kod == 404:
+                return None
+            raise
+        return odp if isinstance(odp, dict) else None
+
+    def profil_utworz(self, dane: dict) -> dict:
+        """`POST` — ten sam żywy klucz zakresu = 409 (`Konflikt`). Profil Organizacji: admin Organizacji (403)."""
+        return self._wywolaj("POST", "profile-komunikacji", cialo=dane)
+
+    def profil_zmien(self, profil_id: str, wersja: int, zmiany: dict) -> dict:
+        """`PATCH` z blokadą wersji: zmiana od naszego odczytu = 409 (`Konflikt`), nic nie nadpisane."""
+        return self._wywolaj("PATCH", f"profile-komunikacji/{urllib.parse.quote(str(profil_id))}",
+                             cialo={"wersja": int(wersja), **zmiany})
+
     def zmien_tytul(self, task_id: str, tytul: str, *, wersja: int) -> dict:
         """Nowy tytuł zadania (SF-779) — ZAWSZE z `version` (OCC): zmiana w międzyczasie = 409, nic nie nadpisze.
 
@@ -574,6 +680,14 @@ class Klient:
         """SF-598/SF-607 e1: `POST /console/alerty` — blok `info` u adresatów + drabina push → e-mail → SMS.
         → `{priorytet, bloki: [{id, numer, adresat}], plan}`; 422 = adresat spoza Organizacji / eskalacja wyłączona."""
         return self._wywolaj("POST", "console/alerty", cialo=cialo)
+
+    def domyslni_obserwujacy_api(self) -> list[str] | None:
+        """Adresy, które SF dopisuje jako obserwujących sprawy zakładanej KLUCZEM API (ADVERTPR-791), PRZED `ticket.created`
+        — więc to oni dostają mail „Nowe zgłoszenie” z opisem. `GET /engagement/ticket/config` (odczyt: każdy uwierzytelniony).
+        None = nie ustawiono (SF dopisuje koordynatora Organizacji, czyli zespół); `[]` = nikogo."""
+        odp = self._wywolaj("GET", "engagement/ticket/config")
+        wartosc = ((odp or {}).get("config") or {}).get("domyslni_obserwujacy_api") if isinstance(odp, dict) else None
+        return [str(a).strip().lower() for a in wartosc if str(a).strip()] if isinstance(wartosc, list) else None
 
     def czlonek(self, email: str) -> dict:
         """SF-170: członek TEJ Organizacji po adresie → `{user_id, email, nazwa}`; 404 = nie członek."""

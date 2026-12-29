@@ -27,7 +27,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sf_kit import cli, poczta  # noqa: E402
-from sf_kit.api import BladAPI, Klient  # noqa: E402
+from sf_kit.api import BladAPI, BrakTrasy, Klient  # noqa: E402
 
 SPRAWA = "11111111-1111-4111-8111-111111111111"
 OBCA = "22222222-2222-4222-8222-222222222222"
@@ -105,6 +105,10 @@ class _Klient:
 
     def szkic_poczty(self, sid):
         return self.szkic
+
+    def profil_sprawdz(self, tresc, odbiorcy, *, kanal=None, sprawa=None):
+        # SF-622 E7: SF jak dziś na PROD — trasy sprawdzania formy jeszcze nie ma (wdrożenie E13).
+        raise BrakTrasy("ten serwer SF nie ma jeszcze sprawdzania profilu (POST …/sprawdz, 405)", kod=404)
 
     def zapisz_szkic_poczty(self, sid, cialo):
         self.zapisy.append(cialo)

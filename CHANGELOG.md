@@ -2,6 +2,58 @@
 
 Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z` i sekcje z numerem wersji w `AGENT.md`.
 
+## Nieopublikowane — sprawdzenie formy przed wiadomością do klienta (SF-622 E7, tor SF-4)
+
+- `sf-kit odpowiedz` (bez `--wewn`), `sf-kit wpis --widocznosc external` i `sf-kit poczta odpowiedz` przed zapisem
+  wołają `POST /profile-komunikacji/sprawdz` (kontrakt API v1.0 §6, bez AI): nagłówek, zakazy, forma, kanał wobec
+  profilu rozstrzygniętego każdego adresata. Tryb „ostrzeż” = uwagi z warstwą i podpowiedzią na stderr, wysyłka jak
+  dotąd; tryb „odmów” = nic nie wychodzi (w poczcie także szkic, akcept i wysyłka), kod wyjścia 4. Notatki bez zmian.
+- Adresaci: nowe `--adresat ADRES` (powtarzalne) w `odpowiedz` i `wpis`; w poczcie Do + DW; inaczej obserwujący
+  sprawy po stronie klienta (`kind = client`). Bez adresata — sprawdzenie wg profilu Organizacji i podpowiedź.
+- Osoba bez własnego profilu (warstwa Organizacji albo platformy) = „zapytaj koordynatora o profil” z poleceniem
+  `sf-kit profil … --naglowek`. Przy `dostep: brak` tej podpowiedzi nie ma (profil może istnieć).
+- Dziś (PROD przed E13) trasa odpowiada 405 — Kit pisze jedno zdanie „formy nie sprawdziłem… E13” i wysyła. Inny błąd
+  SF też nie blokuje wysyłki (uwaga na stderr). `poczta odpowiedz --json` niesie pole `forma` (wynik, tryb, uwagi).
+- Nowy moduł `sf_kit/forma.py`, `Klient.profil_sprawdz`; atrapa SECO z `POST /sprawdz` (kontrakt §6) i obserwującymi.
+- r2 (bramka E7 c0902608, warunek trybu „odmów”): odrzucone sprawdzenie (422) nie wyłącza już całości. Błędny adres
+  obserwującego odpada przed wysłaniem (wzorzec adresu jak w SF), reszta jest sprawdzona; adresaci idą partiami po 20,
+  partia odrzucona przez SF — adres po adresie. Treść ponad 50 000 znaków: sprawdzony początek, w trybie „odmów”
+  czytelna odmowa (kod 4). Gdy SF odrzuci sprawdzenie bez winnego adresu, Kit pyta o tryb Organizacji: „odmów” = nic
+  nie wychodzi. Sprawdzane są też `raport --widocznosc external`, `wpis-widocznosc … public|external` (treść wpisu
+  przed zmianą poziomu), `wpis-edytuj` publicznego wpisu i `krok zamknij` / `tura zamknij` z `--widocznosc external`.
+  `--json` poczty: pola `powod` (przed_e13, blad_sf, odrzucone, za_dluga…) i `pominiete`.
+- `--sucho` w `odpowiedz`, `wpis --widocznosc external` i `poczta odpowiedz`: próba formy bez wysyłki. Kit pyta
+  `/sprawdz`, wypisuje uwagi i NIC nie zapisuje (ani wpisu, szkicu, akceptu, wysyłki, ani wiadomości `--do`). Kod
+  jak przy prawdziwej wysyłce: 0 = by przeszła (ok, „ostrzeż”, nie sprawdzono), 4 = tryb „odmów” by odmówił.
+  `--json`: `akcja: sucho`, `kod`, `forma.wolno`. Przy notatce i bez treści = kod 2.
+- r3 (bramka E7 87c51a2c): `nowa-sprawa` / `zglos` bez `--szkic` sprawdzają opis, zanim sprawa powstanie. Mail
+  „Nowe zgłoszenie” z opisem dostają obserwujący dopisani przez SF PRZED zdarzeniem utworzenia; przy kluczu API to
+  domyślni obserwujący Organizacji (`GET /engagement/ticket/config`, ADVERTPR-791), wśród których bywa klient. Kit
+  sprawdza adresy spoza zespołu (członek Organizacji = zespół): domyślnych i z `--obserwujacy`. „Odmów” = kod 4
+  i sprawa nie powstaje. Test `tura zamknij --widocznosc external`. Próba na routerze E5 (`testy/proby/`): zły
+  adres, 25 adresatów i 60 000 znaków bez ani jednego 422.
+- r2 (bramka E6 4f4c5fbc): `sf-kit profil … --regula` z regułą, która już jest wyłączona, włącza ją („reguła włączona”),
+  jak przy zakazach. `--naglowek` (i inne pola 622) z `--sucho` na SF sprzed E13 od razu ostrzega, że prawdziwy zapis
+  zostanie odrzucony.
+- Poza Kitem (repo floty): `kickoff.sh wyslij … --adresat EMAIL` dopisuje do pliku kickoffu profil adresata
+  (`sf-kit profil <adres> --jako <agent>`), zanim trafi do inboxu agenta.
+
+## Nieopublikowane — `sf-kit profil`: profil komunikacji warstwowy (SF-622 E6, tor SF-4)
+
+- Nowe `sf-kit profil <adres|org> [--jako NADAWCA]`: profil ROZSTRZYGNIĘTY (para nadawca × osoba → osoba →
+  Organizacja → domyślny platformy) z warstwą przy każdym polu — czytany przed każdą wiadomością. Z opcjami pól
+  ustawia WARSTWĘ celu (org / osoba / para): nagłówek, podpis, forma (także `wy`, `pan_pani`), zwrot, ton, styl, kto
+  pisze, kanały, zakazy (z gaszeniem zakazu Organizacji w osobie/parze), przykłady, reguły, tryb sprawdzania i polityka
+  terminów (tylko org). Tylko podane pola, blokada wersji (409), `--sucho`, `--warstwa`, `--json`.
+- Przeniesione z gałęzi 612 borysa (`kontakt pokaz|ustaw`, e9a7b8c), rozszerzone o model v1.1 i kontrakt API v1.0
+  SF-622 (API: E5 `borys/sf622-e5-api`). Do wdrożenia E13 w SF działa tylko profil osoby (trasa 612) — Kit mówi to
+  wprost; org i para kończą się jasną odmową. Migracja LUDZIE.md (`kontakt migruj`) — w E14/E16, nie tutaj.
+- r2 (bramka 74184e92 / 2bc2ebda): rezerwa przed E13 działa na żywym SF. Dzisiejszy SF odpowiada na „rozstrzygnij”
+  422 `uuid_parsing` (trasa `/{profil_id}`), nie 404, a kod E5 bez rewizji 622 odpowiada 503. Oba przypadki Kit
+  traktuje jak brak trasy. Nowa osoba bez pola `zakres`. Pola 622 przed E13 dają jasne „czekają na E13” zamiast 422.
+  Ponowny `--zakaz` włącza wyłączony zakaz i bierze nowy powód, zamiast „nic do zmiany”. Przy `dostep: brak` Kit nie
+  podpowiada już, że osoba nie ma profilu. Atrapa SECO ma styl Mai z warstwy osoby, więc widać trzy warstwy naraz.
+
 ## 0.25.31 (wydanie, data = dzień tagu) — kody „SF-4 E6: …” w zależnościach, `zadanie --tytul` (SF-779)
 
 - `sf-kit nastepne` (zależności `[czeka: …]` / „Zależy od:”) rozpoznaje kod zadania także w tytule z prefiksem numeru

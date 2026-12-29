@@ -2597,16 +2597,49 @@ def _id_na_osi(klient: Klient, sprawa_id: str, entry_id: str, *, stron: int = 5)
 
     Dopasowanie RÓWNOŚCIĄ `native_entry_id` (pitfall 22.10: dopasowanie po prefiksie trafiało obok).
     """
+    e = _wiersz_osi(klient, sprawa_id, entry_id, stron=stron)
+    return str(e.get("id")), str(e.get("visibility") or "?")
+
+
+def _wiersz_osi(klient: Klient, sprawa_id: str, entry_id: str, *, stron: int = 5) -> dict:
+    """Wiersz osi wpisu (po `native_entry_id` albo id osi, równością) — `ValueError`, gdy go nie ma."""
     kursor = ""
     for _ in range(stron):
         strona = klient.os_obiektu("ticket", sprawa_id, pelna=True, limit=100, kursor=kursor)
         for e in strona.get("entries") or []:
             if str(e.get("native_entry_id") or "") == entry_id or str(e.get("id") or "") == entry_id:
-                return str(e.get("id")), str(e.get("visibility") or "?")
+                return e
         kursor = strona.get("next_cursor") or ""
         if not kursor:
             break
     raise ValueError(f"wpisu {entry_id} nie ma na osi sprawy (sprawdź id: `sf-kit os <sprawa>`)")
+
+
+def _wpis_dla_klienta(wpis: dict) -> bool:
+    """Czy klient widzi wpis (`visibility: public`; starszy kształt: brak kłódki `is_internal`). SF-622 E7 r2."""
+    poziom = wpis.get("visibility") or ("internal" if wpis.get("is_internal", True) else "public")
+    return poziom in ("public", "external")
+
+
+def _forma_wpisu_odslanianego(klient: Klient, sprawa_id: str, args):
+    """`wpis-widocznosc … public`: treść wpisu → sprawdzenie formy jak przy `wpis --widocznosc external` (SF-622 E7 r2).
+
+    Treść czytam z `GET …/entries/{id}` (id natywne z osi). Nie da się jej odczytać = `forma.nie_sprawdzono`: w trybie
+    „odmów” odmowa (inaczej odsłonięcie byłoby drogą obejścia), w innym — zdanie i dalej."""
+    from . import forma
+    try:
+        e = _wiersz_osi(klient, sprawa_id, args.wpis)
+        natywny = str(e.get("native_entry_id") or e.get("id") or args.wpis)
+        tresc = (klient.wpis_sprawy(sprawa_id, natywny) or {}).get("content") or ""
+    except (ValueError, BladAPI) as blad:
+        wynik = forma.nie_sprawdzono(klient, f"nie odczytałem treści wpisu: {blad}", powod="brak_tresci",
+                                     co_zrobic="Sprawdź id wpisu (`sf-kit os <sprawa>`) i spróbuj ponownie.")
+        for linia in wynik.linie:
+            print(linia, file=sys.stderr)
+        return wynik
+    if not tresc.strip():
+        return forma.Wynik(powod="pusta_tresc")
+    return _forma_przed_wysylka(klient, sprawa_id, tresc, args, kanal="sf")
 
 
 #: Nazwy poziomu z Kita → nazwa, którą oddaje SF (`external` = wpis dla klienta = `public`).
@@ -2658,6 +2691,12 @@ def polecenie_wpis_widocznosc(args) -> int:
         if obecny == args.poziom:
             print(f"Wpis ma już poziom „{obecny}” — nic nie zmieniam.")
             return 0
+        if _POZIOM_W_SF.get(args.poziom, args.poziom) == "public":
+            # SF-622 E7 r2 (bramka c0902608): wpis odsłonięty klientowi = wiadomość do niego — sprawdzenie formy przed PATCH.
+            from . import forma
+            spr = _forma_wpisu_odslanianego(klient, str(sprawa["id"]), args)
+            if not spr.wolno:
+                return forma.KOD_ODMOWY
         odpowiedz = klient.zmien_widocznosc(tid, args.poziom, powod=args.powod)
     except (ValueError, BladAPI) as blad:
         print(f"Nie zmieniłem widoczności: {blad}", file=sys.stderr)
@@ -2823,6 +2862,11 @@ def polecenie_krok_zamknij(args) -> int:
     try:
         wskazana, _ = _sprawa_dla_zapisu(klient, args.sprawa)
         sprawa = klient.sprawa(str(wskazana["id"]))
+        if args.widocznosc == "external":
+            # SF-622 E7 r2 (bramka c0902608): wpis zamykający dla klienta — sprawdzenie formy przed zapisem i statusem.
+            from . import forma
+            if not _forma_przed_wysylka(klient, str(sprawa["id"]), tresc, args, kanal="sf").wolno:
+                return forma.KOD_ODMOWY
         klient.wpis(str(sprawa["id"]), tresc, widocznosc=args.widocznosc)
         print("✓ wpis zamykający")
         print("✓ " + koordynacja.zmien_status(klient, sprawa, args.status, mimo_to=True))
@@ -2974,6 +3018,14 @@ def polecenie_tura_zamknij(args) -> int:
         return wynik.kod
 
     # ── 5. SF: (nowy krok), wpis zamykający, status closed ───────────────────
+    if args.widocznosc == "external":
+        # SF-622 E7 r2 (bramka c0902608): wpis zamykający dla klienta — sprawdzenie formy PRZED czymkolwiek w SF.
+        # Nowy krok nie ma jeszcze obserwujących: wtedy wg profilu Organizacji (forma.ocen to mówi).
+        from . import forma
+        spr = _forma_przed_wysylka(klient, str(cel["id"]) if cel else None, tresc_wpisu, args, kanal="sf",
+                                   odbiorcy=None if cel else [])
+        if not spr.wolno:
+            return forma.KOD_ODMOWY
     kod_sf = 0
     try:
         if nowy_krok_sedno:
@@ -3738,6 +3790,36 @@ def polecenie_nowa_sprawa(args) -> int:
     return _nowa_sprawa(args)[0]
 
 
+def _forma_nowej_sprawy(klient: Klient, opis: str, obserwujacy: list[str]):
+    """SF-622 E7 r3: opis nowej sprawy wobec profilu adresatów spoza zespołu, którzy mogą dostać mail o utworzeniu.
+
+    Kod SF (`tickets/service.create_ticket`, ADVERTPR-737/791): mail „Nowe zgłoszenie” (opis do 1200 znaków,
+    `notifications/defaults._default_ticket_created`) dostają obserwujący dopisani PRZED emisją `ticket.created`:
+    `watcher_user_ids` i strażnicy (członkowie — zespół) oraz przy kluczu API `domyslni_obserwujacy_api` Organizacji
+    (dowolne adresy; adres bez konta dostaje mail wprost, `notification_service.send_notification_to_users`).
+    `--obserwujacy` Kit dopisuje PO założeniu — mail o utworzeniu ich omija (dostają tylko zaproszenie do SF bez treści),
+    ale dostaną każdy następny, więc też ich sprawdzam. Członek Organizacji (`czlonek` ≠ 404) = zespół, bez sprawdzania.
+    Brak kogokolwiek spoza zespołu = `Wynik(powod="bez_klienta")`, bez pytania SF."""
+    from . import forma
+    try:
+        domyslni = klient.domyslni_obserwujacy_api()
+        domyslni = domyslni if isinstance(domyslni, list) else []      # None = koordynator (zespół)
+    except BladAPI as blad:
+        domyslni = []
+        print(f"UWAGA: nie odczytałem domyślnych obserwujących Organizacji ({blad}) — formę opisu sprawdzam tylko "
+              "wobec --obserwujacy.", file=sys.stderr)
+    zewnetrzni: list[str] = []
+    for adres in dict.fromkeys(a.strip().lower() for a in [*domyslni, *(obserwujacy or [])] if a and a.strip()):
+        try:
+            klient.czlonek(adres)
+            continue                         # członek Organizacji = zespół
+        except BladAPI:
+            zewnetrzni.append(adres)         # 404 = spoza zespołu; inny błąd = nie wiem → sprawdzam
+    if not zewnetrzni:
+        return forma.Wynik(powod="bez_klienta")
+    return _forma_przed_wysylka(klient, None, opis, SimpleNamespace(), kanal="email", odbiorcy=zewnetrzni)
+
+
 def _nowa_sprawa(args) -> tuple[int, dict]:
     """Rdzeń `nowa-sprawa`. → (kod wyjścia, dane do `--json`)."""
     dane: dict = {}
@@ -3764,6 +3846,15 @@ def _nowa_sprawa(args) -> tuple[int, dict]:
         except ValueError as blad:
             print(str(blad), file=sys.stderr)
             return 2, {"blad": str(blad)}
+    if not getattr(args, "szkic", False):
+        # SF-622 E7 r3 (bramka 87c51a2c): sprawa z klucza API = mail „Nowe zgłoszenie” z opisem do obserwujących
+        # dopisanych PRZED `ticket.created` — w tym domyślnych obserwujących Organizacji (791), którymi bywa klient.
+        from . import forma
+        spr = _forma_nowej_sprawy(klient, opis, obserwujacy)
+        if not spr.wolno:
+            return forma.KOD_ODMOWY, {"blad": "odmowa_formy", "forma": spr.json()}
+        if spr.wynik is not None or spr.powod not in (None, "bez_klienta"):
+            dane["forma"] = spr.json()
     try:
         odp = klient.zaloz_sprawe(
             tytul=args.tytul, opis=opis, kategoria=kategoria,
@@ -4118,6 +4209,9 @@ def polecenie_wpis(args) -> int:
         print("Nie wiem, gdzie to dopisać. Podaj sprawę (`sf-kit wpis SF-7 --opis …`)\n"
               "albo adresata wiadomości (`sf-kit wpis --do <slug> --opis …`).", file=sys.stderr)
         return 2
+    if getattr(args, "sucho", False) and (args.widocznosc != "external" or not args.sprawa):
+        return nawyki.blad(args, "--sucho to próba formy wiadomości do klienta: działa tylko z `--widocznosc "
+                                 "external` na sprawie (notatek Kit nie sprawdza)", 2)
 
     konf = konfiguracja.wczytaj()
 
@@ -4140,6 +4234,9 @@ def polecenie_wpis(args) -> int:
     klient = _klient_dla_zapisu(konf, args, org_z_linku)[0]
 
     tresc = _opis_z_wejscia(args)          # PRZED szukaniem sprawy: zła ścieżka = kod 2 bez ruchu w SF
+    if getattr(args, "sucho", False) and not (tresc or "").strip():
+        return nawyki.blad(args, "--sucho sprawdza treść wiadomości — podaj --tresc albo --opis (same pliki nie "
+                                 "mają formy do sprawdzenia)", 2)
     if not tresc and not args.zalacz:
         return nawyki.blad(args, "wpis bez treści i bez plików nie niesie niczego — podaj --tresc \"…\", "
                                  "--opis plik.md albo --zalacz …", 2)
@@ -4152,6 +4249,14 @@ def polecenie_wpis(args) -> int:
 
     sprawa_id = str(sprawa["id"])
     _ostrzez_o_szkicu(klient, sprawa_id)
+    if args.widocznosc == "external" and tresc:
+        # SF-622 E7: wpis widoczny dla klienta = sprawdzenie formy wobec profilu adresatów PRZED zapisem.
+        from . import forma
+        spr = _forma_przed_wysylka(klient, sprawa_id, tresc, args, kanal="sf")
+        if getattr(args, "sucho", False):
+            return _forma_sucho(spr, args, sprawa=sprawa_id)
+        if not spr.wolno:
+            return forma.KOD_ODMOWY
     try:
         if args.zalacz:
             _rodzic_wpisu(klient, sprawa_id, args)          # --w-odpowiedzi + --zalacz = czytelny błąd, nie cichy brak wątku
@@ -4346,6 +4451,11 @@ def polecenie_raport(args) -> int:
 
     sprawa_id = str(sprawa["id"])
     _ostrzez_o_szkicu(klient, sprawa_id)
+    if args.widocznosc == "external":
+        # SF-622 E7 r2 (bramka c0902608): raport widoczny dla klienta to też wiadomość do niego — sprawdzenie formy.
+        from . import forma
+        if not _forma_przed_wysylka(klient, sprawa_id, tresc, args, kanal="sf").wolno:
+            return forma.KOD_ODMOWY
     try:
         klient.raport(sprawa_id, tresc, styl=args.styl, widocznosc=args.widocznosc)
     except BladAPI as blad:
@@ -4439,6 +4549,11 @@ def polecenie_wpis_edytuj(args) -> int:
     sprawa_id = str(sprawa["id"])
     try:
         przed = klient.wpis_sprawy(sprawa_id, wpis_id)
+        if _wpis_dla_klienta(przed) and (tresc or "").strip() != (przed.get("content") or "").strip():
+            # SF-622 E7 r2 (bramka c0902608): poprawiona treść publicznego wpisu dochodzi do klienta — sprawdzenie formy.
+            from . import forma
+            if not _forma_przed_wysylka(klient, sprawa_id, tresc, args, kanal="sf").wolno:
+                return forma.KOD_ODMOWY
         po = klient.edytuj_wpis(sprawa_id, wpis_id, cialo)
     except BladAPI as blad:
         powod = _powod_serwera(blad)
@@ -4566,6 +4681,217 @@ def polecenie_zalacz(args) -> int:
 # ── flow odpowiedzi i treści w wersjach (SF-51, ADVERTPR-948) ─────────────────
 
 
+#: Opcje `sf-kit profil`, których obecność = „ustaw” (bez nich — „pokaż”).
+_OPCJE_USTAW_PROFIL = ("nazwa", "relacja", "relacja_opis", "forma", "zwrot", "naglowek", "podpis", "ton", "styl",
+                       "kto_pisze", "jezyk", "kanal", "kanaly", "tryb", "polityka_terminow", "notatki", "zrodlo",
+                       "ustalono", "party", "regula", "usun_regule", "zastap_reguly", "zakaz", "usun_zakaz",
+                       "wylacz_zakaz", "zastap_zakazy", "przyklad", "zastap_przyklady")
+_PROFIL_PO_E13 = ("warstwy profilu (Organizacja, para) czekają na wdrożenie SF-622 w SF (etap E13) — dziś działa tylko "
+                  "profil osoby z 612")
+
+
+def polecenie_profil(args) -> int:
+    """`sf-kit profil <adres|org> [--jako NADAWCA]` pokaż / ustaw (SF-622 E6; przeniesione `kontakt` z 612).
+
+    Bez opcji pól: profil ROZSTRZYGNIĘTY (para → osoba → Organizacja → domyślny platformy) z warstwą przy każdym polu —
+    czytaj go PRZED każdą wiadomością. Z opcjami pól: zmiana WARSTWY celu (org / osoba / para z `--jako`), tylko
+    podane pola, z blokadą wersji (409 = ktoś zmienił w międzyczasie, nic nie nadpisane); `--sucho` = „było → będzie”."""
+    from . import profil as pr
+    konf = konfiguracja.wczytaj()
+    klient = _klient(konf, args)
+    try:
+        c = pr.cel(args.cel, getattr(args, "jako", None))
+        nadawca = pr.nadawca_z_listy(c.jako, klient.profil_nadawcy()) if c.jako else None
+    except pr.BladProfilu as blad:
+        print(str(blad), file=sys.stderr)
+        return 2
+    except BrakTrasy:
+        print(f"--jako: {_PROFIL_PO_E13}.", file=sys.stderr)
+        return 1
+    except BladAPI as blad:
+        print(f"Nie odczytałem listy nadawców: {blad}", file=sys.stderr)
+        return 1
+    if any(getattr(args, o, None) not in (None, False, []) for o in _OPCJE_USTAW_PROFIL):
+        return _profil_ustaw(klient, args, c, nadawca)
+    return _profil_pokaz(klient, args, c, nadawca)
+
+
+def _profil_warstwa(klient: Klient, c, nadawca: dict | None) -> dict | None:
+    """Surowa warstwa celu albo None (jeszcze nie ma). `BrakTrasy` dla org/para przed E13 leci do wołającego."""
+    if c.zakres == "organizacja":
+        return klient.profil_organizacji()
+    if c.zakres == "osoba":
+        return klient.profil_po_adresie(c.email)
+    uid = str(nadawca["user_id"])
+    for w in klient.profile(q=c.email, zakres="para", nadawca=uid).get("items") or []:
+        if (w.get("email") or "").lower() == c.email and str(w.get("nadawca_user_id")) == uid:
+            return w
+    return None
+
+
+def _profil_pokaz(klient: Klient, args, c, nadawca: dict | None) -> int:
+    from . import profil as pr
+    try:
+        if getattr(args, "warstwa", False):
+            w = _profil_warstwa(klient, c, nadawca)
+            if getattr(args, "json", False):
+                print(json.dumps(w, ensure_ascii=False, indent=2))
+            else:
+                print("\n".join(pr.opis_warstwy(w)) if w else f"Warstwa {c.zakres} jeszcze nie istnieje — "
+                      f"ustawisz ją: `{_jak_wolac()} profil {args.cel} --naglowek \"…\"`")
+            return 0
+        wynik = klient.profil_rozstrzygnij(c.email, str(nadawca["user_id"]) if nadawca else None)
+    except BrakTrasy:
+        if c.zakres != "osoba":
+            print(f"Nie pokażę profilu: {_PROFIL_PO_E13}.", file=sys.stderr)
+            return 1
+        # Przed E13: warstwa osoby z 612 (`/po-adresie`, na PROD od 03.11) — lepsze niż nic, z jawną uwagą.
+        try:
+            w = klient.profil_po_adresie(c.email)
+        except BladAPI as blad:
+            print(f"Nie odczytałem profilu: {blad}", file=sys.stderr)
+            return 1
+        print(f"(SF bez rozstrzygania warstw: {_PROFIL_PO_E13}; pokazuję profil osoby)", file=sys.stderr)
+        if getattr(args, "json", False):
+            print(json.dumps(w, ensure_ascii=False, indent=2))
+        elif w:
+            print("\n".join(pr.opis_warstwy(w)))
+        else:
+            print(f"Brak profilu dla {c.email}: pisz neutralnie — per Pan/Pani, „Dzień dobry,”, ton L1.")
+        return 0
+    except BladAPI as blad:
+        print(f"Nie odczytałem profilu: {blad}", file=sys.stderr)
+        return 1
+    if getattr(args, "json", False):
+        print(json.dumps(wynik, ensure_ascii=False, indent=2))
+        return 0
+    print("\n".join(pr.opis_rozstrzygnietego(wynik, kto=(nadawca or {}).get("nazwa"))))
+    # Przy `dostep: brak` profil może istnieć, tylko go nie widać — nie podpowiadamy, że go nie ma (bramka 2bc2ebda).
+    if wynik.get("warstwa") in (None, "platforma", "organizacja") and c.email and wynik.get("dostep") != "brak":
+        # Model SF-622 §2.4: osoba bez własnego profilu = piszesz wg Organizacji (albo platformy) i pytasz koordynatora.
+        print(f"(Osoba nie ma własnego profilu — piszesz wg warstwy {wynik.get('warstwa') or 'platforma'}; zapytaj koordynatora; ustawia: "
+              f"`{_jak_wolac()} profil {c.email} --naglowek \"…\"`)")
+    return 0
+
+
+def _profil_ustaw(klient: Klient, args, c, nadawca: dict | None) -> int:
+    from . import profil as pr
+    opis_celu = {"organizacja": "Organizacji", "osoba": c.email,
+                 "para": f"{c.email} × {(nadawca or {}).get('nazwa') or c.jako}"}[c.zakres]
+    try:
+        obecny = _profil_warstwa(klient, c, nadawca)
+        zmiany = pr.zmiany_z_polecenia(args, obecny, c.zakres)
+    except pr.BladProfilu as blad:
+        print(str(blad), file=sys.stderr)
+        return 2
+    except BrakTrasy:
+        print(f"Nie zapiszę: {_PROFIL_PO_E13}.", file=sys.stderr)
+        return 1
+    except BladAPI as blad:
+        print(f"Nie odczytałem profilu: {blad}", file=sys.stderr)
+        return 1
+    if obecny:
+        zmiany = pr.tylko_zmienione(obecny, zmiany)
+        if not zmiany:
+            print(f"Profil {opis_celu}: nic do zmiany (wersja {obecny.get('wersja')}).")
+            return 0
+    print(f"Profil {opis_celu}: " + (f"zmiana warstwy {c.zakres} (wersja {obecny.get('wersja')})" if obecny
+                                     else f"nowa warstwa {c.zakres}"))
+    for linia in pr.roznice(obecny, zmiany):
+        print(f"  {linia}")
+    uwaga = pr.sprawdz_kanaly({**(obecny or {}), **zmiany})
+    if uwaga:
+        print(f"Uwaga: {uwaga}", file=sys.stderr)
+    if getattr(args, "sucho", False):
+        # SF-622 E7 r2 (uwaga 2 bramki E6 4f4c5fbc): pola 622 na SF sprzed E13 — prawdziwy zapis dostanie 422, więc
+        # mówimy to już przy próbie. Rozpoznanie: `rozstrzygnij` (jedna trasa GET) = BrakTrasy; inny błąd = nie wiem, cisza.
+        nowe_622 = [p for p in zmiany if p in pr.POLA_622]
+        if nowe_622 and c.zakres == "osoba":
+            try:
+                klient.profil_rozstrzygnij(c.email)
+            except BrakTrasy:
+                print(f"Uwaga: prawdziwy zapis zostanie ODRZUCONY — ten SF nie zna jeszcze pól: {', '.join(nowe_622)}. "
+                      f"{_PROFIL_PO_E13[0].upper()}{_PROFIL_PO_E13[1:]}. Dziś zapiszesz: formę, zwrot, ton, relację, "
+                      "język, kanały, reguły, notatki.", file=sys.stderr)
+            except BladAPI:
+                pass
+        print("(--sucho: nic nie zapisałem)")
+        return 0
+    try:
+        if obecny:
+            wynik = klient.profil_zmien(str(obecny["id"]), int(obecny["wersja"]), zmiany)
+        else:
+            # `osoba` to domyślny zakres w E5, a SF sprzed E13 odrzuca nieznane pole `zakres` (422) — nie wysyłamy go.
+            dane = dict(zmiany) if c.zakres == "osoba" else {**zmiany, "zakres": c.zakres}
+            if c.email:
+                dane["email"] = c.email
+            if nadawca:
+                dane["nadawca_user_id"] = str(nadawca["user_id"])
+            wynik = klient.profil_utworz(dane)
+    except BrakTrasy:
+        print(f"Nie zapiszę: {_PROFIL_PO_E13}.", file=sys.stderr)
+        return 1
+    except BladAPI as blad:
+        if blad.kod == 422 and "extra_forbidden" in (blad.szczegoly or ""):
+            nowe = ", ".join(p for p in zmiany if p in pr.POLA_622) or "część pól"
+            print(f"Nie zapisałem profilu — ten SF nie zna jeszcze pól: {nowe}. {_PROFIL_PO_E13[0].upper()}{_PROFIL_PO_E13[1:]}. "
+                  "Dziś zapiszesz: formę, zwrot, ton, relację, język, kanały, reguły, notatki.", file=sys.stderr)
+            return 1
+        print(f"Nie zapisałem profilu: {blad}", file=sys.stderr)
+        if blad.kod == 409:
+            print(f"Ktoś zmienił albo założył ten profil po Twoim odczycie — nic nie nadpisałem. Sprawdź: "
+                  f"`{_jak_wolac()} profil {args.cel} --warstwa` i powtórz.", file=sys.stderr)
+        elif blad.kod == 403 and c.zakres == "organizacja":
+            print("Profil Organizacji (i tryb sprawdzania) ustawia administrator Organizacji.", file=sys.stderr)
+        return 1
+    print(f"✓ zapisane (wersja {wynik.get('wersja') if isinstance(wynik, dict) else '?'})")
+    return 0
+
+
+def _forma_przed_wysylka(klient: Klient, sprawa_id: str, tresc: str, args, *, kanal: str,
+                         odbiorcy: list[str] | None = None):
+    """SF-622 E7: sprawdzenie formy wiadomości do klienta PRZED zapisem (`forma.sprawdz`) — komunikat na stderr.
+
+    Adresaci: `--adresat` (gdy podany) albo `odbiorcy` polecenia (poczta: Do + DW), inaczej obserwujący sprawy po stronie
+    klienta. Zwraca `forma.Wynik`; `wolno=False` = tryb „odmów” Organizacji i nic nie może wyjść."""
+    from . import forma
+    adresaci = list(getattr(args, "adresat", None) or []) or list(odbiorcy or [])
+    if not adresaci and odbiorcy is None:
+        try:
+            adresaci = forma.adresaci_sprawy(klient.obserwujacy(sprawa_id))
+        except BladAPI:
+            adresaci = []          # bez listy obserwujących sprawdzamy wg profilu Organizacji (forma.ocen to mówi)
+    wynik = forma.sprawdz(klient, tresc, adresaci, kanal=kanal, sprawa=sprawa_id)
+    for linia in wynik.linie:
+        print(linia, file=sys.stderr)
+    return wynik
+
+
+def _forma_sucho(spr, args, **json_dodatki) -> int:
+    """SF-622 E7+: `--sucho` = próba formy bez wysyłki. Uwagi są już na stderr (`_forma_przed_wysylka`); tu werdykt.
+
+    Kod jak przy prawdziwej wysyłce, żeby skrypt agenta mógł na nim polegać: 0 = wysyłka by przeszła (ok, ostrzeżenie
+    w trybie „ostrzeż”, albo formy nie sprawdzono przed E13 / przy awarii SF), `forma.KOD_ODMOWY` (4) = nie przeszłaby
+    (tryb „odmów”). Nic nie jest zapisywane: ani wpis, ani szkic, ani wiadomość `--do`."""
+    from . import forma
+    kod = 0 if spr.wolno else forma.KOD_ODMOWY
+    if spr.wynik == "ok":
+        werdykt = "zgodna z profilem — wysyłka by przeszła"
+    elif spr.wynik == "ostrzezenie":
+        werdykt = "uwagi wyżej, tryb „ostrzeż” — wysyłka by przeszła"
+    elif not spr.wolno:
+        werdykt = "tryb „odmów” — wysyłka by NIE przeszła (kod 4); popraw szkic i sprawdź ponownie"
+    else:
+        werdykt = f"nie sprawdzona ({spr.powod or 'brak wyniku'}) — wysyłka by przeszła bez sprawdzenia"
+    if getattr(args, "json", False):
+        print(json.dumps({**json_dodatki, "akcja": "sucho", "kod": kod, "forma": {**spr.json(), "wyslano": False,
+                                                                                    "wolno": spr.wolno}},
+                         ensure_ascii=False, indent=2, default=str))
+    else:
+        print(f"(--sucho: nic nie zapisałem) Forma: {werdykt}.")
+    return kod
+
+
 def polecenie_odpowiedz(args) -> int:
     """Odpowiedź w ISTNIEJĄCEJ sprawie — domyślnie wiadomość widoczna na zewnątrz,
     z `--wewn` notatka wewnętrzna. Organizacja bierze się z linku do sprawy (`?org=`).
@@ -4576,6 +4902,10 @@ def polecenie_odpowiedz(args) -> int:
     if not args.sprawa:
         print("Podaj link do sprawy (z ?org=…) albo numer z --org: "
               "sf-kit odpowiedz <link|numer> --opis odpowiedz.md [--wewn]", file=sys.stderr)
+        return 2
+    if getattr(args, "sucho", False) and (args.wewn or getattr(args, "blok", None)):
+        print("--sucho to próba formy wiadomości do klienta: nie łączy się z --wewn ani --blok "
+              "(notatek i odpowiedzi w konsoli Kit nie sprawdza).", file=sys.stderr)
         return 2
     konf = konfiguracja.wczytaj()
     org_z_linku = flow.organizacja_z_linku(args.sprawa) or ""
@@ -4615,6 +4945,14 @@ def polecenie_odpowiedz(args) -> int:
     # w niej klientowi nie dochodzą (SECO-286, 30.11). `--wewn` zostaje notatką.
     widocznosc = "internal" if args.wewn else "external"
     rodzaj = "note" if args.wewn else "message"
+    if not args.wewn and tresc:
+        # SF-622 E7: wiadomość do klienta = sprawdzenie formy wobec profilu adresatów PRZED zapisem.
+        from . import forma
+        spr = _forma_przed_wysylka(klient, sprawa_id, tresc, args, kanal="sf")
+        if getattr(args, "sucho", False):
+            return _forma_sucho(spr, args, sprawa=sprawa_id)
+        if not spr.wolno:
+            return forma.KOD_ODMOWY
     try:
         if pliki:
             wynik = klient.wpis_z_plikami(sprawa_id, tresc, pliki, widocznosc=widocznosc, rodzaj=rodzaj)
@@ -6828,14 +7166,30 @@ def polecenie_poczta_odpowiedz(args) -> int:
         byl = klient.szkic_poczty(sid)
         nr_byl = ((byl or {}).get("wersja") or {}).get("nr")
         cialo = mod_poczta.szkic(w, tekst, wlasne=wlasne, oczekiwany_nr=nr_byl)
-        z = klient.zapisz_szkic_poczty(sid, cialo)
     except (ValueError, BladAPI) as blad:          # ZlaWiadomosc to ValueError
+        print(f"Nie zapisałem odpowiedzi: {blad}", file=sys.stderr)
+        return 1
+    # SF-622 E7: e-mail do klienta = sprawdzenie formy wobec profilu adresatów (Do + DW) PRZED zapisem szkicu.
+    # Tryb „odmów” = ani szkicu, ani akceptu, ani wysyłki: szkic w edytorze to też droga do wysłania.
+    from . import forma
+    odbiorcy = [mod_poczta.adres(a) or a for a in list(cialo.get("do") or []) + list(cialo.get("dw") or [])]
+    spr = _forma_przed_wysylka(klient, sid, tekst, args, kanal="email", odbiorcy=odbiorcy)
+    if getattr(args, "sucho", False):
+        return _forma_sucho(spr, args, sprawa=sid, do=cialo.get("do"), dw=cialo.get("dw"), temat=cialo.get("temat"))
+    if not spr.wolno:
+        if args.json:
+            print(json.dumps({"sprawa": sid, "akcja": "odmowa_formy", "forma": spr.json()}, ensure_ascii=False,
+                             indent=2, default=str))
+        return forma.KOD_ODMOWY
+    try:
+        z = klient.zapisz_szkic_poczty(sid, cialo)
+    except (ValueError, BladAPI) as blad:
         print(f"Nie zapisałem odpowiedzi: {blad}", file=sys.stderr)
         return 1
     nr = (z.get("wersja") or {}).get("nr")
     wynik = {"sprawa": sid, "w_odpowiedzi_na": str(w["id"]), "wiadomosc_id": z.get("wiadomosc_id"), "nr": nr,
              "konto_id": cialo["konto_id"], "do": cialo["do"], "dw": cialo["dw"], "temat": cialo["temat"],
-             "szkic_byl": nr_byl is not None, "akcja": "szkic"}
+             "szkic_byl": nr_byl is not None, "akcja": "szkic", "forma": spr.json()}
     kod = 0
     try:
         if args.do_akceptu:
@@ -7809,6 +8163,9 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                     help="treść wprost (krótki wpis; zła ścieżka = błąd, nie wpis z nazwą pliku)")
     wp.add_argument("--zalacz", nargs="*", default=[], metavar="PLIK")
     wp.add_argument("--json", action="store_true", help="wynik jako JSON (id wpisu, sprawa)")
+    wp.add_argument("--sucho", action="store_true",
+                    help="z --widocznosc external: tylko próba formy wobec profilu adresatów — uwagi, NIC nie "
+                         "zapisuje; kod 0 = wysyłka by przeszła, 4 = tryb „odmów” by odmówił (SF-622)")
     wp.add_argument("--decyzja", action="store_true",
                     help="ten wpis JEST Twoją decyzją: zapisz ją też jako zadanie decide przypisane do Ciebie (tor SF-7); "
                          "bez flagi Kit niczego nie zapisuje z samej treści")
@@ -7818,6 +8175,9 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     wp.add_argument("--w-odpowiedzi", dest="w_odpowiedzi", default=None, metavar="WPIS",
                     help="odpowiedź W WĄTKU pod wpisem: id, jego początek (≥ 6 znaków) albo link …#wpis-<id> "
                          "(np. pod szkicem, który człowiek zaakceptował); bez --zalacz")
+    wp.add_argument("--adresat", action="append", default=None, metavar="ADRES",
+                    help="przy --widocznosc external: do kogo jest wpis — wobec jego profilu komunikacji Kit sprawdza "
+                         "formę przed zapisem (powtarzalne; domyślnie obserwujący sprawy po stronie klienta) — SF-622")
     wp.set_defaults(funkcja=polecenie_wpis)
 
     # SF-607 e1 (0.25): alert z eskalacją dla czujek każdej Organizacji (SF-598 `POST /console/alerty`).
@@ -7850,7 +8210,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     rp.add_argument("--styl", choices=["sitrep", "sesja"], default="sitrep",
                     help="sitrep (stan) albo sesja (zamknięcie sesji: + bloki ```decyzja z opcjami, SF-188)")
     rp.add_argument("--widocznosc", choices=["internal", "external"], default="internal",
-                    help="internal = widzi zespół (domyślnie), external = widzi też klient")
+                    help="internal = widzi zespół (domyślnie), external = widzi też klient — wtedy Kit najpierw "
+                         "sprawdza formę wobec profilu komunikacji („odmów” = nic nie wychodzi, kod 4, SF-622)")
     rp.set_defaults(funkcja=polecenie_raport)
 
     # ADVERTPR-782: poprawianie wpisów. Nazwy po polsku jak reszta Kitu, trasy i pola —
@@ -7858,7 +8219,9 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     wv = pod.add_parser("wpis-widocznosc", help="[agent] zmień poziom widoczności wpisu po fakcie (SF-449)")
     wv.add_argument("sprawa", help="numer, uuid albo link z ?org=…")
     wv.add_argument("wpis", help="id wpisu (z `id wpisu:` po `sf-kit wpis`) albo id wiersza osi")
-    wv.add_argument("poziom", choices=["public", "external", "internal", "team", "konsola"])
+    wv.add_argument("poziom", choices=["public", "external", "internal", "team", "konsola"],
+                    help="public/external = wpis zobaczy klient: Kit najpierw sprawdza formę jego treści wobec profilu "
+                         "komunikacji („odmów” = poziom bez zmiany, kod 4, SF-622)")
     wv.add_argument("--powod", default=None)
     wv.set_defaults(funkcja=polecenie_wpis_widocznosc)
 
@@ -7872,7 +8235,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     zrodlo.add_argument("--tresc", default=None, metavar="TEKST",
                         help="nowa treść wprost (krótkie poprawki; argument widać w `ps`)")
     we.add_argument("--powod", default=None, metavar="TEKST",
-                    help="po co ta zmiana — trafia do historii wersji (do 500 znaków)")
+                    help="po co ta zmiana — trafia do historii wersji (do 500 znaków). Wpis publiczny: nową treść Kit "
+                         "najpierw sprawdza wobec profilu komunikacji („odmów” = bez edycji, kod 4, SF-622)")
     we.set_defaults(funkcja=polecenie_wpis_edytuj)
 
     ww = pod.add_parser("wpis-wersje", help="[agent] bieżąca treść wpisu i jego poprzednie "
@@ -7893,12 +8257,49 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     za.add_argument("--notka", default=None, help="jedno zdanie, co to za pliki")
     za.set_defaults(funkcja=polecenie_zalacz)
 
+    # ── profil komunikacji (SF-622 E6, tor SF-4; dawne `kontakt` z 612) ──────
+    pf = pod.add_parser("profil", help="[agent] profil komunikacji: jak pisać do osoby (pokaż) albo ustaw jego warstwę")
+    pf.add_argument("cel", metavar="ADRES|org",
+                    help="adres e-mail odbiorcy albo `org` (profil Organizacji); Organizacja = ta z --org")
+    pf.add_argument("--jako", default=None, metavar="NADAWCA",
+                    help="para: TEN nadawca × TA osoba (slug, uuid albo nazwa z listy nadawców Organizacji); przy "
+                         "pokaż domyślnie piszesz Ty")
+    pf.add_argument("--json", action="store_true", help="surowa odpowiedź SF")
+    pf.add_argument("--warstwa", action="store_true",
+                    help="surowa warstwa celu (to, co zmienia „ustaw”; numeracja zakazów i reguł do --usun-*)")
+    pf.add_argument("--sucho", action="store_true", help="przy ustaw: pokaż „było → będzie” bez zapisu")
+    gp = pf.add_argument_group("ustaw (tylko podane pola; pusty napis czyści pole)")
+    for opcja, pomoc in (("--nazwa", "imię i nazwisko / nazwa"), ("--relacja", f"{'/'.join(('zespol', 'wspolnik', 'klient', 'dostawca', 'partner', 'inna'))}"),
+                         ("--relacja-opis", "relacja zdaniem"), ("--forma", "ty/wy/pan/pani/panstwo/pan_pani"),
+                         ("--zwrot", "wołacz, np. „Emilu”"), ("--naglowek", "dosłowny początek wiadomości, np. „Cześć Emil,”"),
+                         ("--podpis", "np. „Damian” albo „Zespół ADVERTpro”"), ("--ton", "L1/L2/L3 (poziom szczerości)"),
+                         ("--styl", "ton zdaniem: „krótko, konkretnie”"), ("--kto-pisze", "np. „maile pisze Damian, agenci szkicują”"),
+                         ("--jezyk", "pl, en…"), ("--kanal", "kanał preferowany"), ("--kanaly", "dozwolone, po przecinku"),
+                         ("--tryb", "tylko org: ostrzez/odmow/wylacz (sprawdzanie szkiców)"),
+                         ("--polityka-terminow", "tylko org: najkrotsze/standard"), ("--notatki", "dla ludzi"),
+                         ("--zrodlo", "kto, kiedy, cytat"), ("--ustalono", "RRRR-MM-DD"), ("--party", "uuid klienta (pusty odpina)")):
+        gp.add_argument(opcja, default=None, help=pomoc)
+    gp.add_argument("--regula", action="append", metavar="'warunek => działanie'", help="dokłada regułę (powtarzalne)")
+    gp.add_argument("--usun-regule", action="append", type=int, metavar="N", help="usuwa N-tą aktywną regułę warstwy")
+    gp.add_argument("--zastap-reguly", action="store_true", help="--regula zastępuje całą listę")
+    gp.add_argument("--zakaz", action="append", metavar="'fraza[ :: powód]'",
+                    help="dokłada zakaz (całe słowo, bez wielkości liter; powtarzalne)")
+    gp.add_argument("--usun-zakaz", action="append", type=int, metavar="N", help="usuwa N-ty aktywny zakaz warstwy")
+    gp.add_argument("--wylacz-zakaz", action="append", metavar="ID",
+                    help="osoba/para: gasi zakaz z warstwy wyżej (id z `profil … --json`)")
+    gp.add_argument("--zastap-zakazy", action="store_true", help="--zakaz zastępuje całą listę")
+    gp.add_argument("--przyklad", action="append", metavar="ZDANIE", help="wzór dla agenta (najwyżej 3)")
+    gp.add_argument("--zastap-przyklady", action="store_true", help="--przyklad zastępuje całą listę")
+    pf.set_defaults(funkcja=polecenie_profil)
+
     # ── flow odpowiedzi i treści w wersjach (SF-51, ADVERTPR-948) ─────────────
     od = pod.add_parser("odpowiedz", help="[asystent] odpowiedz w ISTNIEJĄCEJ sprawie — "
                                            "wiadomość na zewnątrz / notatka --wewn (SF-51)",
                         description="Bez --wewn zapisuje WIADOMOŚĆ: klient dostaje ją mailem, a pliki z --zalacz "
                                     "razem z nią (w mailu nazwy plików, pobranie po zalogowaniu do SF). Pliki "
-                                    "z `sf-kit zalacz` i z notatek (`wpis --zalacz`) klientowi nie dochodzą.")
+                                    "z `sf-kit zalacz` i z notatek (`wpis --zalacz`) klientowi nie dochodzą. "
+                                    "Przed wysłaniem Kit sprawdza formę wobec profilu komunikacji adresata (SF-622): "
+                                    "tryb „ostrzeż” = uwagi i wysyłka, tryb „odmów” = nic nie wychodzi, kod 4.")
     od.add_argument("sprawa", help="link do sprawy (z ?org=…) albo numer — przy numerze "
                                    "Organizację podaj przez --org")
     od.add_argument("--opis", default=None, metavar="PLIK",
@@ -7917,6 +8318,12 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     od.add_argument("--zalacz", nargs="+", default=None, metavar="PLIK",
                     help="pliki przy tej WIADOMOŚCI — klient dostaje je razem z nią (mail z nazwami plików, "
                          "pobranie w SF); z --wewn trafiają do notatki — ADVERTPR-1573")
+    od.add_argument("--sucho", action="store_true",
+                    help="tylko próba formy wobec profilu adresatów — uwagi, NIC nie zapisuje; kod 0 = wysyłka by "
+                         "przeszła, 4 = tryb „odmów” by odmówił (SF-622)")
+    od.add_argument("--adresat", action="append", default=None, metavar="ADRES",
+                    help="do kogo jest ta wiadomość — wobec jego profilu komunikacji Kit sprawdza formę przed wysyłką "
+                         "(powtarzalne; domyślnie obserwujący sprawy po stronie klienta) — SF-622")
     od.set_defaults(funkcja=polecenie_odpowiedz)
 
     tv = pod.add_parser("tresc-wersja", help="[asystent] kolejna wersja treści: załącznik "
@@ -8262,7 +8669,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     pw.add_argument("sprawa", help="link do sprawy (z ?org=…) albo numer z --org")
     pw.add_argument("--json", action="store_true", help="lista JSON na stdout")
     pw.set_defaults(funkcja=polecenie_poczta_wiadomosci)
-    pq = po_pod.add_parser("odpowiedz", help="odpowiedz e-mailem w wątku: szkic; --do-akceptu albo --wyslij")
+    pq = po_pod.add_parser("odpowiedz", help="odpowiedz e-mailem w wątku: szkic; --do-akceptu albo --wyslij",
+                           description="Przed zapisem szkicu Kit sprawdza formę wobec profilu komunikacji adresatów "
+                                       "(Do + DW, SF-622): tryb „ostrzeż” = uwagi i dalej jak zwykle, tryb „odmów” = "
+                                       "bez szkicu, akceptu i wysyłki, kod 4.")
     pq.add_argument("sprawa", help="link do sprawy (z ?org=…) albo numer z --org")
     pq.add_argument("--na", default=None, metavar="ID",
                     help="id wiadomości (z `poczta wiadomosci`); bez tego — ostatnia przychodząca sprawy")
@@ -8272,6 +8682,9 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     pq.add_argument("--akceptujacy", default=None, metavar="UUID", help="z --do-akceptu: kto ma zaakceptować")
     pq.add_argument("--wyslij", action="store_true", help="po zapisie wyślij (skrzynka bez wymogu akceptu)")
     pq.add_argument("--json", action="store_true", help="wynik JSON na stdout")
+    pq.add_argument("--sucho", action="store_true",
+                    help="tylko próba formy wobec profilu Do + DW — uwagi, bez szkicu, akceptu i wysyłki; kod 0 = "
+                         "przeszłaby, 4 = tryb „odmów” by odmówił (SF-622)")
     pq.set_defaults(funkcja=polecenie_poczta_odpowiedz)
     pk = po_pod.add_parser("konto", help="[admin] podepnij skrzynkę DLA członka Organizacji (--dla); hasło z pliku "
                                          "albo bez echa — SF-633")

@@ -28,7 +28,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sf_kit import cli  # noqa: E402
-from sf_kit.api import BladAPI, Klient  # noqa: E402
+from sf_kit.api import BladAPI, BrakTrasy, Klient  # noqa: E402
 
 TICKET = "f372127f-8d12-4fbb-81ba-7297a9dba875"
 LINK = f"https://sf.dpakula.pl/tickets/{TICKET}?org=seco"
@@ -55,6 +55,13 @@ class _Klient:
 
     def sprawa(self, ticket_id):
         return {"id": TICKET, "status": "in_progress", "entries": []}
+
+    # SF-622 E7: SF jak dziś na PROD — trasy sprawdzania formy jeszcze nie ma (wdrożenie E13).
+    def obserwujacy(self, ticket_id):
+        return []
+
+    def profil_sprawdz(self, tresc, odbiorcy, *, kanal=None, sprawa=None):
+        raise BrakTrasy("ten serwer SF nie ma jeszcze sprawdzania profilu (POST …/sprawdz, 405)", kod=404)
 
 
 class ZOdpowiedzia(unittest.TestCase):

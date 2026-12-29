@@ -48,6 +48,13 @@ class Atrapa:
         self.zalozona = kw
         return {"ticket_id": UUID, "ticket_prefix": "JULIAPAK", "ticket_number": 10}
 
+    # SF-622 E7 r3: SF jak dziś — domyślni obserwujący klucza API nieustawieni (koordynator), adres = członek zespołu.
+    def domyslni_obserwujacy_api(self):
+        return None
+
+    def czlonek(self, email):
+        return {"user_id": "u-" + email, "email": email}
+
 
 def _uruchom(argv, atrapa, org_z=None):
     widziane_org = []

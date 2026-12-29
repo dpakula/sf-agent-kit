@@ -29,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sf_kit import asystent, cli, flow, tozsamosc, wpisy  # noqa: E402
 from sf_kit import config as konfiguracja  # noqa: E402
-from sf_kit.api import BladAPI, BrakUprawnienia, Klient  # noqa: E402
+from sf_kit.api import BladAPI, BrakTrasy, BrakUprawnienia, Klient  # noqa: E402
 
 A = "aaaaaaaa-0000-4000-8000-000000000001"
 B = "aaaaaaab-0000-4000-8000-000000000002"
@@ -71,6 +71,13 @@ class _KlientZapisu:
     def sprawa(self, ticket_id):
         return self.karta
 
+    # SF-622 E7: SF jak dziś na PROD — trasy sprawdzania formy jeszcze nie ma (wdrożenie E13).
+    def obserwujacy(self, ticket_id):
+        return []
+
+    def profil_sprawdz(self, tresc, odbiorcy, *, kanal=None, sprawa=None):
+        raise BrakTrasy("ten serwer SF nie ma jeszcze sprawdzania profilu (POST …/sprawdz, 405)", kod=404)
+
     def sprawy(self, *, limit=50, szukaj=None):
         return [{"id": TICKET, "ticket_number": 948, "ticket_prefix": "ADVERTPR"}]
 
@@ -87,6 +94,13 @@ class _KlientZapisu:
         if self.blad:
             raise self.blad
         self.opisy.append((ticket_id, opis))
+
+    # SF-622 E7 r3: SF jak dziś — domyślni obserwujący klucza API nieustawieni (koordynator), adres = członek zespołu.
+    def domyslni_obserwujacy_api(self):
+        return None
+
+    def czlonek(self, email):
+        return {"user_id": "u-" + email, "email": email}
 
     def zaloz_sprawe(self, **kwargs):
         if self.blad:
