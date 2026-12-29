@@ -412,11 +412,12 @@ def odsiej_zaleznosci(zadania: Iterable[dict], zadania_sprawy) -> tuple[list[dic
 # 0.25.35 (bramka f0f7a476, pkt 2 watchera): słowa w dowolnym miejscu łapały zdania o przeciwnym sensie („nie jest już
 # wstrzymane”, „Nie czeka na nikogo”, „PILNE: klient czeka na wynik”, „żeby nie brać danych do logów”). Teraz:
 #   1. jawny znacznik na POCZĄTKU komentarza: `WSTRZYMANE:` = nie biorę, `WZNOWIONE:` = biorę (wygrywa ze słowami);
-#   2. bez znacznika — słowo wstrzymania tylko NA POCZĄTKU ZDANIA („Czeka na decyzję…”, „Wstrzymane do…”, „STOP, …”,
+#   2. bez znacznika — słowo wstrzymania tylko NA POCZĄTKU ZDANIA („Czeka na decyzję…”, „czeka: P4” (SF-786: tak odkłada
+#      zadanie wykonawca, który nie ma `on_hold`), „Wstrzymane do…”, „STOP, …”,
 #      „Poczekaj…”, „Na razie odłóż”); „Nie czeka na…” przeciwnie (zdanie zaczyna się od „nie”, a nie od frazy).
 _ZNACZNIK_RE = re.compile(r"^(WSTRZYMAN[EO]|WZNOWION[EO])\b", re.IGNORECASE)
 _POCZATEK_WSTRZYMANIA_RE = re.compile(
-    r"^(?:czeka(?:j[aą])?\s+na\b|wstrzyma\w*|do\s+decyzji\b|nie\s+bra[ćc]\b|nie\s+bierz\b|zablokowan\w*|stop\b|"
+    r"^(?:czeka\s*:|czeka(?:j[aą])?\s+na\b|wstrzyma\w*|do\s+decyzji\b|nie\s+bra[ćc]\b|nie\s+bierz\b|zablokowan\w*|stop\b|"
     r"poczekaj\w*|od[łl][óo][żz]\w*|na\s+razie\s+(?:od[łl][óo][żz]|nie\s+bra[ćc]|nie\s+bierz|wstrzyma)\w*)",
     re.IGNORECASE)
 _ZNACZNIKI_ZDANIA = re.compile(r"^[\s*_>#`~\-–—•]+")
@@ -482,7 +483,8 @@ def powod_notki(komentarze: Iterable[dict] | None, teraz=None, karencja_h: int =
         return None
     surowa = str(najnowszy.get("content"))
     tresc = " ".join(surowa.split())
-    if _ODDANIE_RE.match(_ZNACZNIKI_ZDANIA.sub("", surowa)):
+    # SF-786 (bramka 29.12): „ODDANE: czeka: …” czeka BEZ terminu — nie obiecujemy „wraca po …” z karencji oddania.
+    if _ODDANIE_RE.match(_ZNACZNIKI_ZDANIA.sub("", surowa)) and not czy_wstrzymane(surowa):
         kiedy = _czas_iso(najnowszy.get("created_at"))
         if kiedy is not None:
             powrot = kiedy + timedelta(hours=karencja_h)

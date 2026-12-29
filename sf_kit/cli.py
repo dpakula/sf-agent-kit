@@ -1367,8 +1367,10 @@ def polecenie_zadanie(args) -> int:
                       f"`{_jak_wolac()} zadanie {z.get('id')}` i powtórz, jeśli zmiana nadal ma sens.", file=sys.stderr)
             if args.status == "on_hold" and getattr(blad, "kod", None) == 403:
                 # ADVERTPR-1561: `tasks:own` (worker) nie ma `on_hold` — to status prowadzącego (SF, STATUSY_TASKS_OWN).
-                print("Odłożyć własne zadanie możesz statusem `queued` (wraca do kolejki): "
-                      f"`{_jak_wolac()} zadanie {z.get('id')} --status queued --notka \"powód\"`, "
+                # SF-786: notka „czeka: …” sprawia, że `nastepne` NIE weźmie zadania z powrotem, dopóki ktoś go nie wznowi.
+                print("Odłożyć własne zadanie, gdy czekasz na kogoś: "
+                      f"`{_jak_wolac()} zadanie {z.get('id')} --status queued --notka \"czeka: na co i na kogo\"` — "
+                      "`nastepne` go nie weźmie, dopóki nowszy komentarz (np. `WZNOWIONE: …`) nie zdejmie czekania; "
                       "albo poproś koordynatora o `on_hold`.", file=sys.stderr)
             return 1
         notka_ = args.notka
@@ -1386,8 +1388,12 @@ def polecenie_zadanie(args) -> int:
         print(f"✓ {z.get('external_id') or z.get('id')}: {z.get('status')} → {args.status}"
               + (" (notka pod zadaniem)" if args.notka else "") + (f" · {linia_czasu}" if linia_czasu else ""))
         if args.status == "queued" and notka_ and notka_.upper().startswith("ODDAN"):
-            print(f"  `nastepne` nie poda go przez {kolejka.KARENCJA_ODDANIA_H} h (karencja oddania); wcześniej wróci, "
-                  "gdy koordynator dopisze komentarz `WZNOWIONE: …`.")
+            if kolejka.czy_wstrzymane(notka_):       # SF-786 (bramka 29.12): czeka bez terminu, karencja 24 h go nie zwolni
+                print("  `nastepne` nie poda go, dopóki nowszy komentarz (np. `WZNOWIONE: …`) nie zdejmie czekania. "
+                      "Sama zmiana statusu nie wystarczy.")
+            else:
+                print(f"  `nastepne` nie poda go przez {kolejka.KARENCJA_ODDANIA_H} h (karencja oddania); wcześniej wróci, "
+                      "gdy koordynator dopisze komentarz `WZNOWIONE: …`.")
         return 0
     print(f"{z.get('external_id') or ''}  {z.get('title') or ''}")
     termin = z.get("deadline")
