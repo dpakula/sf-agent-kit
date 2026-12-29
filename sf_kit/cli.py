@@ -2597,16 +2597,49 @@ def _id_na_osi(klient: Klient, sprawa_id: str, entry_id: str, *, stron: int = 5)
 
     Dopasowanie RÓWNOŚCIĄ `native_entry_id` (pitfall 22.10: dopasowanie po prefiksie trafiało obok).
     """
+    e = _wiersz_osi(klient, sprawa_id, entry_id, stron=stron)
+    return str(e.get("id")), str(e.get("visibility") or "?")
+
+
+def _wiersz_osi(klient: Klient, sprawa_id: str, entry_id: str, *, stron: int = 5) -> dict:
+    """Wiersz osi wpisu (po `native_entry_id` albo id osi, równością) — `ValueError`, gdy go nie ma."""
     kursor = ""
     for _ in range(stron):
         strona = klient.os_obiektu("ticket", sprawa_id, pelna=True, limit=100, kursor=kursor)
         for e in strona.get("entries") or []:
             if str(e.get("native_entry_id") or "") == entry_id or str(e.get("id") or "") == entry_id:
-                return str(e.get("id")), str(e.get("visibility") or "?")
+                return e
         kursor = strona.get("next_cursor") or ""
         if not kursor:
             break
     raise ValueError(f"wpisu {entry_id} nie ma na osi sprawy (sprawdź id: `sf-kit os <sprawa>`)")
+
+
+def _wpis_dla_klienta(wpis: dict) -> bool:
+    """Czy klient widzi wpis (`visibility: public`; starszy kształt: brak kłódki `is_internal`). SF-622 E7 r2."""
+    poziom = wpis.get("visibility") or ("internal" if wpis.get("is_internal", True) else "public")
+    return poziom in ("public", "external")
+
+
+def _forma_wpisu_odslanianego(klient: Klient, sprawa_id: str, args):
+    """`wpis-widocznosc … public`: treść wpisu → sprawdzenie formy jak przy `wpis --widocznosc external` (SF-622 E7 r2).
+
+    Treść czytam z `GET …/entries/{id}` (id natywne z osi). Nie da się jej odczytać = `forma.nie_sprawdzono`: w trybie
+    „odmów” odmowa (inaczej odsłonięcie byłoby drogą obejścia), w innym — zdanie i dalej."""
+    from . import forma
+    try:
+        e = _wiersz_osi(klient, sprawa_id, args.wpis)
+        natywny = str(e.get("native_entry_id") or e.get("id") or args.wpis)
+        tresc = (klient.wpis_sprawy(sprawa_id, natywny) or {}).get("content") or ""
+    except (ValueError, BladAPI) as blad:
+        wynik = forma.nie_sprawdzono(klient, f"nie odczytałem treści wpisu: {blad}", powod="brak_tresci",
+                                     co_zrobic="Sprawdź id wpisu (`sf-kit os <sprawa>`) i spróbuj ponownie.")
+        for linia in wynik.linie:
+            print(linia, file=sys.stderr)
+        return wynik
+    if not tresc.strip():
+        return forma.Wynik(powod="pusta_tresc")
+    return _forma_przed_wysylka(klient, sprawa_id, tresc, args, kanal="sf")
 
 
 #: Nazwy poziomu z Kita → nazwa, którą oddaje SF (`external` = wpis dla klienta = `public`).
@@ -2658,6 +2691,12 @@ def polecenie_wpis_widocznosc(args) -> int:
         if obecny == args.poziom:
             print(f"Wpis ma już poziom „{obecny}” — nic nie zmieniam.")
             return 0
+        if _POZIOM_W_SF.get(args.poziom, args.poziom) == "public":
+            # SF-622 E7 r2 (bramka c0902608): wpis odsłonięty klientowi = wiadomość do niego — sprawdzenie formy przed PATCH.
+            from . import forma
+            spr = _forma_wpisu_odslanianego(klient, str(sprawa["id"]), args)
+            if not spr.wolno:
+                return forma.KOD_ODMOWY
         odpowiedz = klient.zmien_widocznosc(tid, args.poziom, powod=args.powod)
     except (ValueError, BladAPI) as blad:
         print(f"Nie zmieniłem widoczności: {blad}", file=sys.stderr)
@@ -2823,6 +2862,11 @@ def polecenie_krok_zamknij(args) -> int:
     try:
         wskazana, _ = _sprawa_dla_zapisu(klient, args.sprawa)
         sprawa = klient.sprawa(str(wskazana["id"]))
+        if args.widocznosc == "external":
+            # SF-622 E7 r2 (bramka c0902608): wpis zamykający dla klienta — sprawdzenie formy przed zapisem i statusem.
+            from . import forma
+            if not _forma_przed_wysylka(klient, str(sprawa["id"]), tresc, args, kanal="sf").wolno:
+                return forma.KOD_ODMOWY
         klient.wpis(str(sprawa["id"]), tresc, widocznosc=args.widocznosc)
         print("✓ wpis zamykający")
         print("✓ " + koordynacja.zmien_status(klient, sprawa, args.status, mimo_to=True))
@@ -2974,6 +3018,14 @@ def polecenie_tura_zamknij(args) -> int:
         return wynik.kod
 
     # ── 5. SF: (nowy krok), wpis zamykający, status closed ───────────────────
+    if args.widocznosc == "external":
+        # SF-622 E7 r2 (bramka c0902608): wpis zamykający dla klienta — sprawdzenie formy PRZED czymkolwiek w SF.
+        # Nowy krok nie ma jeszcze obserwujących: wtedy wg profilu Organizacji (forma.ocen to mówi).
+        from . import forma
+        spr = _forma_przed_wysylka(klient, str(cel["id"]) if cel else None, tresc_wpisu, args, kanal="sf",
+                                   odbiorcy=None if cel else [])
+        if not spr.wolno:
+            return forma.KOD_ODMOWY
     kod_sf = 0
     try:
         if nowy_krok_sedno:
@@ -4351,6 +4403,11 @@ def polecenie_raport(args) -> int:
 
     sprawa_id = str(sprawa["id"])
     _ostrzez_o_szkicu(klient, sprawa_id)
+    if args.widocznosc == "external":
+        # SF-622 E7 r2 (bramka c0902608): raport widoczny dla klienta to też wiadomość do niego — sprawdzenie formy.
+        from . import forma
+        if not _forma_przed_wysylka(klient, sprawa_id, tresc, args, kanal="sf").wolno:
+            return forma.KOD_ODMOWY
     try:
         klient.raport(sprawa_id, tresc, styl=args.styl, widocznosc=args.widocznosc)
     except BladAPI as blad:
@@ -4444,6 +4501,11 @@ def polecenie_wpis_edytuj(args) -> int:
     sprawa_id = str(sprawa["id"])
     try:
         przed = klient.wpis_sprawy(sprawa_id, wpis_id)
+        if _wpis_dla_klienta(przed) and (tresc or "").strip() != (przed.get("content") or "").strip():
+            # SF-622 E7 r2 (bramka c0902608): poprawiona treść publicznego wpisu dochodzi do klienta — sprawdzenie formy.
+            from . import forma
+            if not _forma_przed_wysylka(klient, sprawa_id, tresc, args, kanal="sf").wolno:
+                return forma.KOD_ODMOWY
         po = klient.edytuj_wpis(sprawa_id, wpis_id, cialo)
     except BladAPI as blad:
         powod = _powod_serwera(blad)
@@ -4693,6 +4755,18 @@ def _profil_ustaw(klient: Klient, args, c, nadawca: dict | None) -> int:
     if uwaga:
         print(f"Uwaga: {uwaga}", file=sys.stderr)
     if getattr(args, "sucho", False):
+        # SF-622 E7 r2 (uwaga 2 bramki E6 4f4c5fbc): pola 622 na SF sprzed E13 — prawdziwy zapis dostanie 422, więc
+        # mówimy to już przy próbie. Rozpoznanie: `rozstrzygnij` (jedna trasa GET) = BrakTrasy; inny błąd = nie wiem, cisza.
+        nowe_622 = [p for p in zmiany if p in pr.POLA_622]
+        if nowe_622 and c.zakres == "osoba":
+            try:
+                klient.profil_rozstrzygnij(c.email)
+            except BrakTrasy:
+                print(f"Uwaga: prawdziwy zapis zostanie ODRZUCONY — ten SF nie zna jeszcze pól: {', '.join(nowe_622)}. "
+                      f"{_PROFIL_PO_E13[0].upper()}{_PROFIL_PO_E13[1:]}. Dziś zapiszesz: formę, zwrot, ton, relację, "
+                      "język, kanały, reguły, notatki.", file=sys.stderr)
+            except BladAPI:
+                pass
         print("(--sucho: nic nie zapisałem)")
         return 0
     try:
@@ -8051,7 +8125,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     rp.add_argument("--styl", choices=["sitrep", "sesja"], default="sitrep",
                     help="sitrep (stan) albo sesja (zamknięcie sesji: + bloki ```decyzja z opcjami, SF-188)")
     rp.add_argument("--widocznosc", choices=["internal", "external"], default="internal",
-                    help="internal = widzi zespół (domyślnie), external = widzi też klient")
+                    help="internal = widzi zespół (domyślnie), external = widzi też klient — wtedy Kit najpierw "
+                         "sprawdza formę wobec profilu komunikacji („odmów” = nic nie wychodzi, kod 4, SF-622)")
     rp.set_defaults(funkcja=polecenie_raport)
 
     # ADVERTPR-782: poprawianie wpisów. Nazwy po polsku jak reszta Kitu, trasy i pola —
@@ -8059,7 +8134,9 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     wv = pod.add_parser("wpis-widocznosc", help="[agent] zmień poziom widoczności wpisu po fakcie (SF-449)")
     wv.add_argument("sprawa", help="numer, uuid albo link z ?org=…")
     wv.add_argument("wpis", help="id wpisu (z `id wpisu:` po `sf-kit wpis`) albo id wiersza osi")
-    wv.add_argument("poziom", choices=["public", "external", "internal", "team", "konsola"])
+    wv.add_argument("poziom", choices=["public", "external", "internal", "team", "konsola"],
+                    help="public/external = wpis zobaczy klient: Kit najpierw sprawdza formę jego treści wobec profilu "
+                         "komunikacji („odmów” = poziom bez zmiany, kod 4, SF-622)")
     wv.add_argument("--powod", default=None)
     wv.set_defaults(funkcja=polecenie_wpis_widocznosc)
 
@@ -8073,7 +8150,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     zrodlo.add_argument("--tresc", default=None, metavar="TEKST",
                         help="nowa treść wprost (krótkie poprawki; argument widać w `ps`)")
     we.add_argument("--powod", default=None, metavar="TEKST",
-                    help="po co ta zmiana — trafia do historii wersji (do 500 znaków)")
+                    help="po co ta zmiana — trafia do historii wersji (do 500 znaków). Wpis publiczny: nową treść Kit "
+                         "najpierw sprawdza wobec profilu komunikacji („odmów” = bez edycji, kod 4, SF-622)")
     we.set_defaults(funkcja=polecenie_wpis_edytuj)
 
     ww = pod.add_parser("wpis-wersje", help="[agent] bieżąca treść wpisu i jego poprzednie "

@@ -1,5 +1,7 @@
 """Profil komunikacji — `sf-kit profil <adres|org> [--jako NADAWCA]` pokaż / ustaw (SF-622, tor SF-4, etap E6).
 
+v1.1.0 (29.12.2026) - APro Agents / klaudiusz-general · SF-622 E7 r2 (uwaga 1 bramki E6 4f4c5fbc): ta sama reguła
+  jeszcze raz (`--regula`) włącza wyłączoną, jak zakazy — „reguła włączona” zamiast „nic do zmiany”.
 v1.0.0 (29.12.2026) - APro Agents / cezary-dpakula · przeniesienie `kontakt` z gałęzi `borys/advertpr612-kit-kontakt`
   (e9a7b8c, borys-sf, ADVERTPR-612) do modelu warstwowego: kontrakt API v1.0 SF-622 (borys-sf, E3) i API E5
   (`borys/sf622-e5-api` cf0d94f3). Migracja LUDZIE.md (`kontakt migruj`) NIE tutaj — to E14/E16 (eksport z SF).
@@ -196,8 +198,15 @@ def zmiany_z_polecenia(args, obecny: dict | None, zakres: str) -> dict:
         reguly = [] if getattr(args, "zastap_reguly", False) else [dict(r) for r in obecny.get("reguly") or []]
         reguly = _usun_po_numerach(reguly, getattr(args, "usun_regule", None) or [], aktywne_klucz="aktywna",
                                    opcja="--usun-regule")
-        znane = {_klucz_reguly(r) for r in reguly}
-        reguly += [r for r in nowe if _klucz_reguly(r) not in znane and not znane.add(_klucz_reguly(r))]
+        po_kluczu_r = {_klucz_reguly(r): r for r in reguly}
+        for r in nowe:
+            byla = po_kluczu_r.get(_klucz_reguly(r))
+            if byla is None:
+                reguly.append(r)
+                po_kluczu_r[_klucz_reguly(r)] = r
+            else:
+                # Ta sama reguła jeszcze raz = włącz wyłączoną (bramka E6 4f4c5fbc, jak zakazy), a nie „nic do zmiany”.
+                byla["aktywna"] = True
         zmiany["reguly"] = reguly
 
     nowe_z = [zakaz_z_napisu(z) for z in (getattr(args, "zakaz", None) or [])]
@@ -282,6 +291,9 @@ def roznice(obecny: dict | None, zmiany: dict) -> list[str]:
             nazwa = "reguła" if pole == "reguly" else "zakaz"
             linie += [f"{nazwa} +: {opis(x)}" for k, x in po.items() if k not in przed]
             linie += [f"{nazwa} −: {opis(x)}" for k, x in przed.items() if k not in po]
+            if pole == "reguly":
+                linie += [f"reguła włączona: {opis(x)}" for k, x in po.items()
+                          if k in przed and not przed[k].get("aktywna", True) and x.get("aktywna", True)]
             if pole == "zakazy":
                 for k, x in po.items():
                     byl = przed.get(k)

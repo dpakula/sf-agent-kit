@@ -1,5 +1,7 @@
 """Atrapa SF dla profilu komunikacji — przykład SECO z kontraktu API v1.0 SF-622 §9 (wartości ilustracyjne, nie dane SECO).
 
+v1.2.0 (29.12.2026) - APro Agents / klaudiusz-general · SF-622 E7 r2: `/sprawdz` z granicami `SprawdzIn` E5 — 422 przy
+        > 20 adresatach, treści > 50 000 znaków, adresie spoza wzorca albo z `odrzuc` (adresy, które „serwer” odrzuca)
 v1.1.0 (29.12.2026) - APro Agents / klaudiusz-general · SF-622 E7: `POST /sprawdz` wg kontraktu §6 (nagłówek, zakazy,
         forma; tryb z warstwy Organizacji; `wynik` ok/ostrzezenie/odmowa) i `GET /tickets/{id}/watchers`; przed E13 = 405
 v1.0.0 (29.12.2026) - APro Agents / cezary-dpakula · SF-622 E6 (dowód odbioru: „wynik dla przykładu SECO na atrapie”)
@@ -59,7 +61,7 @@ def _wzorzec(fraza: str):
 
 class AtrapaSF:
     def __init__(self, *, przed_e13: bool = False, ja: str = U_AGATA, tryb: str | None = None,
-                 obserwujacy: list[dict] | None = None):
+                 obserwujacy: list[dict] | None = None, odrzuc: tuple = ()):
         self.warstwy = warstwy_seco()
         self.przed_e13, self.ja = przed_e13, ja
         if tryb:
@@ -67,6 +69,8 @@ class AtrapaSF:
         self.obserwujacy = obserwujacy if obserwujacy is not None else []
         self.zapisy: list[tuple[str, str, dict]] = []
         self.sprawdzenia: list[dict] = []
+        self.odrzuc = {a.lower() for a in odrzuc}
+        self.odrzucone: list[dict] = []          # ciała `/sprawdz`, które dostały 422 (do asercji partii)
 
     def sprawdz(self, cialo: dict) -> dict:
         """Kontrakt §6: uwagi per odbiorca (nagłówek = pierwsza niepusta linia, zakazy całym słowem, forma), tryb z Org."""
@@ -101,6 +105,17 @@ class AtrapaSF:
         return {"wynik": wynik, "tryb": tryb, "dostep": "pelny", "uwagi": uwagi,
                 "profil": {**(profile[0][1] if odbiorcy else organizacja),
                            "odbiorcy": [p for a, p in profile if a is not None]}}
+
+    def _granice_sprawdz(self, cialo: dict) -> None:
+        """`SprawdzIn` z E5 (cf0d94f3): `odbiorcy` ≤ 20, `tresc` ≤ 50 000, adres wg `normalizuj_email` — inaczej 422."""
+        import re
+        odbiorcy = cialo.get("odbiorcy") or []
+        zle = [a for a in odbiorcy if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", a.strip().lower())
+               or len(a) > 200 or a.strip().lower() in self.odrzuc]
+        if len(odbiorcy) > 20 or len(cialo.get("tresc") or "") > 50_000 or zle:
+            self.odrzucone.append(copy.deepcopy(cialo))
+            raise api.BladAPI("wysłałem coś w złym kształcie (POST /profile-komunikacji/sprawdz, 422)", kod=422,
+                              szczegoly=json.dumps({"detail": [{"type": "value_error", "loc": ["body", "odbiorcy"]}]}))
 
     # — pomocnicze ——————————————————————————————————————————————————————————————————————————
     def _brak_trasy(self, sciezka):
@@ -151,6 +166,7 @@ class AtrapaSF:
             if self.przed_e13:          # PROD 29.12: ścieżka pasuje do `/{profil_id}` (GET/PATCH/DELETE) → 405
                 raise api.BladAPI("nie wolno (POST /profile-komunikacji/sprawdz, 405)", kod=405,
                                   szczegoly=json.dumps({"detail": "Method Not Allowed"}))
+            self._granice_sprawdz(cialo)
             self.sprawdzenia.append(copy.deepcopy(cialo))
             return self.sprawdz(cialo)
         if metoda == "GET" and sciezka_bez.startswith("tickets/") and sciezka_bez.endswith("/watchers"):

@@ -15,6 +15,16 @@ Wcześniejsze wydania (do 0.22.0) opisują commity `release: SF Agent Kit vX.Y.Z
 - Dziś (PROD przed E13) trasa odpowiada 405 — Kit pisze jedno zdanie „formy nie sprawdziłem… E13” i wysyła. Inny błąd
   SF też nie blokuje wysyłki (uwaga na stderr). `poczta odpowiedz --json` niesie pole `forma` (wynik, tryb, uwagi).
 - Nowy moduł `sf_kit/forma.py`, `Klient.profil_sprawdz`; atrapa SECO z `POST /sprawdz` (kontrakt §6) i obserwującymi.
+- r2 (bramka E7 c0902608, warunek trybu „odmów”): odrzucone sprawdzenie (422) nie wyłącza już całości. Błędny adres
+  obserwującego odpada przed wysłaniem (wzorzec adresu jak w SF), reszta jest sprawdzona; adresaci idą partiami po 20,
+  partia odrzucona przez SF — adres po adresie. Treść ponad 50 000 znaków: sprawdzony początek, w trybie „odmów”
+  czytelna odmowa (kod 4). Gdy SF odrzuci sprawdzenie bez winnego adresu, Kit pyta o tryb Organizacji: „odmów” = nic
+  nie wychodzi. Sprawdzane są też `raport --widocznosc external`, `wpis-widocznosc … public|external` (treść wpisu
+  przed zmianą poziomu), `wpis-edytuj` publicznego wpisu i `krok zamknij` / `tura zamknij` z `--widocznosc external`.
+  `--json` poczty: pola `powod` (przed_e13, blad_sf, odrzucone, za_dluga…) i `pominiete`.
+- r2 (bramka E6 4f4c5fbc): `sf-kit profil … --regula` z regułą, która już jest wyłączona, włącza ją („reguła włączona”),
+  jak przy zakazach. `--naglowek` (i inne pola 622) z `--sucho` na SF sprzed E13 od razu ostrzega, że prawdziwy zapis
+  zostanie odrzucony.
 - Poza Kitem (repo floty): `kickoff.sh wyslij … --adresat EMAIL` dopisuje do pliku kickoffu profil adresata
   (`sf-kit profil <adres> --jako <agent>`), zanim trafi do inboxu agenta.
 
