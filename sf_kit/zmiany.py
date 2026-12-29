@@ -16,7 +16,8 @@ CO ROBI
 * `--sprawdz` (w `uruchamianie/wydaj.sh`, na treści z wydawanego commita): to samo bez zapisu — rozjazd = kod 1 i lista.
   `wydaj.sh` NIE poprawia pliku: tag ma trafić na commit, który przeszedł bramkę.
 Wpis bieżącej wersji (data, zakres) pisze autor; narzędzie zmienia w nim tylko „jak cofnąć”. Nowa wersja bez wpisu
-przejmuje wpis niewydanej linii (najnowszy wpis nowszy od ostatniego wydania), więc zakres się nie gubi.
+przejmuje wpis niewydanej linii (najnowszy wpis nowszy od ostatniego wydania), więc zakres się nie gubi; jeśli zakres
+zaczyna się dosłownie od zakresu ostatniej wydanej wersji, ten powtórzony początek znika.
 """
 from __future__ import annotations
 
@@ -72,6 +73,12 @@ def uloz(tekst: str, wersja: str, wydane: dict[str, dict]) -> tuple[str, list[st
         biezacy.update({"wersja": wersja, "data": f"dzień tagu v{wersja}"})
     if starsze_wydane:
         biezacy["jak cofnąć"] = cofniecie(starsze_wydane[0])
+        # zakres linii niewydanej powtarza na początku zakres właśnie wydanej wersji (opis był zbiorczy) — zostaje tylko
+        # to, co doszło (uwaga z przeglądu 29.12: inaczej wpis powtarza poprzedni)
+        poprzedni = (rekordy.get(starsze_wydane[0]) or wydane[starsze_wydane[0]].get("wpis") or {}).get("zakres") or ""
+        zakres = biezacy.get("zakres") or ""
+        if poprzedni and zakres.startswith(poprzedni) and len(zakres) > len(poprzedni):
+            biezacy["zakres"] = zakres[len(poprzedni):].lstrip(" ;,").strip()
     najstarszy_wpis = min((klucz(w) for w in rekordy), default=klucz(wersja))
     wynik, braki = [biezacy], []
     for w in starsze_wydane:

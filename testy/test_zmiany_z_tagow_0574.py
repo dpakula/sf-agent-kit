@@ -76,6 +76,16 @@ class TestUloz(unittest.TestCase):
                          ("0.25.74", "dzień tagu v0.25.74", "karencja oddania", "do 0.25.70 (`SF_KIT_REF=v0.25.70`)"))
         self.assertNotIn("## 0.25.71", nowy)
 
+    def test_zakres_bez_powtorzenia_wydanej(self):
+        """Opis zbiorczy linii: po wydaniu 0.25.70 wpis następnej wersji zostaje z samą różnicą (0.25.76)."""
+        tekst = GLOWA + wpis("0.25.74", "dzień tagu v0.25.74", "linia nad 0.25.31; plik zmian z tagów", "0.25.31") + \
+            "\n" + wpis("0.25.31", "2026-12-29", "profil", "0.25.30")
+        r = wydania.czytaj(zmiany.uloz(tekst, "0.25.74", WYDANE)[0])
+        self.assertEqual((r[0]["zakres"], r[0]["jak cofnąć"]), ("plik zmian z tagów", "do 0.25.70 (`SF_KIT_REF=v0.25.70`)"))
+        # zakres, który NIE zaczyna się od poprzedniego, zostaje w całości
+        r = wydania.czytaj(zmiany.uloz(PLIK, "0.25.71", WYDANE)[0])
+        self.assertEqual(r[0]["zakres"], "karencja oddania")
+
     def test_nowa_wersja_po_samych_wydanych_dostaje_szkielet(self):
         tekst = GLOWA + wpis("0.25.31", "2026-12-29", "profil", "0.25.30")
         r = wydania.czytaj(zmiany.uloz(tekst, "0.25.74", WYDANE)[0])

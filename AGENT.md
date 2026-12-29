@@ -3524,7 +3524,12 @@ sf-kit wydania --sprawdz-go <SHA> --autor <e-mail autora>   # 0 = zgoda, 2 = bra
   remote origin) ustawia pierwszy wpis na wydawaną wersję, „jak cofnąć” na najnowszy wydany tag, dokłada brakujące wpisy
   wydanych wersji (z `ZMIANY.md` w ich tagu, z datą tagu) i usuwa wpisy niewydane. Data i zakres bieżącego wpisu pisze
   autor. `wydaj.sh` sprawdza to samo (`--sprawdz`) na wydawanym commicie i przy rozjeździe zatrzymuje się, nie poprawia
-  pliku, bo tag ma trafić na commit, który przeszedł kontrolę.
+  pliku, bo tag ma trafić na commit, który przeszedł kontrolę. Jeśli zakres bieżącego wpisu zaczyna się od zakresu
+  ostatniej wydanej wersji (opis zbiorczy), `--zapisz` zostawia tylko to, co doszło.
+- **`wydaj.sh --sucho` (0.25.77):** `bash uruchamianie/wydaj.sh --sucho X.Y.Z <SHA> <klon>` robi wszystkie kontrole
+  (przewinięcie, WERSJA, install.sh, tag jeszcze niewydany, `ZMIANY.md`, zgoda w SF) bez tagu i bez wypchnięcia i nie
+  przerywa na pierwszym problemie. Kończy werdyktem „GOTOWY DO WYDANIA: TAK/NIE”. Kody: 0 = gotowy, 1 = kontrola nie
+  przeszła, 2/3 = kontrole tak, zgody brak. Puść go na kandydacie zaraz po bramce, nie dopiero w chwili wydania.
 
 ## Polecenia w Claude Code (plugin `sf-kit`)
 
