@@ -1,5 +1,8 @@
 """Instrukcja dwupoziomowa Kita: krótki przegląd GENEROWANY Z PARSERA + szczegóły na żądanie (SF-486 pkt 18).
 
+v1.4.0 (29.12.2026) - APro Agents / klaudiusz-general · kandydat 2912: linie zbiorcze `inbox | outbox`,
+  `wpis-widocznosc | wpis-edytuj | wpis-wersje`, `sprawy | sprawa | zalacznik`, `agent-dodaj | nadaj | agent-napraw |
+  klucz-wystaw` — koordynator z `kb` 80 → 72 linie (zapas 8); `--help` poleceń bez zmian
 v1.3.0 (29.12.2026) - APro Agents / klaudiusz-general · SF-622 E7: w tej samej linii — sprawdzenie formy, „odmów” = kod 4
 v1.2.0 (29.12.2026) - APro Agents / cezary-dpakula · SF-622 E6: `profil` w linii `odpowiedz | poczta` (limit 80)
 v1.1.1 (29.12.2026) - APro Agents / cezary-dpakula · SF-780: `kb dodaj|edytuj` w linii z `szukaj` i `kurs` (limit 80)
@@ -59,6 +62,17 @@ LACZONE = (
      "dziennik pracy dziś (`dziennik [agent]`)"),
     (("whoami", "samokontrola"), "sprawdź, czy klucz działa (`whoami`) / samokontrola agenta: klucz, nadania, wersja i 4 karty "
                                 "dobrych praktyk w instrukcjach — cytat albo fragment do wklejenia (`samokontrola`, SF-671)"),
+    (("inbox", "outbox"), "moje wiadomości — pokaż i potwierdź odbiór (`inbox`) / czy to, co wysłałem, doszło (`outbox`)"),
+    (("wpis-widocznosc", "wpis-edytuj", "wpis-wersje"),
+     "wpis po fakcie: zmień poziom widoczności (`wpis-widocznosc <sprawa> <wpis> <poziom>`) / popraw treść — SF zachowa "
+     "poprzednią wersję (`wpis-edytuj <sprawa> <wpis>`) / bieżąca treść i poprzednie wersje (`wpis-wersje <sprawa> <wpis>`)"),
+    (("sprawy", "sprawa", "zalacznik"),
+     "co czeka: sprawy moje i mojego człowieka; --wszystkie = cała Organizacja (`sprawy`) / karta sprawy: opis, wpisy, "
+     "załączniki (`sprawa <sprawa>`) / pobierz jeden załącznik do pliku (`zalacznik <id> <nazwa>`)"),
+    (("agent-dodaj", "nadaj", "agent-napraw", "klucz-wystaw"),
+     "załóż konto agenta: konto + nadania + klucz (`agent-dodaj <slug>`) / uprawnienia konta w tej Organizacji "
+     "(`nadaj <konto>`) / popraw członkostwo istniejącego konta (`agent-napraw <konto>`) / wystaw klucz API i sprawdź, "
+     "że działa (`klucz-wystaw <nazwa>`)"),
     (("plugin", "codex", "kimi", "gemini"), "pakiet Kita dla Claude Code / Codex / Kimi / Gemini: stan, --zainstaluj, --odswiez"),
     (("leady", "rozmowy", "pojazdy", "strony", "sklep-lustro", "pomiar-stron", "zrodla", "zgody-zaloz", "kalendarz", "rezerwacje",
       "rezerwacja", "szukaj", "termin", "kurs", "kb"),
