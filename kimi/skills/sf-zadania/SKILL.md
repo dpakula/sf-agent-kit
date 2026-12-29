@@ -3,7 +3,7 @@ name: "sf-zadania"
 description: "Moje zadania — to samo co /skill:sf-tasks"
 disable-model-invocation: true
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.70; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.71; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit tasks $ARGUMENTS`
 
