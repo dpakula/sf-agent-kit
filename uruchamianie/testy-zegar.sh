@@ -8,6 +8,9 @@
 # stycznia). Ten skrypt łapie je zawczasu: puszcza `testy.sh` (te same zabezpieczenia: podkładka pęku, tymczasowy HOME)
 # z shimem `uruchamianie/zegar/sitecustomize.py` i porównuje czerwone testy z listą znanych artefaktów metody.
 #
+# STAŁY KROK przed każdym kandydatem do wydania (po zielonym testy.sh, przed sprawdzeniem kandydata): domyślne
+# przesunięcia, kod 0 albo kandydat nie idzie dalej. Opis: AGENT.md § 10q (`sf-kit pomoc wydania`).
+#
 # Użycie:   bash uruchamianie/testy-zegar.sh            # przesunięcia 0 33 400 (0 = kontrola shimu)
 #           bash uruchamianie/testy-zegar.sh 0 8 380   # własne przesunięcia w dniach
 # Interpreter jak w testy.sh: SF_KIT_TESTY_PY (domyślnie python3).

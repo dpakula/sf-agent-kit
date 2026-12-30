@@ -3924,6 +3924,16 @@ sf-kit wydania --sprawdz-go <SHA> --autor <e-mail autora>   # 0 = zgoda, 2 = bra
   autor. `wydaj.sh` sprawdza to samo (`--sprawdz`) na wydawanym commicie i przy rozjeździe zatrzymuje się, nie poprawia
   pliku, bo tag ma trafić na commit, który przeszedł kontrolę. Jeśli zakres bieżącego wpisu zaczyna się od zakresu
   ostatniej wydanej wersji (opis zbiorczy), `--zapisz` zostawia tylko to, co doszło.
+- **Stały krok przed każdym kandydatem do wydania: bomby czasowe (wydanie po 0.25.78).** Zanim kandydat pójdzie do
+  sprawdzenia przed wydaniem, w jego drzewie: `bash uruchamianie/testy.sh` (pełny zestaw, zielony), potem
+  `bash uruchamianie/testy-zegar.sh` (ten sam zestaw z zegarem przesuniętym o 0, 33 i 400 dni). Bomba czasowa to test
+  zielony dziś i czerwony za kilka dni bez zmiany kodu, np. test liczy „godzin temu” od stałej daty, a kod od zegara.
+  Kody: 0 = brak nowych bomb (kontrola +0 zielona); 1 = nowa bomba (nazwa testu i przesunięcie na wyjściu): kandydat
+  nie idzie dalej, dopóki test nie liczy dat od zegara; 2 = kontrola +0 czerwona albo zestaw nie dobiegł do końca:
+  najpierw zwykłe `testy.sh`. Testy, które padają przy KAŻDYM przesunięciu, bo porównują czas pliku z zegarem, są
+  w `uruchamianie/zegar/znane-artefakty.txt` i bombami nie są. Interpreter jak w `testy.sh`: `SF_KIT_TESTY_PY`
+  (np. `/usr/bin/python3` dla Pythona 3.9). Wynik obu kroków (liczba testów i kod `testy-zegar.sh`) wpisz w pole
+  „testy” rekordu wydania. Kandydata, który czekał na zgodę dłużej niż dobę, przed wydaniem sprawdź ponownie.
 - **`wydaj.sh --sucho` (0.25.77):** `bash uruchamianie/wydaj.sh --sucho X.Y.Z <SHA> <klon>` robi wszystkie kontrole
   (przewinięcie, WERSJA, install.sh, tag jeszcze niewydany, `ZMIANY.md`, zgoda w SF) bez tagu i bez wypchnięcia i nie
   przerywa na pierwszym problemie. Kończy werdyktem „GOTOWY DO WYDANIA: TAK/NIE”. Kody: 0 = gotowy, 1 = kontrola nie
