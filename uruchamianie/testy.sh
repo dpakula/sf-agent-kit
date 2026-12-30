@@ -4,6 +4,8 @@
 # v1.0.0 (24.12.2026) - APro Agents / ireneusz-localhost · ADVERTPR-1435 (GO Agaty na 5ecda438 pkt 1)
 # v1.0.1 (24.12.2026) - podkładka zapisuje tylko `$1 $2` (przegląd seweryna-sklep, bramka 0.25.17)
 # v1.1.0 (30.12.2026) - SF_KIT_MAPA_OPCJI=0: podpowiedź „od której wersji” przy błędzie użycia nie sięga do sieci
+# v1.2.0 (30.12.2026) - interpreter z SF_KIT_TESTY_PY (domyślnie python3): bieg pod Pythonem 3.9 bez kopii skryptu
+#   (`SF_KIT_TESTY_PY=/usr/bin/python3 bash uruchamianie/testy.sh`); bomby czasowe: uruchamianie/testy-zegar.sh
 #
 # Po co: bramki Kita stawały, bo tryb automatyczny sesji wstrzymywał „pełny bieg z podkładką i tymczasowym HOME”
 # składany ręcznie za każdym razem inaczej (24.12: 0.25.15 i 0.25.16 u seweryna-sklep). Jedno stałe polecenie da się
@@ -12,7 +14,7 @@
 #
 # Użycie (w katalogu drzewa Kita albo z dowolnego miejsca — skrypt sam znajduje swoje drzewo):
 #     bash uruchamianie/testy.sh
-# Bez argumentów — celowo: jedno niezmienne polecenie do zatwierdzenia.
+# Bez argumentów — celowo: jedno niezmienne polecenie do zatwierdzenia. Inny interpreter: zmienna SF_KIT_TESTY_PY.
 #
 # Co robi (i niczego więcej):
 #   1. sprawdza, że to drzewo Kita (sf_kit/__init__.py, testy/);
@@ -35,7 +37,11 @@ if [ ! -f sf_kit/__init__.py ] || [ ! -d testy ]; then
   exit 2
 fi
 
-PY="python3"
+PY="${SF_KIT_TESTY_PY:-python3}"
+if ! command -v "$PY" >/dev/null 2>&1; then
+  echo "Nie ma interpretera „${PY}” (SF_KIT_TESTY_PY)." >&2
+  exit 2
+fi
 WERSJA="$($PY -c 'import sf_kit; print(sf_kit.WERSJA)' 2>/dev/null || echo '?')"
 SHA="$(git rev-parse --short HEAD 2>/dev/null || echo '?')"
 
@@ -80,7 +86,7 @@ ILE_PROB=$(wc -l < "$PROBY" | tr -d " ")
 echo "== próby sięgnięcia do pęku (security): $ILE_PROB" >> "$LOG"
 [ "$ILE_PROB" -gt 0 ] && sed 's/^/   /' "$PROBY" >> "$LOG"
 
-echo "SF Agent Kit $WERSJA @ $SHA"
+echo "SF Agent Kit $WERSJA @ $SHA · $("$PY" -c 'import platform; print("Python", platform.python_version())' 2>/dev/null)"
 echo "  pakiet --sprawdz: $([ $PAKIET -eq 0 ] && echo zgodny || echo NIEZGODNY)"
 grep -E "^Ran [0-9]+ tests" "$LOG" | tail -1 | sed 's/^/  /'
 grep -E "^(OK|FAILED)" "$LOG" | tail -1 | sed 's/^/  /'

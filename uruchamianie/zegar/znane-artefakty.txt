@@ -1,0 +1,15 @@
+# Testy, które padają przy KAŻDYM przesunięciu zegara (już od +1 dnia) — artefakt metody, nie bomba czasowa.
+# Porównują czas pliku (mtime, prawdziwy) z zegarem (przesuniętym): wyniki.py wybiera pliki po `st_mtime >= od_czasu`.
+# W prawdziwym czasie oba zegary idą razem. Jeden test na linię: moduł.Klasa.metoda. Lista z 30.12.2026 (+8/+33/+380 dni).
+test_wyniki_v04.TestPakowania.test_archiwum_NIE_powstaje_w_katalogu_roboczym
+test_wyniki_v04.TestPakowania.test_posprzatanie_usuwa_archiwa_i_zostawia_oryginaly
+test_wyniki_v04.TestPakowania.test_archiwa_sa_zgloszone_do_posprzatania
+test_wyniki_v04.TestZbierania.test_bez_wskazania_bierze_NOWE_z_outgoing
+test_wyniki_v04.TestPakowania.test_binarium_idzie_do_ZIP_a_NIE_jako_txt
+test_wyniki_v04.TestPakowania.test_html_tez
+test_wyniki_v04.TestPakowania.test_json_jest_wysylany_jako_txt_a_nie_odrzucany
+test_wyniki_v04.TestPakowania.test_kazdy_plik_osobno_a_nie_wszystko_w_jedno_archiwum
+test_wyniki_v04.TestPakowania.test_pdf_i_png_ida_bez_pakowania
+test_worker.TestDrogaWynikuDoSprawy.test_plik_z_outgoing_trafia_na_sprawe_jako_zalacznik
+test_wyniki_v04.TestZbierania.test_stare_pliki_z_outgoing_NIE_ida_na_cudza_sprawe
+test_wyniki_v04.TestOdmow.test_sufit_liczby_zalacznikow
