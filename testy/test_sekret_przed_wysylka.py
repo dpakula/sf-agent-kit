@@ -59,6 +59,58 @@ class TestSprawdz(unittest.TestCase):
         self.assertEqual(linie, [])
 
 
+class TestPoBramce(unittest.TestCase):
+    """Bramka 30.12: zwykłe zdania i adresy nie zatrzymują wysyłki, wartość w następnej linii zatrzymuje."""
+
+    def setUp(self):
+        sekrety.OPCJE["mimo_sekretu"] = False
+
+    def test_zwykle_zdania_i_adresy_wychodza(self):
+        for tresc in ("Hasło jest dostępne w panelu.", "Hasło jest generowane automatycznie.", "Login i hasło: wyślę osobno SMS-em.",
+                      "Hasło: min. 12 znaków, jedna cyfra.", "Słowa kluczowe: tort, urodziny", "PIN jest 4-cyfrowy.", "Hasło – proszę zmienić po zalogowaniu.",
+                      "Hasłem przewodnim jest rodzina.", "password is optional", "token is used by the worker",
+                      "Oferta: https://example.com/oferta-2026-12-kampania-noworoczna-v2",
+                      "Plik: raport-sprzedazy-grudzien-2026-wersja-ostateczna.pdf"):
+            self.assertEqual(sekrety.sprawdz_przed_wysylka(tresc, "external", "wpis"), [], tresc)
+
+    def test_wartosc_w_nastepnej_linii_i_ciag_losowy_zatrzymuja(self):
+        for tresc in ("Hasło:\nZielony123", "**Hasło:** Zielony123", "<b>Hasło:</b> Zielony123", "**Hasło**: Zielony123", "Hasło – Zielony123",
+                      "| Hasło | Zielony123 |", "Login: jan\n**Hasło:**\n\nZielony123", "klucz-x7Kq2mP9vL4tR8wZ1nB6cY3dF5gH0jS",
+                      "a3f8c1d9e2b74f60a3f8c1d9e2b74f60"):
+            with self.assertRaises(sekrety.SekretWTresci, msg=tresc) as ctx:
+                sekrety.sprawdz_przed_wysylka(tresc, "external", "wpis")
+            self.assertNotIn("Zielony123", str(ctx.exception))
+
+
+class TestDrogiDoKlienta(unittest.TestCase):
+    """Bramka 30.12: kontrola działa także bez bramki obietnic (Kit poza flotą) i przy poprawce widocznego wpisu."""
+
+    def setUp(self):
+        sekrety.OPCJE["mimo_sekretu"] = False
+        self.k = Klient(baza="https://sf.example", klucz="K")
+        self.k.bramka = None
+
+    def test_odsloniecie_wpisu(self):
+        with mock.patch.object(self.k, "wpis_sprawy", return_value={"content": SEKRET}), \
+                mock.patch.object(self.k, "_wywolaj", return_value={}) as w:
+            with self.assertRaises(sekrety.SekretWTresci):
+                self.k.zmien_widocznosc("t1", "external", ticket_id=TID, entry_id="w1")
+        w.assert_not_called()
+
+    def test_poprawka_wpisu_widocznego_dla_klienta(self):
+        from types import SimpleNamespace
+        k = mock.Mock()
+        k.wpis_sprawy.return_value = {"visibility": "public", "content": "stara"}
+        args = SimpleNamespace(tresc=SEKRET, plik=None, powod=None, json=False)
+        with mock.patch.object(cli, "_klient", return_value=k), mock.patch.object(cli.konfiguracja, "wczytaj", return_value={}), \
+                mock.patch.object(cli, "_sprawa_i_wpis", return_value=({"id": TID}, "w1-abcdef")), \
+                mock.patch.object(cli, "_forma_przed_wysylka", return_value=SimpleNamespace(wolno=True)):
+            with self.assertRaises(sekrety.SekretWTresci):
+                cli.polecenie_wpis_edytuj(args)
+        k.edytuj_wpis.assert_not_called()
+        self.assertTrue(cli.zbuduj_parser().parse_args(["wpis-edytuj", "ABC-1", "w1", "--tresc", "x", "--mimo-sekretu"]).mimo_sekretu)
+
+
 class TestKlient(unittest.TestCase):
     def setUp(self):
         sekrety.OPCJE["mimo_sekretu"] = False

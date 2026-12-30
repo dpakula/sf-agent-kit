@@ -1709,7 +1709,7 @@ class Klient:
         więc jego treść (`GET …/entries/{id}`) przechodzi przez bramkę obietnic przed i po zmianie. Bez nich (np. wyrównanie
         poziomu wpisu z plikami, który bramkę już przeszedł) — sama zmiana."""
         tresc = None
-        sprawdzaj = self.bramka is not None and poziom in ("external", "public") and ticket_id and entry_id
+        sprawdzaj = poziom in ("external", "public") and ticket_id and entry_id
         if sprawdzaj:
             try:
                 tresc = str(self.wpis_sprawy(ticket_id, entry_id).get("content") or "") or None

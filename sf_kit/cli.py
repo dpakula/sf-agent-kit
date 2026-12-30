@@ -5282,6 +5282,8 @@ def polecenie_wpis_edytuj(args) -> int:
             from . import forma
             if not _forma_przed_wysylka(klient, sprawa_id, tresc, args, kanal="sf").wolno:
                 return forma.KOD_ODMOWY
+        from .sekrety import sprawdz_przed_wysylka
+        sprawdz_przed_wysylka(tresc, "external" if _wpis_dla_klienta(przed) else "internal", "poprawka wpisu")
         po = klient.edytuj_wpis(sprawa_id, wpis_id, cialo)
     except BladAPI as blad:
         powod = _powod_serwera(blad)
@@ -9282,6 +9284,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     we.add_argument("--powod", default=None, metavar="TEKST",
                     help="po co ta zmiana — trafia do historii wersji (do 500 znaków). Wpis publiczny: nową treść Kit "
                          "najpierw sprawdza wobec profilu komunikacji („odmów” = bez edycji, kod 4, SF-622)")
+    we.add_argument("--mimo-sekretu", action="store_true", dest="mimo_sekretu",
+                    help="sekret w treści (hasło, klucz, token): wpisu widocznego dla klienta Kit NIE zmieni bez tej flagi")
     we.set_defaults(funkcja=polecenie_wpis_edytuj)
 
     ww = pod.add_parser("wpis-wersje", help="[agent] bieżąca treść wpisu i jego poprzednie "

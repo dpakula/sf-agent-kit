@@ -30,13 +30,22 @@ NIE_WARTOSC = (
     "wspólne", "wspolne", "proste", "łatwe", "latwe", "trudne", "skomplikowane", "zablokowane", "wygasłe", "wygasle", "aktualne", "nieaktualne", "potrzebne",
     "in", "on", "at", "the", "a", "an", "not", "now", "still", "set", "changed", "required", "wrong", "correct",
     "invalid", "valid", "expired", "missing", "empty", "stored", "saved", "same", "different", "weak", "strong",
-    "generated", "used", "managed", "revoked", "optional", "rotated", "shared", "needed", "only",
-    "dostępne", "dostepne", "generowane", "przechowywane", "tylko", "używane", "uzywane",
+    "dostępne", "dostepne", "generowane", "przechowywane", "tylko", "używane", "uzywane", "jednorazowe", "wysyłane", "wysylane",
+    "wysłane", "wyslane", "minimum", "min", "obowiązkowe", "obowiazkowe", "opcjonalne", "konieczne", "niezbędne", "niezbedne",
+    "ustawiane", "tworzone", "nadawane", "podane", "podawane", "resetowane", "unikalne", "bezpieczne", "indywidualne", "domyślne",
+    "domyslne", "tymczasowe", "startowe", "osobno", "państwu", "panu", "pani", "pan", "przewodnim", "wyślę", "wysle", "wyślemy",
+    "wyslemy", "prześlę", "przesle", "prześlemy", "przeslemy", "przyjdzie", "przyślę", "podam", "podamy", "poda", "ustawi",
+    "ustawisz", "będzie", "bedzie", "przekażę", "przekaze", "przekażemy", "przekazemy", "4-cyfrowy", "4-cyfrowe", "6-cyfrowy", "6-cyfrowe",
+    "generated", "used", "managed", "revoked", "optional", "rotated", "shared", "needed", "only", "sent", "available", "temporary",
+    "unique", "secure", "created", "hidden", "active", "being", "your", "our",
 )
 #: Słowo z listy zwalnia tylko jako CAŁA wartość (za nim najwyżej interpunkcja, potem odstęp albo koniec): „Nowe!23x” to hasło.
 _NIE_WARTOSC = r"(?!(?:" + "|".join(sorted({re.escape(s) for s in NIE_WARTOSC}, key=len, reverse=True)) + r")[.,;:!?)”\"']*(?:\s|$))"
 #: Numer sprawy („ADVERTPR-1601”) i UUID jako wartość — to identyfikator w zdaniu, nie sekret.
 _NIE_ID = r"(?![A-Za-z]{2,12}-\d+\b)(?![0-9a-fA-F]{8}-[0-9a-fA-F]{4}-)"
+
+_CZLON = r"(?-i:[a-z]+|[A-Z][a-z]*|[A-Z]+|\d{1,8}|v\d+)"
+_NIE_NAZWA = r"(?!-)(?!" + _CZLON + r"(?:[-_]+" + _CZLON + r"){2,40}(?![A-Za-z0-9_\-]))"
 
 #: 1.6.0: sekrety, które nie mogą trafić do śladu (zdanie wiadomości bywa z hasłem albo kluczem): klucze SF, Stripe,
 #: Anthropic, JWT, Bearer, hasła w adresach, wartość po słowach hasło/klucz/token/…, długie ciągi losowe.
@@ -49,9 +58,9 @@ _SEKRETY = [
     (re.compile(r"(?i)\b(\w+://[^:/\s]+:)[^@\s]+@"), r"\1[sekret]@"),
     # słowo-klucz (z odmianą i przedrostkiem, np. DB_PASSWORD, hasła, tokenem), do pięciu słów opisu bez przecinka
     # i kropki („hasło do panelu klienta: X”), potem `:` albo `=`; numer sprawy albo UUID jako wartość zostaje
-    (re.compile(r"(?i)\b([A-Za-z0-9_]*(?:has[łl]\w*|password|passwd|pass|klucz\w*|key|token\w*|secret|sekret\w*|pin|"
-                r"api[_-]?key)(?:\s+[^\s:=,.;]+){0,5}?\s*[:=]\s*)"
-                r"(?![A-Z]{2,12}-\d+\b)(?![0-9a-f]{8}-[0-9a-f]{4}-)(\"[^\"]*\"|'[^']*'|\S+)"), r"\1[sekret]"),
+    (re.compile(r"(?i)\b([A-Za-z0-9_]*(?:has[łl]\w*|password|passwd|pass|klucz(?!ow[aeyi])\w*|key|token\w*|secret|sekret\w*|pin|"
+                r"api[_-]?key)(?:\s+[^\s:=,.;]+){0,5}?(?:[*_`]|</?\w+>){0,4}\s*[:=](?:[*_`]|</?\w+>){0,4}\s*)"      # „**Hasło:** X”, „<b>Hasło:</b> X”
+                + _NIE_WARTOSC + r"(?![A-Z]{2,12}-\d+\b)(?![0-9a-f]{8}-[0-9a-f]{4}-)(\"[^\"]*\"|'[^']*'|\S+)"), r"\1[sekret]"),
     # „login jan / X”, „użytkownik: jan / X”, „user jan/X” — część po ukośniku to hasło
     (re.compile(r"(?i)\b((?:login|loginem|użytkownik|uzytkownik|user(?:name)?)\s*[:=]?\s*\S+?\s*/\s*)(\S+)"), r"\1[sekret]"),
     # bez dwukropka, ZAWSZE (jak 0.25.65): „hasło to/jest/brzmi X”, „hasłem X”, „PIN to/jest X” — wprost zapowiedź wartości;
@@ -64,11 +73,13 @@ _SEKRETY = [
     # bez dwukropka i bez „to/jest”: „Hasło X”, „PIN 4821”, „password X”, „klucz X”, „token X” — wartość maskowana tylko,
     # gdy wygląda na sekret (cyfra, _, znak spoza liter, wielka litera w środku): „hasło nie działa”, „klucz do sukcesu”
     # zostają; numer sprawy i UUID też (0.25.66, watcher c6113b36 i 95685904)
-    (re.compile(r"(?i)\b((?:has[łl]o|has[łl]a|pin|password|passwd|klucz|kluczem|token)\s+(?:=\s+)?)(?![:=\[])"
+    (re.compile(r"(?i)\b((?:has[łl]o|has[łl]a|pin|password|passwd|klucz|kluczem|token)\s+(?:[=|–—-]\s+)?)(?![:=\[])(?![|–—-]\s)"   # „Hasło – X”, „| Hasło | X |”
+               
                 r"(?![A-Za-z]{2,12}-\d+\b)(?![0-9a-fA-F]{8}-[0-9a-fA-F]{4}-)"
                 r"(?=\S*\d|\S*_|\S*[^\w\s.,;:!?)\]]|\S+?(?-i:[A-Z]))(\S+)"), r"\1[sekret]"),
     # długie ciągi losowe (≥ 32, cyfra i litera) — tylko w polach z treścią; UUID zostaje (to identyfikatory w zdaniu)
-    (re.compile(r"\b(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b)"
+    # i nazwa ze słów i liczb („oferta-2026-12-kampania-noworoczna-v2” w adresie albo nazwie pliku) — to nie jest ciąg losowy
+    (re.compile(r"\b(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b)" + _NIE_NAZWA +
                 r"(?=[A-Za-z0-9_\-]*\d)(?=[A-Za-z0-9_\-]*[A-Za-z])[A-Za-z0-9_\-]{32,}\b"), "[sekret]"),
 ]
 
@@ -94,7 +105,12 @@ class SekretWTresci(Exception):
 def fragmenty_z_sekretem(tresc: str, ile: int = 3) -> list[str]:
     """Linie treści, w których `maskuj` coś ukrył — w postaci JUŻ zamaskowanej (komunikat nie powtarza sekretu)."""
     wynik = []
-    for linia in (tresc or "").splitlines():
+    linie = (tresc or "").splitlines()
+    for i, linia in enumerate(linie):
+        if re.search(r"[:=][*_`\s]*$", linia):          # „Hasło:” i wartość w następnej linii (jeden wyraz) — częste w mailach
+            dalej = next((x.strip() for x in linie[i + 1:] if x.strip()), "")
+            if dalej and len(dalej.split()) == 1:
+                linia = f"{linia.rstrip()} {dalej}"
         m = maskuj(linia)
         if m != linia:
             wynik.append(" ".join(m.split())[:160])
