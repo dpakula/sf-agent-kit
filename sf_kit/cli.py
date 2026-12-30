@@ -9366,11 +9366,41 @@ def _utf8_na_windows() -> None:
             pass
 
 
+#: SF-788: kod wyjścia, gdy czytający zamknął potok W TRAKCIE polecenia (`sf-kit … | head`) — 128 + SIGPIPE, jak u
+#: `cat`/`grep`. Polecenie mogło nie dojść do zapisu, więc skrypt z `pipefail` nie weźmie go za wykonane.
+KOD_ZAMKNIETEGO_POTOKU = 141
+
+
+def _wycisz_zamkniety_stdout() -> None:
+    """Po zamkniętym potoku: stdout na /dev/null, żeby opróżnienie bufora przy wyjściu nie wypisało
+    „Exception ignored … BrokenPipeError” (i nie zmieniło kodu na 120)."""
+    try:
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+        os.close(devnull)
+    except (OSError, ValueError, AttributeError, io.UnsupportedOperation):
+        pass        # stdout bez deskryptora (testy, osadzenie) — nie ma czego przekierować
+
+
 def main(argv: list[str] | None = None) -> int:
+    """SF-788: zamknięty potok (`sf-kit sprawa N --json | head`) nie daje śladu stosu `BrokenPipeError`.
+    Polecenie skończone (jego funkcja zwróciła kod), a nie doszło tylko wyjście — także wynik `--json`, który Kit
+    oddaje po poleceniu — → jego własny kod (zwykle 0). Potok zamknięty w trakcie polecenia →
+    `KOD_ZAMKNIETEGO_POTOKU` (141): polecenie przerwane, mogło nie dojść do zapisu."""
     _utf8_na_windows()
     parser = zbuduj_parser()
-    # 0.19 (SF-496 pkt 1): `blok nowy …` = `konsola blok …` — tak pisze koordynatorka.
-    return _wykonaj(parser, nawyki.przetlumacz_argv(sys.argv[1:] if argv is None else argv))
+    try:
+        # 0.19 (SF-496 pkt 1): `blok nowy …` = `konsola blok …` — tak pisze koordynatorka.
+        kod = _wykonaj(parser, nawyki.przetlumacz_argv(sys.argv[1:] if argv is None else argv))
+    except BrokenPipeError:
+        _wycisz_zamkniety_stdout()
+        skonczone = WYWOLANIE.get("kod_polecenia")
+        return KOD_ZAMKNIETEGO_POTOKU if skonczone is None else skonczone
+    try:
+        sys.stdout.flush()
+    except BrokenPipeError:
+        _wycisz_zamkniety_stdout()
+    return kod
 
 
 class _JednaWartosc(argparse._StoreAction):
@@ -9414,7 +9444,7 @@ class _ParserKita(argparse.ArgumentParser):
 
 #: Po 0.25.78: argv i główny parser bieżącego wywołania — podpowiedź „od której wersji” potrzebuje całego polecenia,
 #: a `error` woła ten (pod)parser, który akurat odmówił.
-WYWOLANIE: dict = {"argv": None, "parser": None}
+WYWOLANIE: dict = {"argv": None, "parser": None, "kod_polecenia": None}
 
 
 def _podpowiedz_wersji(parser, komunikat: str) -> str | None:
@@ -11106,6 +11136,7 @@ def _straznik_polecenia(polecenie: str, po_s: float):
 
 def _wykonaj(parser: argparse.ArgumentParser, argv: list[str] | None) -> int:
     WYWOLANIE["argv"], WYWOLANIE["parser"] = (list(argv) if argv is not None else None), parser
+    WYWOLANIE["kod_polecenia"] = None
     WYNIK_JSON["aktywny"] = "--json" in (argv if argv is not None else sys.argv[1:])
     try:
         return _wykonaj_po_parsowaniu(parser, argv)
@@ -11173,7 +11204,13 @@ def _wykonaj_z_limitem(args, argv: list[str] | None) -> int:
     kod = 1
     try:
         kod = _uruchom(args)
+        WYWOLANIE["kod_polecenia"] = kod          # SF-788: polecenie skończone — zamknięty potok potem nie zmienia kodu
         return kod
+    except BrokenPipeError:
+        # SF-788: czytający zamknął potok w trakcie polecenia — to nie błąd Kita: bez `ostatni-blad.json`
+        # i bez JSON-u błędu (nie ma go już gdzie napisać). Kod wyjścia ustala `main`.
+        kod = 0
+        raise
     except BaseException as wyjatek:
         kod = getattr(wyjatek, "code", None) if isinstance(wyjatek, SystemExit) else type(wyjatek).__name__
         if isinstance(kod, str) and lustro is not None:
@@ -11184,15 +11221,23 @@ def _wykonaj_z_limitem(args, argv: list[str] | None) -> int:
             lustro.write("".join(traceback.format_exception_only(type(wyjatek), wyjatek)))
         raise
     finally:
+        zamkniety_potok = None
         if licznik is not None:
             sys.stdout = licznik._cel
             WYNIK_JSON["licznik"] = None
             zle = kod not in (0, None, "0")
-            if not licznik.oddaj(sys.stderr, blad=zle) and zle:
-                from . import api as _api
-                tresc = _komunikat_ze_stderr(lustro.koncowka() if lustro is not None else "", _klucz_po_cichu()) \
-                    or f"polecenie zakończone kodem {kod} (bez komunikatu)"
-                _wypisz_blad_json(kod, tresc, _api.STAN_BLEDU.get("http"))
+            try:
+                if not licznik.oddaj(sys.stderr, blad=zle) and zle:
+                    from . import api as _api
+                    tresc = _komunikat_ze_stderr(lustro.koncowka() if lustro is not None else "", _klucz_po_cichu()) \
+                        or f"polecenie zakończone kodem {kod} (bez komunikatu)"
+                    _wypisz_blad_json(kod, tresc, _api.STAN_BLEDU.get("http"))
+            except BrokenPipeError as blad:         # SF-788: wynik `--json` do zamkniętego potoku — stderr przywracamy
+                zamkniety_potok = blad
+        if zamkniety_potok is not None:
+            if lustro is not None:
+                sys.stderr = lustro._cel
+            raise zamkniety_potok
         if lustro is not None:
             sys.stderr = lustro._cel
             if kod not in (0, None, "0"):

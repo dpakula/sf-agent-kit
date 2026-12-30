@@ -1433,6 +1433,22 @@ sf-kit --org moja-org tasks --json | python3 -c 'import json,sys; d=json.load(sy
 sf-kit --org moja-org zadanie ABC-12-zadanie --json
 ```
 
+#### Kit w potoku (`| head`): zamknięty potok i kod wyjścia (wydanie po 0.25.78)
+
+Gdy czytający zamknie potok wcześniej (`sf-kit sprawa ABC-1 --json | head`), Kit kończy się po cichu, bez śladu stosu
+`BrokenPipeError` i bez zapisu w `ostatni-blad.json`. Kod wyjścia zależy od tego, czy polecenie zdążyło się skończyć:
+
+- **Polecenie skończone, nie doszła tylko reszta wyniku** (także wynik `--json`, który Kit oddaje po poleceniu): kod
+  polecenia, zwykle **0**. Zapis, jeśli był, jest zrobiony. Skrypt nie powinien go ponawiać, bo powstałby dubel.
+- **Potok zamknięty w trakcie polecenia: 141** (128 + SIGPIPE, jak `cat` albo `grep` w tej samej sytuacji). Polecenie
+  przerwało pracę i mogło nie dojść do zapisu. Przy `set -o pipefail` skrypt zobaczy to jako błąd. Sprawdź stan, zanim
+  ponowisz.
+
+```bash
+sf-kit --org moja-org sprawa ABC-1 --json | head -c 200      # wynik po poleceniu: kod 0, bez śladu stosu
+sf-kit --org moja-org sprawa ABC-1 --wszystkie | head -40     # długi wynik pisany w trakcie: kod 141, bez śladu stosu
+```
+
 #### Powtórzona opcja: lista dokłada, jedna wartość podana dwa razy = kod 2 (wydanie po 0.25.77)
 
 Opcja z listą (`--zalacz`, `--obserwujacy`, `--odebrane`, `--dodaj`…) podana kilka razy dokłada wartości: `--odebrane a --odebrane b` potwierdza obie wiadomości. Opcja z jedną wartością (`--org`, `--do` bloku, `--tag` kroku, `--tresc`…) podana drugi raz z **inną** wartością to błąd użycia (kod 2): Kit nic nie wykonuje, zamiast po cichu wziąć ostatnią. Stały skrót z `--org a`, do którego dopisujesz `--org b`, przestaje więc działać. Popraw skrót. Ta sama wartość podana dwa razy przechodzi.
