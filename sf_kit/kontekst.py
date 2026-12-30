@@ -100,7 +100,8 @@ def _ogon_dziennika(klient, ticket_id: str, ile: int) -> list[dict] | None:
     a 0.25.31–33 wracały po cichu do okna karty (200 najstarszych). Karta `?wpisy=ostatnie` ma ten sam błąd na każdej
     sprawie > 200 wpisów (watcher baf41a02), więc jej nie używamy. Ogon = `offset = max(0, min(razem, 2000) − 200)`,
     `limit = 200`, z tego ostatnie `ile`. Pusta strona (okno krótsze przez ukryte wpisy) → cofamy się po 200, najwyżej
-    `KROKOW_OGONA` razy. Dwa żądania (licznik + strona) na typowej sprawie."""
+    `KROKOW_OGONA` razy. Dwa żądania (licznik + strona) na typowej sprawie. Pełna strona przed `razem` (okno dłuższe niż
+    2000 przez doklejone bloki) = kolejne strony do przodu, aż do niepełnej (po 0.25.78, ADVERTPR-1601)."""
     krok = WPISOW_W_KARCIE
     ile = max(1, min(int(ile), krok))
     try:
@@ -110,10 +111,24 @@ def _ogon_dziennika(klient, ticket_id: str, ile: int) -> list[dict] | None:
         if razem <= 0:
             return []
         offset = max(0, min(razem, SUFIT_DZIENNIKA) - krok)
+
+        def _strona(od: int) -> tuple[list[dict], int]:
+            odp = klient.wpisy_sprawy(ticket_id, limit=krok, offset=od) or {}
+            surowe = odp.get("pozycje") or []
+            return [p for p in surowe if isinstance(p, dict) and p.get("typ") != "grupa"], len(surowe)
+
         for _ in range(KROKOW_OGONA):
-            odp = klient.wpisy_sprawy(ticket_id, limit=krok, offset=offset) or {}
-            pozycje = [p for p in odp.get("pozycje") or [] if isinstance(p, dict) and p.get("typ") != "grupa"]
+            pozycje, ile_surowych = _strona(offset)
             if pozycje:
+                # Po 0.25.78 (ADVERTPR-1601, 30.12: --ostatnie kończyło się na 16:05, werdykt z 16:23 tylko w --wszystkie):
+                # okno SF bywa DŁUŻSZE niż 2000 (pozycje = wpisy + doklejone bloki: sonda 1601 = 2009), więc strona
+                # 1800–2000 nie jest końcem. Pełna strona przed `razem` = czytamy dalej, aż strona wyjdzie niepełna.
+                for _ in range(KROKOW_OGONA):
+                    if ile_surowych < krok or offset + krok >= razem:
+                        break
+                    offset += krok
+                    dalej, ile_surowych = _strona(offset)
+                    pozycje += dalej
                 return pozycje[-ile:]
             if offset == 0:
                 return None

@@ -120,6 +120,35 @@ class TestKarta(unittest.TestCase):
         self.assertEqual(siec.sciezki[-1], f"tickets/{TID}/entries?limit=200&offset=1800")
         self.assertNotIn("ostrzezenie", karta["wpisy_strona"])
 
+    def test_okno_dluzsze_niz_2000_czyta_do_konca(self):
+        """Po 0.25.78 (ADVERTPR-1601, sonda 30.12: `razem` 2999, okno 2009 pozycji — wpisy + bloki): strona 1800–2000
+        była pełna, a 9 najnowszych (16:07–16:28) leżało za nią. `--ostatnie` ma kończyć się na ostatniej pozycji."""
+        okno_serwera = {"id": TID, "entries": _wpisy(50, od=150),
+                        "wpisy_strona": {"razem": 2999, "zwrocono": 50, "kursor_wczesniej": "k"}}
+        k, siec = _klient([(f"tickets/{TID}/entries", self._dziennik_z_oknem(2999, 2009)),
+                           (f"tickets/{TID}", okno_serwera)])
+        karta = kontekst.karta(k, TID, ostatnie=6)
+        self.assertEqual([w["id"] for w in karta["entries"]], [f"w{i}" for i in range(2993, 2999)])
+        self.assertEqual(siec.sciezki[-2:], [f"tickets/{TID}/entries?limit=200&offset=1800",
+                                             f"tickets/{TID}/entries?limit=200&offset=2000"])
+        self.assertNotIn("ostrzezenie", karta["wpisy_strona"])
+        # okno przez granicę stron: 20 ostatnich = 11 ze strony 1800–2000 + 9 z ostatniej
+        k2, _ = _klient([(f"tickets/{TID}/entries", self._dziennik_z_oknem(2999, 2009)),
+                         (f"tickets/{TID}", okno_serwera)])
+        self.assertEqual([w["id"] for w in kontekst.karta(k2, TID, ostatnie=20)["entries"]],
+                         [f"w{i}" for i in range(2979, 2999)])
+
+    def test_pelna_strona_na_koncu_razem_bez_dodatkowego_zadania(self):
+        """Strona kończy się dokładnie na `razem` — nie ma czego doczytywać, zostają 2 żądania (licznik + strona)."""
+        okno_serwera = {"id": TID, "entries": _wpisy(50, od=150),
+                        "wpisy_strona": {"razem": 2000, "zwrocono": 50, "kursor_wczesniej": "k"}}
+        k, siec = _klient([(f"tickets/{TID}/entries", self._dziennik_z_oknem(2000, 2000)),
+                           (f"tickets/{TID}", okno_serwera)])
+        karta = kontekst.karta(k, TID, ostatnie=5)
+        self.assertEqual(karta["entries"][-1]["id"], "w1999")
+        self.assertEqual(siec.sciezki[1:], [f"tickets/{TID}/entries?limit=1&offset=0",
+                                            f"tickets/{TID}/entries?limit=200&offset=1800"])
+
     def test_okno_krotsze_przez_ukryte_cofa_sie(self):
         k, siec = _klient([(f"tickets/{TID}/entries", self._dziennik_z_oknem(6417, 1700)),
                            (f"tickets/{TID}", {"id": TID, "entries": [], "wpisy_strona": {
