@@ -19,9 +19,9 @@ Kroki 2–5 idą w osobnych procesach: każdy czyta świeżo zapisaną WERSJĘ.
 NIE commituje, NIE taguje, NIE wypycha. Commit z `-F plik` robi człowiek albo agent, potem `wydaj.sh --sucho`.
 
 `--sucho`: te same kroki w tymczasowym drzewie gita (`git worktree`, ten sam commit), lista zmienionych plików i wynik
-kontroli; prawdziwe drzewo nietknięte. Bez `--sucho` drzewo musi być czyste (bez zmian w śledzonych plikach) — commit
-wydania ma zawierać tylko wydanie.
-Kody: 0 = gotowe do commita, 1 = krok albo kontrola nie przeszła, 2 = złe wejście (wersja, zakres, brudne drzewo).
+kontroli; prawdziwe drzewo nietknięte. Bez `--sucho` drzewo musi być czyste (także bez plików nieśledzonych) — commit
+wydania ma zawierać tylko wydanie. Wydawanej wersji nie może być na origin, a obecna musi tam być (`--pomin-niewydana`).
+Kody: 0 = gotowe do commita, 1 = krok albo kontrola nie przeszła, 2 = złe wejście (wersja, zakres, tagi, brudne drzewo).
 """
 from __future__ import annotations
 
@@ -68,6 +68,12 @@ def ustaw_numer(klon: Path, wersja: str) -> list[str]:
         p.write_text(nowy, encoding="utf-8")
         zmiany.append(".claude-plugin/marketplace.json")
     return zmiany
+
+
+def _tag_na_origin(klon: Path, wersja: str) -> bool | None:
+    """Czy `v<wersja>` jest na origin; None = nie wiadomo (brak sieci albo origin)."""
+    r = subprocess.run(["git", "ls-remote", "--tags", "origin", f"refs/tags/v{wersja}"], cwd=klon, capture_output=True, text=True)
+    return bool(r.stdout.strip()) if r.returncode == 0 else None
 
 
 def _uruchom(klon: Path, *argi: str) -> tuple[int, str]:
@@ -119,6 +125,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("wersja", help="wydawana wersja, np. 0.25.79")
     p.add_argument("--zakres", required=True, metavar="TEKST", help="co weszło (wpis w ZMIANY.md, bez nazw floty)")
     p.add_argument("--klon", default=".", help="klon Kita z remote origin (tagi wydań); domyślnie .")
+    p.add_argument("--pomin-niewydana", action="store_true",
+                   help="obecna wersja nie wyszła i nie wyjdzie: jej wpis znika z ZMIANY.md (świadoma decyzja)")
     p.add_argument("--sucho", action="store_true", help="w tymczasowym drzewie gita; prawdziwe drzewo nietknięte")
     a = p.parse_args(argv)
     if not _WERSJA.match(a.wersja):
@@ -138,10 +146,22 @@ def main(argv: list[str] | None = None) -> int:
     if _klucz(a.wersja) < _klucz(obecna):
         print(f"{a.wersja} jest starsza niż obecna {obecna} — numer wydania nie cofa się", file=sys.stderr)
         return 2
+    jest = _tag_na_origin(klon, a.wersja)
+    if jest is None:
+        print("nie odczytałem tagów z origin — bez nich nie wiem, co już wyszło; nic nie zmieniłem", file=sys.stderr)
+        return 2
+    if jest:
+        print(f"{a.wersja} już wyszła (tag v{a.wersja} jest na origin) — podaj następny numer", file=sys.stderr)
+        return 2
+    if obecna != a.wersja and not a.pomin_niewydana and not _tag_na_origin(klon, obecna):
+        print(f"{obecna} nie ma tagu na origin — jej wpis zniknąłby z ZMIANY.md, a cofnięcie wskazałoby starszą wersję. "
+              f"Najpierw wydaj {obecna}; jeśli nigdy nie wyjdzie: --pomin-niewydana", file=sys.stderr)
+        return 2
     if not a.sucho:
-        brudne = _git(klon, "status", "--porcelain", "--untracked-files=no")
+        # także pliki nieśledzone: podpowiadane `git add -A` wrzuciłoby je do publicznego repo
+        brudne = _git(klon, "status", "--porcelain")
         if brudne:
-            print("Drzewo ma niezapisane zmiany w śledzonych plikach — commit wydania ma zawierać tylko wydanie:\n"
+            print("Drzewo ma niezapisane zmiany albo obce pliki — commit wydania ma zawierać tylko wydanie:\n"
                   + brudne, file=sys.stderr)
             return 2
         kod = zloz(klon, a.wersja, a.zakres)

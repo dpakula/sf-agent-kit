@@ -138,6 +138,30 @@ class TestPrzebieg(unittest.TestCase):
         self.assertIn("niezapisane zmiany", out2)
         git("checkout", "-q", "--", ".", cwd=self.klon)
 
+    def test_4_tagi_i_obce_pliki(self):
+        """Bramka seweryn-watcher 30.12: bez tagu obecnej wersji mówiło „GOTOWY” i gubiło jej wpis; obcy plik szedł do commita."""
+        zakres = ("--zakres", "podpowiedź wersji opcji, zapis meta hurtem")
+        kod, out = self._wydanie(WERSJA, *zakres, "--sucho")
+        self.assertEqual(kod, 2, out)
+        self.assertIn("już wyszła", out)
+        obcy = self.klon / "notatki.txt"
+        obcy.write_text("x")
+        try:
+            kod, out = self._wydanie(self.nast, *zakres)
+            self.assertEqual(kod, 2, out)
+            self.assertIn("notatki.txt", out)
+        finally:
+            obcy.unlink()
+        self.assertEqual(git("status", "--porcelain", cwd=self.klon), "")
+        git("push", "-q", "origin", f":refs/tags/v{WERSJA}", cwd=self.klon)
+        try:
+            kod, out = self._wydanie(self.nast, *zakres, "--sucho")
+            self.assertEqual(kod, 2, out)
+            self.assertIn(f"{WERSJA} nie ma tagu", out)
+            self.assertNotIn(f"{WERSJA} nie ma tagu", self._wydanie(self.nast, *zakres, "--sucho", "--pomin-niewydana")[1])
+        finally:
+            git("push", "-q", "origin", f"v{WERSJA}", cwd=self.klon)
+
 
 if __name__ == "__main__":
     unittest.main()
