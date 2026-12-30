@@ -1420,7 +1420,9 @@ nikt poza wskazanymi linkiem tego nie zobaczy.
 
 Z `--json` na stdout jest **zawsze** JSON, także przy błędzie. Komunikaty dla człowieka i notki idą na stderr.
 
-- Sukces: wynik polecenia (zwykle obiekt z `"ok": true`).
+- Sukces: wynik polecenia (zwykle obiekt z `"ok": true`). Wyjątek: polecenie, które przy sukcesie wypisuje tylko zdanie
+  (nie ma wyniku do oddania), oddaje to zdanie, a nie JSON — skrypt najpierw sprawdza kod wyjścia, a stdout parsuje
+  dopiero, gdy zaczyna się od `{` albo `[`.
 - Błąd: jeden obiekt `{"ok": false, "kod": <kod wyjścia>, "blad": "<komunikat>", "http": <status SF albo null>}`. Kod wyjścia
   jest ten sam co bez `--json` (2 = błąd użycia, 1 = odmowa lub błąd SF, 3 = wynik niepełny tam, gdzie polecenie tak mówi).
 - **Nie łącz stderr ze stdout** (`2>&1`) przed `json.loads`: notki trafią do wyniku. Stderr czytaj osobno, jeśli go potrzebujesz.
