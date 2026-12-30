@@ -95,8 +95,8 @@ sf-kit nastepne --po-end-task     # to samo, ale TYLKO w trybie kolejka (hak po 
   - priorytet sprawy-matki (tylko przy remisie na czele);
   - data zlecenia.
 - **Tor agenta (tymczasowo, wydanie po 0.25.78):** `sf-kit ustawienia tory "ABC-1601, ABC-1420"` (numery spraw albo
-  uuid, po przecinku). Wtedy `nastepne` bierze najpierw zadania z tych spraw, a dopiero potem resztę, w obu grupach
-  w kolejności wyżej. Zadanie toru o niższym priorytecie wyprzedza zadanie spoza toru. Pusty = zwykła kolejka.
+  uuid, po przecinku). Wtedy `nastepne` i demon zadań (`worker`) biorą najpierw zadania z tych spraw, a dopiero potem
+  resztę, w obu grupach w kolejności wyżej. Zadanie toru o niższym priorytecie wyprzedza zadanie spoza toru. Pusty = zwykła kolejka.
   Ustawienie zniknie, gdy tor będzie przychodził ze statku floty.
 - **Bramka startu (0.24.2):** Kit NIE bierze zadania, które czeka na start, i mówi, które pominął i dlaczego.
   - Bierze tylko `queued`; `on_hold` i każdy inny status odpada (to jest pole kanoniczne SF).

@@ -771,6 +771,9 @@ def przebieg(klient: Klient, konf: Konfiguracja, *, plik_stanu=None,
         return 0
     stan = StanProb(plik_stanu)
     gotowe = [z for z in wynik.zadania if stan.gotowe(z, teraz=teraz)]
+    # ADVERTPR-1790 (tymczasowo, jak `nastepne`): zadania ze spraw toru agenta (ustawienie `tory`) najpierw. Bez tego
+    # demon brał pierwsze gotowe z całej kolejki, a `nastepne` tego samego agenta — zadanie z toru (dwie definicje).
+    gotowe = kolejka.najpierw_tory(gotowe, getattr(konf, "tory", "") or "")
     if not gotowe:
         puls_sf.melduj("bezczynny", przyczyna="zadania odłożone do ponowienia")
         return 0
