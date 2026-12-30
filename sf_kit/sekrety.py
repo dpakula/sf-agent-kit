@@ -9,6 +9,11 @@ v1.1.0 (30.12.2026) - APro Agents / ireneusz-localhost · reguły przeniesione z
 Kit NIE zmienia treści wpisów wysyłanych do SF — to treść, którą człowiek albo agent świadomie wysyła. Maskujemy lokalne
 zapisy Kita, które mogłyby utrwalić sekret bez woli autora (ślad bramki, dziennik audytu).
 
+v1.4.0 (30.12.2026, ADVERTPR-1601): słowo Klucz/Hasło + zwykłe zdanie nie zatrzymuje wiadomości do klienta — „Klucz będzie
+  o 8:00” (dwukropek w godzinie to nie separator), „Klucz API to osobna umowa”, „Hasło Wi-Fi zmienimy jutro” (skrót i słowo
+  z myślnikiem to nazwa, nie wartość), „Hasło to osobna sprawa”, „password is reset daily” (zdanie płynie dalej), „Hasło
+  będzie jutro / o 8:00”, „Klucz: odbiór w recepcji”. Wartość z cyfrą, znakiem, `_`, „zielonyKot”, kod „ABCD-EFGH-1234”,
+  ostatnie słowo zdania („hasło to tajemnica”), „Hasłem X” i hasło w nowej linii pod „Hasło:” — dalej STOP.
 v1.3.0 (30.12.2026): pozostałe luki z przeglądu dd006581 — „hasło będzie/było X”, opis do 7 słów (bez przecinka),
   „klucz/token to X” (gdy wartość wygląda na sekret), „passphrase is X”, wartość po adresie e-mail (gdy wygląda na sekret).
 v1.2.0 (30.12.2026): `sprawdz_przed_wysylka` — treść wpisu, która wygląda na sekret (te same reguły co `maskuj`):
@@ -40,6 +45,10 @@ NIE_WARTOSC = (
     "ustawisz", "będzie", "bedzie", "przekażę", "przekaze", "przekażemy", "przekazemy", "4-cyfrowy", "4-cyfrowe", "6-cyfrowy", "6-cyfrowe",
     "zmieniane", "zmieniony", "gotowe", "gotowy", "generated", "used", "managed", "revoked", "optional", "rotated", "shared", "needed", "only", "sent", "available", "temporary",
     "unique", "secure", "created", "hidden", "active", "being", "your", "our",
+    # 1.4.0 (ADVERTPR-1601, 30.12): czas i polecenia w zwykłym zdaniu do klienta — „Hasło będzie o 8:00”, „Hasło: proszę zmienić”
+    "o", "około", "okolo", "ok.", "jutro", "dziś", "dzis", "dzisiaj", "pojutrze", "rano", "wieczorem", "później", "pozniej",
+    "wkrótce", "wkrotce", "niedługo", "niedlugo", "proszę", "prosze", "prosimy", "zmień", "zmien", "ustaw", "wpisz", "zgodnie",
+    "według", "wedlug", "wg", "jak", "brak",
 )
 #: Słowo z listy zwalnia tylko jako CAŁA wartość (za nim najwyżej interpunkcja, potem odstęp albo koniec): „Nowe!23x” to hasło.
 _NIE_WARTOSC = r"(?!(?:" + "|".join(sorted({re.escape(s) for s in NIE_WARTOSC}, key=len, reverse=True)) + r")[.,;:!?)”\"']*(?:\s|$))"
@@ -49,6 +58,18 @@ _NIE_ID = r"(?![A-Za-z]{2,12}-\d+\b)(?![0-9a-fA-F]{8}-[0-9a-fA-F]{4}-)"
 #: Wartość po „klucz/token to …”: co najmniej 6 znaków, z cyfrą i literą, `_` albo wielką literą w środku — nie „e-mail”, „0,5 zł”,
 #: „24-godzinny” (bramka 30.12: zwykłe zdania zatrzymywały wiadomość do klienta).
 _WYGLADA = r"(?!\d+-[a-ząćęłńóśźż]+\b)(?=\S{6})(?=\S*[A-Za-z]\S*\d|\S*\d\S*[A-Za-z]|\S*_|\S+?(?-i:[A-Z]))"
+#: 1.4.0: zwykłe słowo, po którym zdanie płynie dalej („Hasło to osobna sprawa”, „password is reset daily”) — to nie wartość.
+#: Hasło z cyframi, znakami albo jako ostatnie słowo zdania („hasło to tajemnica”) zostaje ukryte; hasło z kilku zwykłych
+#: słów bez dwukropka („hasło to zielony kot”) świadomie jawne — jak zdanie podrzędne z przecinkiem.
+_ZDANIE = r"(?!(?-i:[A-ZĄĆĘŁŃÓŚŹŻ]?[a-ząćęłńóśźż]+)\s+(?-i:[a-ząćęłńóśźż]+\b))"
+#: 1.4.0: godzina, data, liczba z jednostką i krótki skrót („8:00”, „31.12”, „24h”, „2FA”, „B2B”) — nie wartość.
+_NIE_CZAS = (r"(?!\d{1,2}[:.]\d{2}(?:[:.]\d{2,4})?(?![\w:]|\.\w))(?!\d+(?:[.,]\d+)?(?:h|min|zł|szt|dni|godz|%)(?!\w))"
+             r"(?!(?-i:[A-Z0-9]{2,3})(?![\w-]))")
+#: 1.4.0: wartość bez dwukropka „wygląda” na sekret: cyfra, `_`, znak spoza liter (myślnik między literami nie: „Wi-Fi”,
+#: „SMS-em”), mała litera przed wielką („zielonyKot”) albo kod z myślnikami („ABCD-EFGH-1234”). Sam skrót („API”, „SSH”,
+#: „OAuth”) to nazwa, nie wartość.
+_WYGLADA_BEZ = (r"(?=\S*\d|\S*_|\S*[^\w\s.,;:!?)\]\-]|\S*(?-i:[a-ząćęłńóśźż][A-ZĄĆĘŁŃÓŚŹŻ])"
+                r"|(?-i:[A-Z0-9]{3,}(?:-[A-Z0-9]{3,})+))")
 _CZLON = r"(?-i:[a-z]+|[A-Z][a-z]*|[A-Z]+|\d{1,8}|v\d+)"
 _NIE_NAZWA = r"(?!-)(?!" + _CZLON + r"(?:[-_]+" + _CZLON + r"){2,40}(?![A-Za-z0-9_\-]))"
 
@@ -63,18 +84,20 @@ _SEKRETY = [
     (re.compile(r"(?i)\b(\w+://[^:/\s]+:)[^@\s]+@"), r"\1[sekret]@"),
     # słowo-klucz (z odmianą i przedrostkiem, np. DB_PASSWORD, hasła, tokenem), do pięciu słów opisu bez przecinka
     # i kropki („hasło do panelu klienta: X”), potem `:` albo `=`; numer sprawy albo UUID jako wartość zostaje
-    (re.compile(r"(?i)\b([A-Za-z0-9_]*(?:has[łl]\w*|password|passwd|pass|klucz(?!ow[aeyi])\w*|key|token\w*|secret|sekret\w*|pin|"
-                r"api[_-]?key)(?:\s+[^\s:=,.;]+){0,5}?(?:[*_`]|</?\w+>){0,4}\s*[:=](?:[*_`]|</?\w+>){0,4}\s*)"      # „**Hasło:** X”, „<b>Hasło:</b> X”
-                + _NIE_WARTOSC + r"(?![A-Z]{2,12}-\d+\b)(?![0-9a-f]{8}-[0-9a-f]{4}-)(\"[^\"]*\"|'[^']*'|\S+)"), r"\1[sekret]"),
+    # 1.4.0: dwukropek w godzinie („Klucz będzie o 8:00”) to nie separator; po „klucz/token:” zwykłe słowo, za którym zdanie
+    # płynie dalej („Klucz: odbiór w recepcji”), to opis — hasło/PIN/password z dwukropkiem dalej zawsze jako wartość
+    (re.compile(r"(?i)\b([A-Za-z0-9_]*(?:has[łl]\w*|password|passwd|pass|(?P<kl>klucz(?!ow[aeyi])\w*|key|token\w*)|secret|sekret\w*|pin|"
+                r"api[_-]?key)(?:\s+[^\s:=,.;]+){0,5}?(?:[*_`]|</?\w+>){0,4}\s*(?:=|(?<!\d):|:(?!\d))(?:[*_`]|</?\w+>){0,4}\s*)"      # „**Hasło:** X”, „<b>Hasło:</b> X”
+                + _NIE_WARTOSC + r"(?(kl)" + _ZDANIE + r"|)(?![A-Z]{2,12}-\d+\b)(?![0-9a-f]{8}-[0-9a-f]{4}-)(\"[^\"]*\"|'[^']*'|\S+)"), r"\1[sekret]"),
     # „login jan / X”, „użytkownik: jan / X”, „user jan/X” — część po ukośniku to hasło
     (re.compile(r"(?i)\b((?:login|loginem|użytkownik|uzytkownik|user(?:name)?)\s*[:=]?\s*\S+?\s*/\s*)(\S+)"), r"\1[sekret]"),
     # bez dwukropka, ZAWSZE (jak 0.25.65): „hasło to/jest/brzmi X”, „hasłem X”, „PIN to/jest X” — wprost zapowiedź wartości;
     # 1.1.0: także z opisem między słowem a „to/jest/brzmi” (do 4 słów: „hasło do Wi-Fi to X”) i bez słów NIE_WARTOSC
-    (re.compile(r"(?i)\b((?:has[łl]o|pin)(?:\s+[^\s:=,.;]+){0,7}?\s+(?:to|jest|brzmi|b[ęe]dzie|by[łl]o)\s+|has[łl]em\s+)(?![:=\[])"
-                + _NIE_WARTOSC + _NIE_ID + r"(\S+)"), r"\1[sekret]"),
+    (re.compile(r"(?i)\b((?:has[łl]o|pin)(?:\s+[^\s:=,.;]+){0,7}?\s+(?:to|jest|brzmi|b[ęe]dzie|by[łl]o)\s+|(?P<hm>has[łl]em)\s+)(?![:=\[])"
+                + _NIE_WARTOSC + _NIE_ID + _NIE_CZAS + r"(?(hm)|" + _ZDANIE + r")(\S+)"), r"\1[sekret]"),
     # 1.1.0: po angielsku, ZAWSZE: „password is X”, „the PIN was X”, „api key is X”, „token: X” (dwukropek łapie reguła wyżej)
     (re.compile(r"(?i)\b((?:password|passwd|passcode|passphrase|pin|token|secret|api[\s_-]?key)(?:\s+[^\s:=,.;]+){0,3}?\s+"
-                r"(?:is|was|=)\s+)(?![:=\[])" + _NIE_WARTOSC + _NIE_ID + r"(\S+)"), r"\1[sekret]"),
+                r"(?:is|was|=)\s+)(?![:=\[])" + _NIE_WARTOSC + _NIE_ID + _NIE_CZAS + _ZDANIE + r"(\S+)"), r"\1[sekret]"),
     # 1.3.0: „klucz to X”, „token jest X”, „klucz do API będzie X” — tylko gdy wartość WYGLĄDA na sekret (cyfra, _, znak
     # spoza liter, wielka litera w środku): „klucz to podstawa sukcesu”, „token to coś, co…” zostają
     (re.compile(r"(?i)\b((?:klucz|token)(?:\s+[^\s:=,.;]+){0,4}?\s+(?:to|jest|b[ęe]dzie|by[łl])\s+)(?![:=\[])"
@@ -90,8 +113,7 @@ _SEKRETY = [
     # zostają; numer sprawy i UUID też (0.25.66, watcher c6113b36 i 95685904)
     (re.compile(r"(?i)\b((?:has[łl]o|has[łl]a|pin|password|passwd|klucz|kluczem|token)\s+(?:[=|–—-]\s+)?)(?![:=\[])(?![|–—-]\s)"   # „Hasło – X”, „| Hasło | X |”
                
-                r"(?![A-Za-z]{2,12}-\d+\b)(?![0-9a-fA-F]{8}-[0-9a-fA-F]{4}-)"
-                r"(?=\S*\d|\S*_|\S*[^\w\s.,;:!?)\]]|\S+?(?-i:[A-Z]))(\S+)"), r"\1[sekret]"),
+                r"(?![A-Za-z]{2,12}-\d+\b)(?![0-9a-fA-F]{8}-[0-9a-fA-F]{4}-)" + _NIE_CZAS + _WYGLADA_BEZ + r"(\S+)"), r"\1[sekret]"),
     # długie ciągi losowe (≥ 32, cyfra i litera) — tylko w polach z treścią; UUID zostaje (to identyfikatory w zdaniu)
     # i nazwa ze słów i liczb („oferta-2026-12-kampania-noworoczna-v2” w adresie albo nazwie pliku) — to nie jest ciąg losowy
     (re.compile(r"\b(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b)" + _NIE_NAZWA +
