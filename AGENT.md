@@ -3277,6 +3277,8 @@ sf-kit --org sf kb edytuj "Słownik pojęć zespołu" --opublikuj               
   archiwum i dokumenty po ważności). Jest = **kod 2, nic nie zapisane**, id istniejącego i gotowe `kb edytuj`.
   Dokumentu, którego Twój klucz nie widzi (ACL tagów), Kit nie złapie. Ta sama kontrola przy `edytuj --tytul`.
 - **Status:** `dodaj` zakłada **szkic**; publikacja tylko jawnie: `--opublikuj` (przy `dodaj` albo `edytuj`).
+  **Szkic (bez `--opublikuj`) widzą dziś wszyscy członkowie Organizacji, także klienci-członkowie** — poufne treści
+  publikuj świadomie albo trzymaj poza Bazą wiedzy, dopóki SF nie ograniczy widoczności szkiców.
 - **Rodzaj:** `--rodzaj` z listy SF (`brochure`, `bulletin`, `price_list`, `faq`, `objection_script`, `tech_spec`,
   `competitor_intel`); Kit domyślnie `tech_spec` (serwer sam dałby `brochure`).
 - **`--sprawa`:** schemat dokumentu KB **nie ma pola sprawy**, więc Kit dopisuje link do sprawy (z `?org=`) na końcu

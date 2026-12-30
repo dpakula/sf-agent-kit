@@ -7219,11 +7219,18 @@ def _kb_po_zapisie(klient: Klient, dokument_id: str, wyslane: dict, *, co: str, 
         print(f"  odczyt po zapisie: {'zgodny z wysłanym' if not zle else 'RÓŻNI SIĘ w polach: ' + ', '.join(zle)}")
         if po.get("status") == "draft":
             print("  status: szkic — opublikujesz przez `sf-kit kb edytuj <id> --opublikuj`")
+            print(f"  uwaga: {UWAGA_SZKIC_KB}")
     if zle:
         print(f"{co}: SF zapisał co innego niż wysłano ({', '.join(zle)}). Sprawdź dokument, zanim na nim oprzesz pracę.",
               file=sys.stderr)
         return 1
     return 0
+
+
+#: SF-782: USUNĄĆ (razem ze zdaniem w AGENT.md §10t „Status” i testem test_kb_szkic_sf782) po wydaniu SF-782 na PROD —
+#: do tego czasu szkic dokumentu KB widzą wszyscy członkowie Organizacji, także klienci-członkowie.
+UWAGA_SZKIC_KB = ("szkic widzą dziś wszyscy członkowie Organizacji, także klienci-członkowie — poufne treści publikuj "
+                  "świadomie albo trzymaj poza Bazą wiedzy, dopóki SF nie ograniczy widoczności szkiców.")
 
 
 def polecenie_kb_dodaj(args) -> int:
