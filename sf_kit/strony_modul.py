@@ -1,5 +1,6 @@
 """Moduł Stron w Kicie — `sf-kit strony …`, etap A: odczyt (ADVERTPR-1435, projekt borysa 36af4dc1).
 
+v1.3.0 (30.12.2026) - APro Agents / ireneusz-localhost · reguła „jeden H1”: stan w manifeście, ślad `wynik.naglowki` w publikacjach
 v1.2.0 (30.12.2026) - APro Agents / ireneusz-localhost · `meta --z`: nieznany klucz/kolumna = odmowa całego pliku, alias `meta.opis`
 v1.1.0 (30.12.2026) - APro Agents / ireneusz-localhost · `meta --z plik`: tytuł i opis wielu podstron z pliku (CSV/JSON)
 v1.0.0 (24.12.2026) - APro Agents / ireneusz-localhost
@@ -265,6 +266,20 @@ def linie_wersji(wersje: list[dict]) -> list[str]:
     return out or ["Brak wersji."]
 
 
+def _skrot_wyniku(wynik) -> str:
+    """` · H1: 3 stron (bez stylu 1) · ostrzeżeń 2` z `wynik` publikacji; pusty napis, gdy nie ma czego pokazać."""
+    w = wynik if isinstance(wynik, dict) else {}
+    nag = [x for x in (w.get("naglowki") or []) if isinstance(x, dict)]
+    ostrz = w.get("ostrzezenia") or []
+    out = ""
+    if nag:
+        bez = sum(1 for x in nag if x.get("wyglad") == "bez_stylu")
+        out += f" · H1: {len(nag)} stron" + (f" (bez stylu {bez})" if bez else "")
+    if ostrz:
+        out += f" · ostrzeżeń {len(ostrz)}"
+    return out
+
+
 def linie_publikacji(publikacje: list[dict]) -> list[str]:
     out = []
     for p in publikacje:
@@ -272,8 +287,60 @@ def linie_publikacji(publikacje: list[dict]) -> list[str]:
                    f"{p.get('zakres') or '':<8} stron {p.get('stron') if p.get('stron') is not None else '?':<4} "
                    f"{p.get('zlecil') or '—':<24}{'  AKTUALNE' if p.get('aktualne') else ''}"
                    f"{'  wycofane ' + _kiedy(p.get('wycofana_at')) if p.get('wycofana_at') else ''}"
-                   f"{'  BŁĄD: ' + str(p.get('blad'))[:80] if p.get('blad') else ''}")
+                   f"{'  BŁĄD: ' + str(p.get('blad'))[:80] if p.get('blad') else ''}"
+                   f"{_skrot_wyniku(p.get('wynik'))}")
+    if any(_skrot_wyniku(p.get("wynik")) for p in publikacje):
+        out.append("Szczegóły (strony z regułą „jeden H1”, ostrzeżenia): sf-kit strony <serwis> publikacje <id>")
     return out or ["Serwis nie ma jeszcze wydań."]
+
+
+def znajdz_publikacje(publikacje: list[dict], wskazanie: str) -> dict:
+    """Wydanie po id albo jego początku (≥ 6 znaków, jak w liście). Kilka trafień albo brak = `ZleWejscie`."""
+    w = (wskazanie or "").strip().lower()
+    if len(w) < 6:
+        raise ZleWejscie("podaj id wydania albo co najmniej 6 jego pierwszych znaków (z `strony <serwis> publikacje`).")
+    trafione = [p for p in publikacje if str(p.get("id") or "").lower().startswith(w)]
+    if not trafione:
+        raise ZleWejscie(f"nie ma wydania „{wskazanie}” na liście publikacji tego serwisu.")
+    if len(trafione) > 1:
+        raise ZleWejscie(f"„{wskazanie}” pasuje do {len(trafione)} wydań — podaj dłuższy początek id.")
+    return trafione[0]
+
+
+_AKCJE_H1 = {"znacznik": "oznaczony data-sf-h1", "awans": "awans", "zdegradowano": "nadmiarowe H1 → H2",
+             "bez_zmian": "bez zmian", "brak_kandydata": "BRAK KANDYDATA na H1"}
+
+
+def linie_publikacji_szczegoly(p: dict) -> list[str]:
+    """Jedno wydanie: ślad reguły „jeden H1” (`wynik.naglowki`) i ostrzeżenia wydania (`wynik.ostrzezenia`)."""
+    w = p.get("wynik") if isinstance(p.get("wynik"), dict) else {}
+    out = linie_publikacji([p])[:1]
+    nag = [x for x in (w.get("naglowki") or []) if isinstance(x, dict)]
+    if nag:
+        out.append(f"Reguła „jeden H1” zmieniła {len(nag)} stron:")
+        for x in nag:
+            akcja = _AKCJE_H1.get(x.get("akcja"), x.get("akcja") or "?")
+            if x.get("akcja") == "awans" and x.get("awans_z"):
+                akcja += f" z {x['awans_z']}"
+            if x.get("zdegradowane"):
+                akcja += f", {x['zdegradowane']}× H1 → H2"
+            wyglad = "wygląd zachowany" if x.get("wyglad") == "zachowany" else (
+                "BEZ STYLU" if x.get("wyglad") == "bez_stylu" else str(x.get("wyglad") or "?"))
+            h1 = str(x.get("h1") or "").strip()
+            po = 0 if x.get("akcja") == "brak_kandydata" else 1
+            out.append(f"  {str(x.get('sciezka') or '?'):<36} H1 {x.get('h1_przed', '?')} → {po} · {akcja} · {wyglad}"
+                       + (f" · „{h1[:60]}”" if h1 else ""))
+            for b in x.get("braki") or []:
+                out.append(f"      brak: {b}")
+    elif "naglowki" not in w:
+        out.append("Reguła „jeden H1”: brak śladu (wyłączona w manifeście tego wydania albo niczego nie zmieniła).")
+    ostrz = w.get("ostrzezenia") or []
+    if ostrz:
+        out.append(f"Ostrzeżenia wydania ({len(ostrz)}):")
+        out.extend(f"  - {o}" for o in ostrz)
+    else:
+        out.append("Ostrzeżenia wydania: brak.")
+    return out
 
 
 def linie_stanu(s: dict | None) -> list[str]:
@@ -302,11 +369,41 @@ def linie_wydania(w: dict) -> list[str]:
     return out
 
 
+#: Klucze `strona.naglowki`, które czyta generator SF (`naglowki.ustawienia`, reguła „jeden H1”).
+KLUCZE_NAGLOWKOW = ("jeden_h1", "awans_z", "podmiana_tekstu", "css")
+
+
+def stan_jeden_h1(strona: dict | None) -> tuple[str, str]:
+    """`(stan, zdanie)` reguły „jeden H1” z `strona` manifestu. Stan: `wlaczona` | `wylaczona` | `zla_wartosc`.
+
+    SF włącza regułę WYŁĄCZNIE przy `strona.naglowki.jeden_h1 is True` (bool) — napis "true", 1 albo literówka
+    w kluczu przechodzą import i po cichu nic nie robią; tu to widać, zanim ktoś uzna, że reguła działa."""
+    cfg = (strona or {}).get("naglowki") if isinstance(strona, dict) else None
+    if cfg is None:
+        return "wylaczona", "wyłączona (brak `strona.naglowki` w manifeście)"
+    if not isinstance(cfg, dict):
+        return "zla_wartosc", (f"ZŁA WARTOŚĆ: `strona.naglowki` to {type(cfg).__name__}, a ma być obiekt — "
+                               f"SF zignoruje regułę")
+    obce = sorted(k for k in cfg if k not in KLUCZE_NAGLOWKOW)
+    uwaga = (f"; nieznane klucze {', '.join(obce)} (SF je pomija — literówka?)" if obce else "")
+    wartosc = cfg.get("jeden_h1")
+    if wartosc is True:
+        awans = cfg.get("awans_z") or ["h2"]
+        return "wlaczona", (f"WŁĄCZONA · awans z {', '.join(map(str, awans)) if isinstance(awans, list) else awans}"
+                            f" · podmiana tekstu {_tak(cfg.get('podmiana_tekstu') is True)}"
+                            f" · CSS ręczny {_tak(isinstance(cfg.get('css'), str))}{uwaga}")
+    if wartosc is None or wartosc is False:
+        return ("zla_wartosc" if obce else "wylaczona"), f"wyłączona (`jeden_h1` {json.dumps(wartosc)}){uwaga}"
+    return "zla_wartosc", (f"ZŁA WARTOŚĆ: `jeden_h1` = {json.dumps(wartosc, ensure_ascii=False)} "
+                           f"({type(wartosc).__name__}) — SF włącza regułę tylko przy true (bool), zignoruje{uwaga}")
+
+
 def linie_manifestu(m: dict) -> list[str]:
     return [f"Manifest v{m.get('wersja')} · git {str(m.get('git_sha') or '—')[:10]} · zaimportowany "
             f"{_kiedy(m.get('zaimportowany_at'))}",
             "  typy stron: " + ", ".join(str(t.get("kod") or t.get("nazwa") or t) for t in m.get("typy_stron") or []),
-            "  typy bloków: " + ", ".join(str(t.get("kod") or t.get("nazwa") or t) for t in m.get("typy_blokow") or [])]
+            "  typy bloków: " + ", ".join(str(t.get("kod") or t.get("nazwa") or t) for t in m.get("typy_blokow") or []),
+            "  jeden H1 (strona.naglowki.jeden_h1): " + stan_jeden_h1(m.get("strona"))[1]]
 
 
 def linie_zgod(z: dict) -> list[str]:

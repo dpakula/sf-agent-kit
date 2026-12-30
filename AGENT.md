@@ -2891,6 +2891,40 @@ Kody wyjścia zapisu:
 - 2: złe argumenty, bez żądania;
 - 3: zmiana JEST, ale czegoś nie potwierdzono (wersja po zapisie, koniec budowy, wpis na sprawie). Powód pada w wyniku.
 
+#### Reguła „jeden H1” w serwisie (`strona.naglowki.jeden_h1`)
+
+Generator SF potrafi wymusić **dokładnie jeden H1 na stronie wydania**. Wybiera najpierw element oznaczony `data-sf-h1`
+w treści, potem pierwszy H1, a jeśli H1 nie ma, awansuje pierwszy H2. Pozostałe H1 zamienia na H2 i zachowuje wygląd
+(dokłada styl z arkuszy strony). Nagłówek i stopka strony są pomijane. Reguła działa tylko w serwisie, którego
+manifest szablonu ma:
+
+```json
+{"strona": {"naglowki": {"jeden_h1": true}}}
+```
+
+Opcjonalnie: `awans_z` (lista poziomów do awansu, domyślnie `["h2"]`), `podmiana_tekstu` (`true` = tekst H1 z pola
+`h1` strony) i `css` (własny arkusz zamiast liczonego). **Wartość musi być `true` (bool).** Napis `"true"` albo
+literówka w kluczu przechodzą import, ale reguła się nie włącza.
+
+**Pole zmienia się w pliku manifestu w repozytorium szablonu, nie w Kicie.** SF nie ma trasy do zmiany go z zewnątrz.
+Po commicie w repo:
+
+```bash
+sf-kit --org moja-org strony moj-serwis manifest                       # jeden H1: wyłączona / WŁĄCZONA / ZŁA WARTOŚĆ
+sf-kit --org moja-org strony moj-serwis manifest-import --sucho --sprawa ABC-77   # stan teraz + jak cofnąć
+sf-kit --org moja-org strony moj-serwis manifest-import --notatka "jeden H1" --sprawa ABC-77
+sf-kit --org moja-org strony moj-serwis wydaj --sprawa ABC-77          # reguła działa od następnego wydania
+sf-kit --org moja-org strony moj-serwis publikacje                     # przy wydaniu: „H1: 6 stron”, „ostrzeżeń 1”
+sf-kit --org moja-org strony moj-serwis publikacje 4f2a9c01            # które strony, co zmieniono, czy z wyglądem
+```
+
+- **Import na sucho w SF nie istnieje.** `--sucho` pokazuje stan reguły w obecnym manifeście i polecenie cofnięcia.
+  Nowy stan widać dopiero po imporcie: Kit wypisuje „jeden H1 po zmianie”.
+- **Ślad wydania** (`wynik.naglowki`) obejmuje tylko strony, które reguła zmieniła. `BEZ STYLU` znaczy, że znaczniki
+  zmieniono, ale styl wyglądu nie powstał. Taka strona trafia też do ostrzeżeń wydania z powodem.
+- **Cofnięcie:** `manifest-aktywuj <manifest_id sprzed importu> --sprawa …` i kolejne wydanie. Identyfikator podaje
+  Kit przy imporcie.
+
 ---
 
 #### Okno zgód w nowym serwisie: `sf-kit zgody-zaloz` (zmiana na żywej stronie — wymaga akceptu)

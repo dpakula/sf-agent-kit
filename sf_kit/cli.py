@@ -7697,6 +7697,10 @@ def polecenie_strony(args) -> int:
             return _wynik(dane, sm.linie_tresci(dane or {}, p) if akcja == "tresc" else sm.linie_wersji(dane or []))
         pod = "zgody/statystyki" if args.statystyki else sm.AKCJE[akcja][0]
         dane = klient.odczyt_serwisu(sid, pod)
+        if akcja == "publikacje" and args.cel:
+            # ADVERTPR-1762: jedno wydanie — ślad reguły „jeden H1” (`wynik.naglowki`) i ostrzeżenia wydania.
+            p = sm.znajdz_publikacje(dane or [], args.cel)
+            return _wynik(p, sm.linie_publikacji_szczegoly(p))
         rysuj = {"publikacje": sm.linie_publikacji, "stan": sm.linie_stanu, "wydanie": sm.linie_wydania,
                  "manifest": sm.linie_manifestu, "zgody": sm.linie_zgod, "analityka": sm.linie_analityki}
         if args.statystyki or akcja == "nawigacja":
@@ -8100,7 +8104,14 @@ def _strony_ustawienia(klient, org, s: dict, akcja: str, args, sprawa: dict) -> 
         return 2
     pola = sorted((cialo or {}).keys()) or sorted((zapytanie or {}).keys())
     print(f"{slug}: {akcja} ({metoda} …/{trasa}) · pola: {', '.join(pola) or '—'}\n  Kiedy działa: {kiedy}.")
+    manifestowa = akcja in ("manifest-import", "manifest-aktywuj")
+    if manifestowa:
+        print(f"  jeden H1 teraz: {sm.stan_jeden_h1(przed.get('strona'))[1]}")
     if getattr(args, "sucho", False):
+        if akcja == "manifest-import":
+            # SF nie ma importu na sucho: nowy manifest (i stan reguł z repo szablonu) widać dopiero po imporcie.
+            print("  SF nie sprawdza importu na sucho — nowy stan zobaczysz po imporcie; cofnięcie: "
+                  + sm.jak_cofnac(akcja, org=org.slug, slug=slug, przed=przed, plik_cofniecia=None))
         print("Na sucho — nic nie zapisałem, nic nie dopisałem do sprawy.")
         print(json.dumps({"cialo": cialo, "zapytanie": zapytanie}, ensure_ascii=False, indent=2, default=str))
         return 0
@@ -8127,6 +8138,10 @@ def _strony_ustawienia(klient, org, s: dict, akcja: str, args, sprawa: dict) -> 
         return 1
     po = klient.odczyt_serwisu(sid, trasa_przed) or {}
     print(f"✓ Zapisane. Po zmianie: {json.dumps(po, ensure_ascii=False, default=str)[:300]}")
+    if manifestowa:
+        stan_po, zdanie_po = sm.stan_jeden_h1(po.get("strona"))
+        print(f"  jeden H1 po zmianie: {zdanie_po}" + (" — popraw manifest w repo szablonu i zaimportuj ponownie"
+                                                        if stan_po == "zla_wartosc" else ""))
     cofniecie = sm.jak_cofnac(akcja, org=org.slug, slug=slug, przed=przed,
                               plik_cofniecia=str(plik_cofniecia) if plik_cofniecia else None)
     print(f"Jak cofnąć: {cofniecie}")
@@ -10495,7 +10510,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                          "--z, zgody-consent-mode <tryb>, analityka --z, nawigacja --z, manifest-import, "
                          "manifest-aktywuj <id>")
     st.add_argument("cel", nargs="?", default=None, help="podstrona (ścieżka /blog/, slug albo id); przy przywroc-wydanie "
-                                                         "— id wydania")
+                                                         "— id wydania; przy publikacje — id wydania (szczegóły: "
+                                                         "ślad reguły „jeden H1”, ostrzeżenia)")
     st.add_argument("--statystyki", action="store_true", help="z akcją zgody: statystyki zgód")
     st.add_argument("--z", default=None, metavar="PLIK", help="[redaktor] tresc: bloki z pliku jako NOWA wersja robocza; "
                                                              "[redaktor] meta: tytuły/opisy wielu podstron z CSV/JSON "
