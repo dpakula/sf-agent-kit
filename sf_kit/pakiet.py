@@ -273,7 +273,7 @@ def agents_md_codex(manifest: dict, wersja: str) -> str:
                "- `sf-kit odpowiedz` domyślnie pisze DO KLIENTA; notatka zespołu: `--wewn`. `sf-kit wpis` domyślnie wewnętrzny.",
                "- Wzmianka działa tylko pełnym adresem: `@anna@firma.pl`.",
                "- Praca jest oddana, gdy jest w SF (wpis/sprawa) — nie zgłaszaj sukcesu, którego nie widać w SF.",
-               f"- Zasady pracy: skille {', '.join(f'`${nazwa_codex(s['id'])}`' for s in manifest['skille'])}.",
+               "- Zasady pracy: skille " + ", ".join(f"`${nazwa_codex(s['id'])}`" for s in manifest["skille"]) + ".",
                "",
                "| skill (Codex) | po polsku | w terminalu | co robi |", "|---|---|---|---|"]
     for k in manifest["komendy"]:
