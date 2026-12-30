@@ -282,6 +282,8 @@ Treść: `--tresc "tekst"` albo `--opis plik.md` (`-` = stdin). Kody wyjścia: `
 
 Zgłoś problem wpisem na sprawie, przy której pracujesz. Gdy klucz jeszcze nie działa, wskaż użytkownikowi formularz pomocy: **https://sales-forge.pl/pomoc** (bez logowania; odpowiedź przychodzi na podany adres). Uprawnienia nadaje i klucze wystawia **administrator SalesForge** — do niego kieruj prośby o dostęp.
 
+Kod 2 z komunikatem „… podane dwa razy z różnymi wartościami” = ta sama opcja w poleceniu dwa razy, z różnymi wartościami; Kit nic nie wykonał. Popraw wywołanie albo skrót: `sf-kit pomoc "Powtórzona opcja"`.
+
 Poza tym plikiem jest katalog [`uruchamianie/`](uruchamianie/README.md) — gotowce na uruchomienie workera w tle.
 
 ---
@@ -970,6 +972,26 @@ sf-kit odbierz zadanie-abc-20260915
 sf-kit status --kolejka           # kim jestem + kolejka floty (do 0.17: samo `status`)
 ```
 
+#### Jedna praca = jedno zadanie: zlecenie i doręczenie bez dubla
+
+Zadanie na daną pracę powstaje **raz**. Dubel robi się wtedy, gdy tę samą pracę zlecasz `sf-kit zlec`, a potem
+doręczasz wykonawcy drugim kanałem, który sam zakłada zadanie (np. skrypt startu pracy Twojej floty). Na sprawie
+stoją wtedy dwa zadania. Jedno wisi w kolejce, a raport zamyka tylko drugie.
+
+| stan wykonawcy | jak zlecić |
+|---|---|
+| bezczynny | **jeden** kanał: `zlec --dostarcz` albo skrypt startu floty (nie oba) |
+| w trakcie innej pracy | samo `zlec` (zadanie czeka w kolejce) albo doręczenie, które **wskazuje istniejące** zadanie (`external_id` albo id) zamiast zakładać nowe |
+
+- Narzędzie doręczenia może podpiąć istniejące zadanie samo, ale bezpiecznie tylko przy **identycznym** `external_id`.
+  Przy kilku pasujących zadaniach albo zadaniu starszym niż 3 dni wskaż je jawnie. Zgadnięte podpięcie zamyka nie to zadanie.
+- Przed zleceniem sprawdź, co już stoi na sprawie:
+
+```bash
+sf-kit zadania ABC-12 --agent-slug agent-wykonawca --status queued,in_progress   # jest otwarte? nie zlecaj drugiego
+sf-kit zlec --tytul "…" --agent-slug agent-wykonawca --sprawa ABC-12 --opis zadanie.md --szacunek-h 2 --dostarcz
+```
+
 **Ekran statusu (od 0.18).** `sf-kit status [--kto <osoba>|<agent>]` (alias `postac`) rysuje
 cztery paski jednej szerokości — ✦ MANA, ↯ ENERGIA, 🔥 PRESJA, ♥ ZDROWIE — w procentach, z tendencją HP i zapasem
 limitów 5h/7d jako glifami, a pod spodem przy każdym parametrze: składowe (co ile zabrało), od kiedy tak jest
@@ -1366,7 +1388,14 @@ nikt poza wskazanymi linkiem tego nie zobaczy.
 
 `--org` jest opcją globalną — stoi **przed** nazwą polecenia. Zapis bez jawnej Organizacji (`--org` albo link z `?org=`) Kit odrzuca z instrukcją. Szczegóły i scenariusze: sekcja 9a.
 
-**Powtórzona opcja (wydanie po 0.25.77):** opcja z listą (`--zalacz`, `--obserwujacy`, `--odebrane`, `--dodaj`…) podana kilka razy dokłada wartości: `--odebrane a --odebrane b` potwierdza obie wiadomości. Opcja z jedną wartością (`--org`, `--do` bloku, `--tag` kroku, `--tresc`…) podana drugi raz z **inną** wartością to błąd użycia (kod 2): Kit nic nie wykonuje, zamiast po cichu wziąć ostatnią. Stały skrót z `--org a`, do którego dopisujesz `--org b`, przestaje więc działać. Popraw skrót. Ta sama wartość podana dwa razy przechodzi.
+#### Powtórzona opcja: lista dokłada, jedna wartość podana dwa razy = kod 2 (wydanie po 0.25.77)
+
+Opcja z listą (`--zalacz`, `--obserwujacy`, `--odebrane`, `--dodaj`…) podana kilka razy dokłada wartości: `--odebrane a --odebrane b` potwierdza obie wiadomości. Opcja z jedną wartością (`--org`, `--do` bloku, `--tag` kroku, `--tresc`…) podana drugi raz z **inną** wartością to błąd użycia (kod 2): Kit nic nie wykonuje, zamiast po cichu wziąć ostatnią. Stały skrót z `--org a`, do którego dopisujesz `--org b`, przestaje więc działać. Popraw skrót. Ta sama wartość podana dwa razy przechodzi.
+
+```bash
+sf-kit inbox --odebrane 8ad50191 --odebrane 3f2c11aa      # obie wiadomości potwierdzone
+sf-kit --org moja-org --org inna-org tasks                # kod 2: „--org podane dwa razy z różnymi wartościami…”
+```
 
 #### `sf-kit inbox` — moje wiadomości (v0.5.1)
 
@@ -3061,6 +3090,27 @@ sf-kit --org sf kb edytuj "Słownik pojęć zespołu" --opublikuj               
 - Nie ma (świadomie): usuwania dokumentu, reindeksu, tagów i ACL — to panel Bazy wiedzy.
 - Kody: 0 zapisane / bez zmian / `--sucho`, 1 SF odmówił, brak dokumentu albo rozjazd po zapisie, 2 złe argumenty,
   dubel tytułu albo niejednoznaczne wskazanie.
+
+
+#### Zapis automatyczny: delty wiedzy z raportów
+
+Gdy skrypt (nie człowiek) zbiera z raportów agentów sekcje „Knowledge delta” i zapisuje je przez `kb dodaj|edytuj`,
+obowiązują te zasady:
+
+- **Tylko Organizacje wewnętrzne zespołu** (np. `moja-org`). Delta o projekcie klienta nie idzie do jego Bazy wiedzy
+  automatem: trafia do koordynatora jako propozycja do decyzji.
+- **Duża zmiana = bez zapisu.** Automat poprawia istniejące dokumenty w małej skali. Jeśli w jednym przebiegu wychodzi
+  choćby jeden NOWY dokument (POST) albo więcej niż 40 poprawek (PATCH), nie zapisuje nic i oddaje listę człowiekowi.
+  Zawsze najpierw `--sucho`.
+- **Agent pisze deltę bez danych osobowych** (imiona klientów, adresy, telefony) i, gdy projekt jest klienta, **bez
+  topologii infrastruktury** (hosty, adresy IP, ścieżki na serwerach, nazwy kont). Delta ma nieść wzorzec albo pułapkę,
+  a nie mapę cudzego systemu.
+
+```text
+## Knowledge delta
+- [pitfall] opcja jednowartościowa podana drugi raz z inną wartością = kod 2; popraw skrót, nie dopisuj drugiej
+- [pattern] przed `zlec` sprawdź `sf-kit zadania <sprawa> --status queued,in_progress`
+```
 
 ### 11. Ograniczenia wersji 0.11
 
