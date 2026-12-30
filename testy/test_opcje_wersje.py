@@ -20,6 +20,8 @@ import json
 import os
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -183,7 +185,26 @@ class TestSkadMapa(unittest.TestCase):
     def test_zla_tresc_bez_pamieci_mapa_z_paczki(self):
         m = ow.mapa_najnowsza(teraz=5.0, pobierz=mock.Mock(return_value="<html>nie ta strona</html>"))
         self.assertEqual(m["wersja"], json.loads(ow.PLIK.read_text())["wersja"])
-        self.assertFalse(self.pamiec.exists())
+        self.assertNotIn("_pobrano", json.loads(self.pamiec.read_text()), "zła treść to nie udane pobranie")
+
+    def test_po_bledzie_sieci_przerwa_a_potem_kolejna_proba(self):
+        pobierz = mock.Mock(side_effect=OSError("brak sieci"))
+        t0 = 10 * ow.WAZNOSC_S
+        for t in (t0, t0 + 1, t0 + ow.PRZERWA_PO_BLEDZIE_S - 1):
+            self.assertTrue(ow.mapa_najnowsza(teraz=t, pobierz=pobierz)["polecenia"])
+        self.assertEqual(pobierz.call_count, 1)
+        ow.mapa_najnowsza(teraz=t0 + ow.PRZERWA_PO_BLEDZIE_S + 1, pobierz=pobierz)
+        self.assertEqual(pobierz.call_count, 2)
+
+    def test_limit_obejmuje_cale_pobranie(self):
+        koniec = threading.Event()
+        self.addCleanup(koniec.set)
+        with mock.patch.object(ow, "LIMIT_S", 0.2), \
+                mock.patch.object(ow.urllib.request, "urlopen", side_effect=lambda *a, **k: koniec.wait(5)):
+            start = time.monotonic()
+            with self.assertRaises(TimeoutError):
+                ow._pobierz("http://przyklad.invalid/")
+        self.assertLess(time.monotonic() - start, 2)
 
 
 class TestIntegracja(unittest.TestCase):

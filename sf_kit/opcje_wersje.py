@@ -30,6 +30,7 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -38,6 +39,7 @@ PLIK = Path(__file__).with_name("opcje_wersje.json")
 ADRES = "https://raw.githubusercontent.com/dpakula/sf-agent-kit/main/sf_kit/opcje_wersje.json"
 LIMIT_S = 3
 WAZNOSC_S = 24 * 3600
+PRZERWA_PO_BLEDZIE_S = 600   # bez sieci nie czekamy LIMIT_S przy każdym kolejnym błędzie użycia
 PLIK_PAMIECI = "opcje-wersje.json"
 
 
@@ -112,6 +114,8 @@ def mapa_najnowsza(*, teraz: float | None = None, pobierz=None) -> dict | None:
     zapamietana = _wczytaj(pamiec) if pamiec else None
     if zapamietana and teraz - float(zapamietana.get("_pobrano", 0)) < WAZNOSC_S:
         return zapamietana
+    if zapamietana and 0 <= teraz - float(zapamietana.get("_proba", 0)) < PRZERWA_PO_BLEDZIE_S:
+        return zapamietana
     pobrana = None
     try:
         tresc = (pobierz or _pobierz)(ADRES)
@@ -120,20 +124,35 @@ def mapa_najnowsza(*, teraz: float | None = None, pobierz=None) -> dict | None:
             pobrana = dane
     except Exception:  # noqa: BLE001 — sieć, timeout, zła treść: podpowiedź jest dodatkiem, nie warunkiem
         pobrana = None
-    if pobrana is not None:
-        if pamiec:
-            try:
-                pamiec.parent.mkdir(parents=True, exist_ok=True)
-                pamiec.write_text(json.dumps({**pobrana, "_pobrano": teraz}, ensure_ascii=False), encoding="utf-8")
-            except OSError:
-                pass
-        return pobrana
-    return zapamietana or _wczytaj(PLIK)
+    wynik = pobrana or zapamietana or _wczytaj(PLIK)
+    if pamiec and wynik:
+        znacznik = {"_pobrano": teraz} if pobrana else {"_proba": teraz}
+        try:
+            pamiec.parent.mkdir(parents=True, exist_ok=True)
+            pamiec.write_text(json.dumps({**wynik, **znacznik}, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass
+    return wynik
 
 
 def _pobierz(adres: str) -> str:
-    with urllib.request.urlopen(adres, timeout=LIMIT_S) as odp:
-        return odp.read(2_000_000).decode("utf-8")
+    """Treść spod adresu w LIMIT_S łącznie. `timeout` urllib liczy się na operację gniazda (i nie obejmuje DNS), więc
+    sącząca się odpowiedź trzymała błąd użycia kilkanaście sekund — całość pilnuje wątek w tle."""
+    wynik: list[str] = []
+
+    def _czytaj() -> None:
+        try:
+            with urllib.request.urlopen(adres, timeout=LIMIT_S) as odp:
+                wynik.append(odp.read(2_000_000).decode("utf-8"))
+        except Exception:  # noqa: BLE001 — brak wyniku = TimeoutError niżej
+            pass
+
+    watek = threading.Thread(target=_czytaj, daemon=True)
+    watek.start()
+    watek.join(LIMIT_S)
+    if not wynik:
+        raise TimeoutError(f"mapa opcji: brak odpowiedzi w {LIMIT_S} s")
+    return wynik[0]
 
 
 # ── podpowiedź ───────────────────────────────────────────────────────────────────────────────────────────────────
