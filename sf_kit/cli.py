@@ -9202,6 +9202,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                          "bez flagi Kit niczego nie zapisuje z samej treści")
     wp.add_argument("--obietnica-do", dest="obietnica_do", metavar="DATA",
                     help="bramka obietnic (SF-7): w wiadomości jest nasza obietnica, a w treści brak daty — Kit założy zadanie-bramkę z tym terminem (2026-10-02, \"2026-10-02 14:00\", dziś, jutro; sam dzień = 16:00)")
+    wp.add_argument("--mimo-sekretu", action="store_true", dest="mimo_sekretu",
+                    help="sekret w treści (hasło, klucz, token): do klienta Kit NIE wysyła bez tej flagi; wewnętrznie tylko ostrzega")
     wp.add_argument("--bez-obietnicy", action="store_true", dest="bez_obietnicy",
                     help="bramka obietnic (SF-7): w tej wiadomości NIE ma naszej obietnicy — ostrzeżenie było fałszywym alarmem; Kit zapisze to w śladzie bramki i nie założy zadania-bramki")
     wp.add_argument("--widocznosc", choices=["internal", "external", "konsola", "team"], default="internal",
@@ -9246,6 +9248,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                     help="sitrep (stan) albo sesja (zamknięcie sesji: + bloki ```decyzja z opcjami, SF-188)")
     rp.add_argument("--obietnica-do", dest="obietnica_do", metavar="DATA",
                     help="bramka obietnic (SF-7): w wiadomości jest nasza obietnica, a w treści brak daty — Kit założy zadanie-bramkę z tym terminem (2026-10-02, \"2026-10-02 14:00\", dziś, jutro; sam dzień = 16:00)")
+    rp.add_argument("--mimo-sekretu", action="store_true", dest="mimo_sekretu",
+                    help="sekret w treści (hasło, klucz, token): do klienta Kit NIE wysyła bez tej flagi; wewnętrznie tylko ostrzega")
     rp.add_argument("--bez-obietnicy", action="store_true", dest="bez_obietnicy",
                     help="bramka obietnic (SF-7): w tej wiadomości NIE ma naszej obietnicy — ostrzeżenie było fałszywym alarmem; Kit zapisze to w śladzie bramki i nie założy zadania-bramki")
     rp.add_argument("--widocznosc", choices=["internal", "external"], default="internal",
@@ -9258,6 +9262,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     wv = pod.add_parser("wpis-widocznosc", help="[agent] zmień poziom widoczności wpisu po fakcie (SF-449)")
     wv.add_argument("sprawa", help="numer, uuid albo link z ?org=…")
     wv.add_argument("wpis", help="id wpisu (z `id wpisu:` po `sf-kit wpis`) albo id wiersza osi")
+    wv.add_argument("--mimo-sekretu", action="store_true", dest="mimo_sekretu",
+                    help="sekret w treści (hasło, klucz, token): do klienta Kit NIE wysyła bez tej flagi; wewnętrznie tylko ostrzega")
     wv.add_argument("poziom", choices=["public", "external", "internal", "team", "konsola"],
                     help="public/external = wpis zobaczy klient: Kit najpierw sprawdza formę jego treści wobec profilu "
                          "komunikacji („odmów” = poziom bez zmiany, kod 4, SF-622)")
@@ -9346,6 +9352,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     od.add_argument("--tresc", default=None, metavar="TEKST|PLIK|-", help="treść odpowiedzi wprost")
     od.add_argument("--obietnica-do", dest="obietnica_do", metavar="DATA",
                     help="bramka obietnic (SF-7): w wiadomości jest nasza obietnica, a w treści brak daty — Kit założy zadanie-bramkę z tym terminem (2026-10-02, \"2026-10-02 14:00\", dziś, jutro; sam dzień = 16:00)")
+    od.add_argument("--mimo-sekretu", action="store_true", dest="mimo_sekretu",
+                    help="sekret w treści (hasło, klucz, token): do klienta Kit NIE wysyła bez tej flagi; wewnętrznie tylko ostrzega")
     od.add_argument("--bez-obietnicy", action="store_true", dest="bez_obietnicy",
                     help="bramka obietnic (SF-7): w tej wiadomości NIE ma naszej obietnicy — ostrzeżenie było fałszywym alarmem; Kit zapisze to w śladzie bramki i nie założy zadania-bramki")
     od.add_argument("--wewn", action="store_true",
@@ -9794,6 +9802,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     pq.add_argument("--wyslij", action="store_true", help="po zapisie wyślij (skrzynka bez wymogu akceptu)")
     pq.add_argument("--obietnica-do", dest="obietnica_do", metavar="DATA",
                     help="bramka obietnic (SF-7): w wiadomości jest nasza obietnica, a w treści brak daty — Kit założy zadanie-bramkę z tym terminem (2026-10-02, \"2026-10-02 14:00\", dziś, jutro; sam dzień = 16:00)")
+    pq.add_argument("--mimo-sekretu", action="store_true", dest="mimo_sekretu",
+                    help="sekret w treści (hasło, klucz, token): do klienta Kit NIE wysyła bez tej flagi; wewnętrznie tylko ostrzega")
     pq.add_argument("--bez-obietnicy", action="store_true", dest="bez_obietnicy",
                     help="bramka obietnic (SF-7): w mailu NIE ma naszej obietnicy — ostrzeżenie było fałszywym alarmem")
     pq.add_argument("--json", action="store_true", help="wynik JSON na stdout")
@@ -10240,6 +10250,8 @@ def _wykonaj(parser: argparse.ArgumentParser, argv: list[str] | None) -> int:
 def _wykonaj_z_limitem(args, argv: list[str] | None) -> int:
     magazyn_klucza.ustaw_agenta(getattr(args, "agent", None))
     bramka_wyjscia.OPCJE["bez_obietnicy"] = bool(getattr(args, "bez_obietnicy", False))   # SF-7 E2 (0.25.59)
+    from . import sekrety as _sekrety
+    _sekrety.OPCJE["mimo_sekretu"] = bool(getattr(args, "mimo_sekretu", False))            # sekret w treści (po 0.25.77)
     bramka_wyjscia.OPCJE["obietnica_do"] = None
     if getattr(args, "obietnica_do", None):                                                # SF-7 (0.25.60)
         if bramka_wyjscia.OPCJE["bez_obietnicy"]:
@@ -10309,8 +10321,12 @@ def _klucz_po_cichu() -> str | None:
 
 def _uruchom(args) -> int:
     flow.rozwin_link_numeru(args)
+    from .sekrety import SekretWTresci
     try:
         return args.funkcja(args)
+    except SekretWTresci as blad:                     # treść do klienta z sekretem — nic nie wysłano
+        print(str(blad), file=sys.stderr)
+        return 2
     except magazyn_klucza.WieluAgentow as blad:
         # Nie wybieramy „któregoś": pisanie do cudzej Organizacji cudzym kluczem jest błędem,
         # którego nie widać ani w wyniku, ani w logu.

@@ -8,6 +8,11 @@ v1.1.0 (30.12.2026) - APro Agents / ireneusz-localhost · reguły przeniesione z
 
 Kit NIE zmienia treści wpisów wysyłanych do SF — to treść, którą człowiek albo agent świadomie wysyła. Maskujemy lokalne
 zapisy Kita, które mogłyby utrwalić sekret bez woli autora (ślad bramki, dziennik audytu).
+
+v1.2.0 (30.12.2026): `sprawdz_przed_wysylka` — treść wpisu, która wygląda na sekret (te same reguły co `maskuj`):
+  * wewnętrzna (zespół) → ostrzeżenie na stderr z fragmentem już zamaskowanym, wpis wychodzi;
+  * do klienta (`external`/`public`, poczta) → STOP przed wysłaniem (`SekretWTresci`, kod 2): wiadomości do klienta nie
+    da się cofnąć. Świadomie: `--mimo-sekretu` (`OPCJE["mimo_sekretu"]`) — wtedy samo ostrzeżenie.
 """
 from __future__ import annotations
 
@@ -73,3 +78,43 @@ def maskuj(tekst):
     for wzorzec, zamiana in _SEKRETY:
         tekst = wzorzec.sub(zamiana, tekst)
     return tekst
+
+
+#: Opcje bieżącego polecenia (CLI ustawia po parsowaniu argumentów; jeden proces = jedno polecenie).
+OPCJE: dict = {"mimo_sekretu": False}
+WYJSCIA_DO_KLIENTA = ("external", "public")
+
+
+class SekretWTresci(Exception):
+    """Treść do klienta wygląda na sekret — nic nie wysłano (CLI: kod 2)."""
+
+
+def fragmenty_z_sekretem(tresc: str, ile: int = 3) -> list[str]:
+    """Linie treści, w których `maskuj` coś ukrył — w postaci JUŻ zamaskowanej (komunikat nie powtarza sekretu)."""
+    wynik = []
+    for linia in (tresc or "").splitlines():
+        m = maskuj(linia)
+        if m != linia:
+            wynik.append(" ".join(m.split())[:160])
+            if len(wynik) >= ile:
+                break
+    return wynik
+
+
+def sprawdz_przed_wysylka(tresc: str | None, widocznosc: str, rodzaj: str = "wpis", wypisz=None) -> list[str]:
+    """Fragmenty z sekretem (zamaskowane); pusta lista = czysto. Do klienta bez `--mimo-sekretu` → `SekretWTresci`."""
+    import sys as _sys
+    fragmenty = fragmenty_z_sekretem(tresc or "")
+    if not fragmenty:
+        return []
+    wypisz = wypisz or (lambda t: print(t, file=_sys.stderr))
+    lista = "\n".join(f"  · {f}" for f in fragmenty)
+    if widocznosc in WYJSCIA_DO_KLIENTA and not OPCJE.get("mimo_sekretu"):
+        raise SekretWTresci(f"NIC NIE WYSŁAŁEM: {rodzaj} do klienta wygląda, jakby zawierał sekret (hasło, klucz, token):\n"
+                            f"{lista}\nUsuń go z treści (sekret przekaż kanałem do tego przeznaczonym). Jeśli to nie sekret "
+                            f"albo wysyłasz go świadomie: powtórz z `--mimo-sekretu`.")
+    wypisz(f"UWAGA: {rodzaj} wygląda, jakby zawierał sekret (hasło, klucz, token) — wysyłam, bo "
+           f"{'użyto --mimo-sekretu' if widocznosc in WYJSCIA_DO_KLIENTA else 'to wpis wewnętrzny'}; wpisy w SF zostają "
+           f"na stałe:\n{lista}")
+    return fragmenty
+

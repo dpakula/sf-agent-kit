@@ -295,7 +295,10 @@ class Klient:
         self.slad_czasu: str | None = _os.environ.get("SF_KIT_SLAD_CZASU") or None
 
     def _przed_wyjsciem(self, rodzaj: str, ticket_id: str, tresc: str | None, widocznosc: str) -> None:
-        """SF-7 E2 (0.25.59): ostrzeżenie przed wysłaniem do kontrahenta. Lokalnie, bez SF; każdy błąd = linia na stderr."""
+        """SF-7 E2 (0.25.59): ostrzeżenie przed wysłaniem do kontrahenta. Lokalnie, bez SF; każdy błąd = linia na stderr.
+        Po 0.25.77: najpierw sekret w treści (każda widoczność) — do klienta bez `--mimo-sekretu` = `SekretWTresci`."""
+        from .sekrety import sprawdz_przed_wysylka
+        sprawdz_przed_wysylka(tresc, widocznosc, rodzaj)
         if self.bramka is None or widocznosc not in ("external", "public") or not tresc:
             return
         try:

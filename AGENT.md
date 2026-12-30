@@ -3531,6 +3531,12 @@ obietnicy człowieka kopia dla koordynatora (Q4). **Bramka niczego nie blokuje**
 - **W tle:** numer wpisu wypisuje się od razu, bramka pracuje w tle; przy końcu polecenia Kit czeka na nią najwyżej 5 s.
 - Błąd bramki nigdy nie przerywa wysyłki: wpis jest wysłany, Kit tylko ostrzega.
 
+**Sekret w treści (po 0.25.77).** Przed wysłaniem wpisu, odpowiedzi, raportu albo maila Kit sprawdza, czy treść nie
+wygląda na sekret (hasło, klucz, token; te same reguły co maskowanie śladu). Treść do klienta (`external`/`public`,
+poczta) z czymś takim **nie wychodzi**: kod 2, a komunikat pokazuje fragment już zamaskowany. Sekret przekaż kanałem do
+tego przeznaczonym, a gdy to fałszywy alarm albo wysyłasz świadomie, powtórz z `--mimo-sekretu`. Wpis wewnętrzny
+wychodzi, ale z ostrzeżeniem, bo wpisy w SF zostają na stałe.
+
 ### 10q. Wydania Kita: dziennik i zgoda na wydanie — `sf-kit wydania` (0.25.53)
 
 Dla organizacji, która WYDAJE Kita (zwykły użytkownik tego nie potrzebuje).
