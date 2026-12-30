@@ -1,5 +1,6 @@
 """Kontekst sprawy dla wykonawcy — pliki do `inbox/<external_id>/` i blok w prompcie (SF-38).
 
+v1.2.0 (30.12.2026) - APro Agents / ireneusz-localhost · ogon dziennika od `w_oknie` z licznika SF (bez zgadywania od 1800)
 v1.1.0 (25.12.2026) - APro Agents / ireneusz-localhost
   1.1.0 — SF-755: karta z OKNEM ostatnich wpisów (kontrakt A, `karta(…, ostatnie=)`), pliki przez
           `GET …/zalaczniki`, gdy okno nie obejmuje całej sprawy; dziennik dociągany tylko przy pełnej karcie.
@@ -101,33 +102,49 @@ def _ogon_dziennika(klient, ticket_id: str, ile: int) -> list[dict] | None:
     sprawie > 200 wpisów (watcher baf41a02), więc jej nie używamy. Ogon = `offset = max(0, min(razem, 2000) − 200)`,
     `limit = 200`, z tego ostatnie `ile`. Pusta strona (okno krótsze przez ukryte wpisy) → cofamy się po 200, najwyżej
     `KROKOW_OGONA` razy. Dwa żądania (licznik + strona) na typowej sprawie. Pełna strona przed `razem` (okno dłuższe niż
-    2000 przez doklejone bloki) = kolejne strony do przodu, aż do niepełnej (po 0.25.78, ADVERTPR-1601)."""
+    2000 przez doklejone bloki) = kolejne strony do przodu, aż do niepełnej (po 0.25.78, ADVERTPR-1601).
+
+    Po 0.25.78 (propozycja watchera z bramki 5719c953): SF podaje w liczniku `w_oknie` — DOKŁADNĄ liczbę pozycji, które
+    da się stronicować (sonda PROD 30.12: 1601 `razem` 3062 → `w_oknie` 2015, 1420 8848 → 2031; sprawa nieobcięta:
+    `w_oknie` = `razem`). Wtedy strona od `w_oknie − 200` jest od razu ogonem: jedno żądanie strony zamiast zgadywania
+    od 1800 i doczytywania. Zgadywanie zostaje zapasem dla SF bez pola; cofanie (pusta strona) i doczytywanie (pełna
+    strona przed `razem`) zostają jako siatka na zmianę okna między licznikiem a stroną."""
     krok = WPISOW_W_KARCIE
     ile = max(1, min(int(ile), krok))
     try:
-        razem = (klient.wpisy_sprawy(ticket_id, limit=1, offset=0) or {}).get("razem")
+        licznik = klient.wpisy_sprawy(ticket_id, limit=1, offset=0) or {}
+        razem = licznik.get("razem")
         if not isinstance(razem, int):
             return None
         if razem <= 0:
             return []
-        offset = max(0, min(razem, SUFIT_DZIENNIKA) - krok)
+        w_oknie = licznik.get("w_oknie")
+        if isinstance(w_oknie, int) and not isinstance(w_oknie, bool) and 0 < w_oknie <= razem:
+            offset = max(0, w_oknie - krok)
+        else:
+            offset = max(0, min(razem, SUFIT_DZIENNIKA) - krok)
 
-        def _strona(od: int) -> tuple[list[dict], int]:
+        def _strona(od: int) -> tuple[list[dict], int, int]:
+            """(pozycje bez grup, ile surowych, koniec okna): koniec = świeże `w_oknie` z TEJ odpowiedzi, inaczej `razem`."""
             odp = klient.wpisy_sprawy(ticket_id, limit=krok, offset=od) or {}
             surowe = odp.get("pozycje") or []
-            return [p for p in surowe if isinstance(p, dict) and p.get("typ") != "grupa"], len(surowe)
+            koniec = odp.get("w_oknie")
+            if not (isinstance(koniec, int) and not isinstance(koniec, bool) and 0 < koniec <= razem):
+                koniec = razem
+            return [p for p in surowe if isinstance(p, dict) and p.get("typ") != "grupa"], len(surowe), koniec
 
         for _ in range(KROKOW_OGONA):
-            pozycje, ile_surowych = _strona(offset)
+            pozycje, ile_surowych, koniec = _strona(offset)
             if pozycje:
                 # Po 0.25.78 (ADVERTPR-1601, 30.12: --ostatnie kończyło się na 16:05, werdykt z 16:23 tylko w --wszystkie):
                 # okno SF bywa DŁUŻSZE niż 2000 (pozycje = wpisy + doklejone bloki: sonda 1601 = 2009), więc strona
-                # 1800–2000 nie jest końcem. Pełna strona przed `razem` = czytamy dalej, aż strona wyjdzie niepełna.
+                # 1800–2000 nie jest końcem. Pełna strona przed końcem okna = czytamy dalej, aż strona wyjdzie niepełna.
+                # Koniec okna z odpowiedzi strony (`w_oknie`), nie z licznika: pozycja dopisana między nimi też wejdzie.
                 for _ in range(KROKOW_OGONA):
-                    if ile_surowych < krok or offset + krok >= razem:
+                    if ile_surowych < krok or offset + krok >= koniec:
                         break
                     offset += krok
-                    dalej, ile_surowych = _strona(offset)
+                    dalej, ile_surowych, koniec = _strona(offset)
                     pozycje += dalej
                 return pozycje[-ile:]
             if offset == 0:

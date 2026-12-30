@@ -149,6 +149,62 @@ class TestKarta(unittest.TestCase):
         self.assertEqual(siec.sciezki[1:], [f"tickets/{TID}/entries?limit=1&offset=0",
                                             f"tickets/{TID}/entries?limit=200&offset=1800"])
 
+    @staticmethod
+    def _dziennik_z_polem(razem, okno, *, w_oknie="=okno", tylko_licznik=False):
+        """Jak SF na PROD od grudnia: każda odpowiedź niesie `w_oknie` (dokładna liczba pozycji do stronicowania) i
+        `obcieto`. `tylko_licznik` = podana wartość tylko w liczniku (`limit=1`), strony mają aktualne okno (wyścig)."""
+        baza = TestKarta._dziennik_z_oknem(razem, okno)
+
+        def dziennik(sciezka):
+            odp = baza(sciezka)
+            licznik = "limit=1&" in sciezka
+            odp["w_oknie"] = okno if w_oknie == "=okno" or (tylko_licznik and not licznik) else w_oknie
+            odp["obcieto"] = okno < razem
+            return odp
+        return dziennik
+
+    def _ogon(self, dziennik, ile):
+        k, siec = _klient([(f"tickets/{TID}/entries", dziennik)])
+        return kontekst._ogon_dziennika(k, TID, ile), siec.sciezki
+
+    def test_w_oknie_jedna_strona_od_konca_okna(self):
+        """Sonda PROD 30.12: 1601 `razem` 3062 / `w_oknie` 2015, 1420 8848 / 2031 — strona od `w_oknie − 200`, bez 1800."""
+        for razem, okno in ((3062, 2015), (8848, 2031), (6417, 1987)):
+            with self.subTest(razem=razem, okno=okno):
+                wpisy, sciezki = self._ogon(self._dziennik_z_polem(razem, okno), 6)
+                self.assertEqual([w["id"] for w in wpisy], [f"w{i}" for i in range(razem - 6, razem)])
+                self.assertEqual(sciezki, [f"tickets/{TID}/entries?limit=1&offset=0",
+                                           f"tickets/{TID}/entries?limit=200&offset={okno - 200}"])
+
+    def test_w_oknie_sprawa_nieobcieta(self):
+        wpisy, sciezki = self._ogon(self._dziennik_z_polem(292, 292), 3)
+        self.assertEqual([w["id"] for w in wpisy], ["w289", "w290", "w291"])
+        self.assertEqual(sciezki[-1], f"tickets/{TID}/entries?limit=200&offset=92")
+        wpisy, sciezki = self._ogon(self._dziennik_z_polem(40, 40), 3)
+        self.assertEqual((wpisy[-1]["id"], sciezki[-1]), ("w39", f"tickets/{TID}/entries?limit=200&offset=0"))
+
+    def test_w_oknie_urosło_po_liczniku_doczytuje(self):
+        """Nowa pozycja między licznikiem a stroną: licznik mówi 2015, okno ma już 2016 — pełna strona, doczytanie."""
+        dziennik = self._dziennik_z_polem(3063, 2016, w_oknie=2015, tylko_licznik=True)
+        wpisy, sciezki = self._ogon(dziennik, 3)
+        self.assertEqual(wpisy[-1]["id"], "w3062")
+        self.assertEqual(sciezki[-2:], [f"tickets/{TID}/entries?limit=200&offset=1815",
+                                        f"tickets/{TID}/entries?limit=200&offset=2015"])
+
+    def test_w_oknie_zmalało_po_liczniku_cofa_sie(self):
+        """Ukryte po liczniku: licznik 2015, okno 1700 — pusta strona od 1815, cofanie jak dotąd."""
+        wpisy, sciezki = self._ogon(self._dziennik_z_polem(3062, 1700, w_oknie=2015, tylko_licznik=True), 3)
+        self.assertEqual(wpisy[-1]["id"], "w3061")
+        self.assertEqual(sciezki[-1], f"tickets/{TID}/entries?limit=200&offset=1615")
+
+    def test_w_oknie_niepoprawne_to_dawna_droga(self):
+        """Brak pola, bool, napis, ujemne, 0, większe niż `razem` — zgadywanie od 1800 jak w 0.25.78."""
+        for zle in (None, True, "2015", -1, 0, 4000):
+            with self.subTest(w_oknie=zle):
+                wpisy, sciezki = self._ogon(self._dziennik_z_polem(3062, 2015, w_oknie=zle), 3)
+                self.assertEqual(wpisy[-1]["id"], "w3061")
+                self.assertEqual(sciezki[1], f"tickets/{TID}/entries?limit=200&offset=1800")
+
     def test_okno_krotsze_przez_ukryte_cofa_sie(self):
         k, siec = _klient([(f"tickets/{TID}/entries", self._dziennik_z_oknem(6417, 1700)),
                            (f"tickets/{TID}", {"id": TID, "entries": [], "wpisy_strona": {
