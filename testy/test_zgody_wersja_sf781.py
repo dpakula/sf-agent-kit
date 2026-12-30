@@ -137,6 +137,15 @@ class TestPolecenie(unittest.TestCase):
                 self.assertIn("PODBIJE", err)
                 self.assertEqual(sorted(p.name for p in self.kat.iterdir()), ["z.json"], "bez plików „przed”/„cofnij”")
 
+    def test_ponow_pytanie_nie_bool_odmowa_bez_zapisu(self):
+        """SF czyta "true"/"yes"/1 jako prawdę: bez odmowy taki plik podbijał wersję z pominięciem flagi."""
+        for v in ("true", "yes", "1", 1, "tak", "false", None):
+            with self.subTest(v=v):
+                self.assertRaises(sm.ZleWejscie, sm.cialo_ustawien, "zgody-teksty",
+                                  dane={"teksty": {"pl": {"wstep": "x"}}, "ponow_pytanie": v}, cel=None, przed=PRZED)
+        for v in (True, False):
+            sm.cialo_ustawien("zgody-kategorie", dane={"kategorie": KAT, "ponow_pytanie": v}, cel=None, przed=PRZED)
+
     def test_flaga_bez_podbicia_uwaga_i_zapis(self):
         kod, _, err, k = self._uruchom("zgody-teksty", {"teksty": {"pl": {"wstep": "x"}}}, podbij=True)
         self.assertEqual((kod, len(k.zapisy)), (0, 1))

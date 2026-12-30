@@ -504,6 +504,10 @@ def cialo_ustawien(akcja: str, *, dane: dict | None, cel: str | None, przed: dic
         return None, {"manifest_id": cel}
     if not dane:
         raise ZleWejscie(f"{akcja}: plik --z jest pusty.")
+    if akcja in ("zgody-teksty", "zgody-kategorie") and not isinstance(dane.get("ponow_pytanie", False), bool):
+        # SF (pydantic) czyta "true", "yes", "1" i 1 jako prawdę i podbija wersję — `podbicie_wersji` widzi tylko prawdziwe
+        # true, więc taki plik omijał `--podbij-wersje`. Bramka 30.12: wartość inna niż true/false = odmowa bez żądania.
+        raise ZleWejscie(f"{akcja}: `ponow_pytanie` ma być true albo false bez cudzysłowu (jest {dane['ponow_pytanie']!r}).")
     return dict(dane), None
 
 

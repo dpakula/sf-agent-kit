@@ -121,6 +121,26 @@ class TestPolecenie(unittest.TestCase):
         self.assertEqual(k.kroki, ["odczyt", "stop"])
         self.assertIn("zatrzymany · 1 h 35 min", out)
 
+    def test_godziny_przy_biegnacym_zegarze_uwaga(self):
+        kod, _, err = _uruchom(["zadanie", TID, "--status", "completed", "--godziny", "1"], SF(wpisy=[OTWARTY]))
+        self.assertEqual(kod, 0)
+        self.assertIn("zegar: biegnie", err)
+        self.assertIn("drugi raz", err)
+        _, _, err = _uruchom(["zadanie", TID, "--status", "completed", "--godziny", "1"], SF(wpisy=[ZAMKNIETY]))
+        self.assertNotIn("biegnie", err)
+
+    def test_notka_i_godziny_bez_statusu_odmowa(self):
+        for opcje in (["--start", "--notka", "x"], ["--stop", "--godziny", "2"], ["--zrobione", "1", "--notka", "x"]):
+            with self.subTest(opcje=opcje):
+                k = SF(wpisy=[OTWARTY])
+                kod, _, err = _uruchom(["zadanie", TID, *opcje], k)
+                self.assertEqual((kod, [x for x in k.kroki if x != "odczyt"]), (2, []))
+                self.assertIn("tylko z --status", err)
+
+    def test_json_niesie_wynik_zegara(self):
+        _, out, _ = _uruchom(["zadanie", TID, "--start", "--json"], SF())
+        self.assertIn('"akcja": "start"', out)
+
     def test_409_i_404(self):
         k = SF(blad_startu=BladAPI("Timer already running", kod=409))
         kod, _, err = _uruchom(["zadanie", TID, "--start"], k)

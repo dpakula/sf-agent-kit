@@ -1260,7 +1260,7 @@ def polecenie_zadanie(args) -> int:
     """`zadanie`; z `--json` (po 0.25.77) `{"ok": true, "zadanie": {…}, "organizacja", "zmiana"}` na stdout."""
     def _ulozenie(zb: dict) -> dict:
         return {"zadanie": _zadanie_json(zb.get("zadanie") or {}, tresc=True), "organizacja": zb.get("organizacja"),
-                "zmiana": zb.get("zmiana")}
+                "zmiana": zb.get("zmiana"), **({"zegar": zb["zegar"]} if zb.get("zegar") else {})}
     return _tekst_albo_json(args, _zadanie_tekst, _ulozenie)
 
 
@@ -1297,6 +1297,12 @@ def _zadanie_tekst(args, zbior: dict) -> int:
     if start and getattr(args, "status", None) not in (None, "in_progress"):
         print("--start działa sam albo z --status in_progress (zegar liczy pracę, która trwa).", file=sys.stderr)
         return 2
+    if (start or stop or nowe_pod or zrob or odrob) and not getattr(args, "status", None):
+        zbedne = [o for o, p in (("--notka", "notka"), ("--godziny", "godziny"), ("--bez-godzin", "bez_godzin"))
+                  if getattr(args, p, None)]
+        if zbedne:                                  # bez tego notka/godziny ginęły po cichu, a Kit mówił „✓”
+            print(f"{', '.join(zbedne)}: działa tylko z --status — nic nie zmieniłem.", file=sys.stderr)
+            return 2
     if stop and getattr(args, "status", None) == "in_progress":
         print("--stop z --status in_progress nie ma sensu — zatrzymaj zegar sam albo przy completed/on_hold/queued.",
               file=sys.stderr)
@@ -1452,6 +1458,12 @@ def _zadanie_tekst(args, zbior: dict) -> int:
         zbior["zmiana"] = {"status_przed": z.get("status"), "status": args.status, "notka": bool(args.notka)}
         print(f"✓ {z.get('external_id') or z.get('id')}: {z.get('status')} → {args.status}"
               + (" (notka pod zadaniem)" if args.notka else "") + (f" · {linia_czasu}" if linia_czasu else ""))
+        if args.status == "completed" and getattr(args, "godziny", None):
+            from . import zegar as mod_zegar
+            biegnie = mod_zegar.linia_stanu(z)      # --godziny nie rusza zegara, ale nie może o nim milczeć
+            if biegnie:
+                print(f"Uwaga: {biegnie}. Podałeś --godziny, więc go nie zatrzymałem; późniejszy --stop doliczy ten czas "
+                      f"drugi raz.", file=sys.stderr)
         if start:
             kod_startu = _zegar_zadania(klient, z, start=True, zbior=zbior)
             if kod_startu:
