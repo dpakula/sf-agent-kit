@@ -260,8 +260,12 @@ def _wpis_tekstem(wpis: dict) -> str:
     tresc = (wpis.get("content") or "").strip()
     if len(tresc) > LIMIT_WPISU:
         tresc = tresc[:LIMIT_WPISU] + f" […obcięte — {len(wpis['content'])} znaków; całość: `sf-kit sprawa <numer> --wszystkie`]"
-    zal = [z.get("original_filename") for z in (wpis.get("attachments") or [])]
-    ogon = f"\n  (załączniki: {', '.join(n for n in zal if n)})" if zal else ""
+    # SF-787: przy pliku jego uuid — bez niego `sf-kit zalacznik` nie miał czego pobrać (wykonawca bez `--json`)
+    zal = [f"{z.get('original_filename') or z.get('filename') or 'plik'} [{z['id']}]" if z.get("id")
+           else (z.get("original_filename") or z.get("filename")) for z in (wpis.get("attachments") or []) if isinstance(z, dict)]
+    zal = [n for n in zal if n]
+    ogon = (f"\n  (załączniki: {', '.join(zal)} — pobranie: `sf-kit zalacznik <id> --do <plik>`)"
+            if any("[" in n for n in zal) else f"\n  (załączniki: {', '.join(zal)})") if zal else ""
     # 0.20.3 (ADVERTPR-1395): skrót id wpisu w nagłówku — po nim `wpis-wersje <sprawa> <id> --pelne`.
     ident = f" · [{str(wpis.get('id'))[:8]}]" if wpis.get("id") else ""
     return (f"- {kiedy} UTC · {autor} · {wpis.get('entry_type')} · {poziom}{ident}\n"

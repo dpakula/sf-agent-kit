@@ -5280,7 +5280,7 @@ def polecenie_wpis_edytuj(args) -> int:
     sprawa, wpis_id = wynik
     sprawa_id = str(sprawa["id"])
     try:
-        przed = klient.wpis_sprawy(sprawa_id, wpis_id)
+        przed = _wpis_lub_z_dziennika(klient, sprawa_id, wpis_id, None)   # SF-787: odczyt jak w `sprawa --wpis`
         if _wpis_dla_klienta(przed) and (tresc or "").strip() != (przed.get("content") or "").strip():
             # SF-622 E7 r2 (bramka c0902608): poprawiona treść publicznego wpisu dochodzi do klienta — sprawdzenie formy.
             from . import forma
@@ -6153,8 +6153,8 @@ def _wpis_albo_blok(klient, sprawa_id: str, wskazanie: str) -> tuple[str, dict]:
     from . import wpisy
 
     try:
-        wpis_id = wpisy.rozwin_wpis(klient, sprawa_id, wskazanie)
-        return wpis_id, klient.wpis_sprawy(sprawa_id, wpis_id)
+        wpis_id, pozycja = wpisy.znajdz_wpis(klient, sprawa_id, wskazanie)
+        return wpis_id, _wpis_lub_z_dziennika(klient, sprawa_id, wpis_id, pozycja)
     except (wpisy.BrakWpisu, BladAPI) as blad:
         if isinstance(blad, BladAPI) and getattr(blad, "kod", None) != 404:
             raise
@@ -6162,10 +6162,69 @@ def _wpis_albo_blok(klient, sprawa_id: str, wskazanie: str) -> tuple[str, dict]:
         pozycje = _os_stronami(klient, sprawa_id, pelna=True, rozwin="", limit=None).get("entries") or []
         trafienia = {str(p["native_entry_id"]) for p in pozycje
                      if p.get("native_entry_id") and str(p.get("id") or "").lower().startswith(w)}
-        if len(trafienia) != 1:
+        if len(trafienia) == 1:
+            wpis_id = trafienia.pop()
+            return wpis_id, _wpis_lub_z_dziennika(klient, sprawa_id, wpis_id, None)
+        z_wiadomosci = _wpis_z_wiadomosci(klient, sprawa_id, w)
+        if z_wiadomosci:
+            return z_wiadomosci
+        raise
+
+
+def _wpis_lub_z_dziennika(klient, sprawa_id: str, wpis_id: str, pozycja: dict | None) -> dict:
+    """SF-787: `GET …/entries/{id}` albo — gdy SF odmówi (403/404), a dziennik sprawy wpis pokazuje — jego pozycja
+    z dziennika: ta sama pełna treść i załączniki z uuid. Wykonawca bez `tickets:write` widział wpis w karcie, a `--wpis`
+    mówiło „Nie ma takiego wpisu” i łatki z werdyktu nie dało się pobrać."""
+    from . import wpisy
+
+    try:
+        return klient.wpis_sprawy(sprawa_id, wpis_id)
+    except BladAPI as blad:
+        if getattr(blad, "kod", None) not in (403, 404):
             raise
-        wpis_id = trafienia.pop()
-        return wpis_id, klient.wpis_sprawy(sprawa_id, wpis_id)
+        pozycja = pozycja or wpisy.pozycja_dziennika(klient, sprawa_id, wpis_id)
+        if not pozycja:
+            raise
+        print(f"Uwaga: SF nie oddał pojedynczego wpisu ({blad.kod}), biorę go z dziennika sprawy — ta sama treść "
+              f"i załączniki.", file=sys.stderr)
+        return pozycja
+
+
+def _wpis_z_wiadomosci(klient, sprawa_id: str, poczatek: str) -> tuple[str, dict] | None:
+    """SF-787: id z bloku konsoli / skrzynki to WIADOMOŚĆ, nie wpis („werdykt 6458bd90”). Gdy wiadomość leży w mojej
+    skrzynce, szukam na sprawie wpisu tego samego autora o tym samym początku treści (`wpis --do` wysyła obie z jednej
+    treści). Jeden pasujący wpis → oddaję go z notką; zero albo kilka → `None` (zostaje zwykły komunikat)."""
+    from . import wpisy
+
+    if len(poczatek.replace("-", "")) < wpisy.MIN_SKROT:
+        return None
+    skrzynka = getattr(klient, "skrzynka", None)
+    if not callable(skrzynka):
+        return None
+    try:
+        odp = skrzynka(dni=7, limit=200)   # SF: limit ≤ 200 (422); skrzynka od najstarszych — okno tygodnia
+    except (BladAPI, OSError, ValueError):     # zapas: brak skrzynki nie zmienia zwykłego komunikatu
+        return None
+    lista = odp.get("wiadomosci") if isinstance(odp, dict) else None
+    if not isinstance(lista, list):
+        return None
+    wiadomosc = next((m for m in lista if isinstance(m, dict) and any(
+        str(m.get(k) or "").lower().startswith(poczatek) for k in ("id", "message_id"))), None)
+    if not wiadomosc:
+        return None
+    tresc = " ".join(str(wiadomosc.get("body") or "").split())[:80]
+    nadawca = str(wiadomosc.get("nadawca") or "").lower()
+    if len(tresc) < 20:
+        return None
+    trafienia = [p for p in wpisy.pozycje_dziennika(klient, sprawa_id)
+                 if " ".join(str(p.get("content") or "").split()).startswith(tresc)
+                 and (not nadawca or nadawca in f"{p.get('author_email') or ''} {p.get('author_name') or ''}".lower())]
+    if len(trafienia) != 1:
+        return None
+    wpis_id = str(trafienia[0].get("id"))
+    print(f"„{poczatek}” to wiadomość ze skrzynki (od {nadawca or '?'}), nie wpis — na tej sprawie odpowiada jej wpis "
+          f"{wpis_id[:8]}.", file=sys.stderr)
+    return wpis_id, _wpis_lub_z_dziennika(klient, sprawa_id, wpis_id, trafienia[0])
 
 
 def _sprawa_jeden_wpis(klient, args) -> int:
@@ -6465,8 +6524,8 @@ def polecenie_zalacznik(args) -> int:
 
     ident = (args.id or "").strip()
     if not _ID_ZALACZNIKA.fullmatch(ident):
-        print(f"„{args.id}” nie jest identyfikatorem załącznika. Id (uuid) stoi w nawiasie przy pliku "
-              f"w `sf-kit sprawa <sprawa>`; nazwę pliku podaj jako drugi argument: "
+        print(f"„{args.id}” nie jest identyfikatorem załącznika. Id (uuid) stoi w nawiasie kwadratowym przy pliku "
+              f"w `sf-kit sprawa <sprawa>` (i pod treścią w `sf-kit sprawa <sprawa> --wpis <id>`); nazwę pliku podaj jako drugi argument: "
               f"sf-kit zalacznik <id> <nazwa> --do <katalog>/", file=sys.stderr)
         return 1
     cel = cel_zalacznika(args.do, args.nazwa, ident)
