@@ -6009,6 +6009,12 @@ def polecenie_odpowiedz(args) -> int:
         if rozjazd:
             print(f"✗ {rozjazd}", file=sys.stderr)
             return 3
+    else:
+        # ADVERTPR-1815 (bramka 9c198e35): notatka `--wewn` zapisana publicznie = klient ją widzi — błąd, nie „dodana”.
+        niezgodnosc = niezgodnosc_z_klientem("internal", wynik)
+        if niezgodnosc:
+            print(f"✗ {niezgodnosc}", file=sys.stderr)
+            return 3
     if args.wewn:
         co = "Notatka wewnętrzna dodana." + (f" Pliki: {len(pliki)}." if pliki else "")
     else:

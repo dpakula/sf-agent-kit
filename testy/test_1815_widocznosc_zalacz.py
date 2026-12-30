@@ -144,6 +144,37 @@ class TestPolecenieWpis(unittest.TestCase):
                 self.assertIn("UWAGA: SF zapisał poziom „konsola”", err)
                 self.assertIn("Wpis dodany", out + err)
 
+    def _odpowiedz_wewn(self, poziom, zalacz):
+        k = AtrapaWpisu(poziom)
+        with tempfile.TemporaryDirectory() as kat:
+            plik = Path(kat) / "lista.csv"
+            plik.write_text("a;b\n", encoding="utf-8")
+            args = SimpleNamespace(sprawa="ABC-348", opis="x.md", wewn=True, org="klient-a", sucho=False, blok=None,
+                                   opcja=None, zalacz=[str(plik)] if zalacz else [], json=False)
+            sprawa = {"id": "t-348", "ticket_prefix": "ABC", "ticket_number": 348}
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(cli.konfiguracja, "wczytaj", return_value=SimpleNamespace(adres="https://sf.test")), \
+                    mock.patch.object(cli, "_klient_dla_zapisu", return_value=(k, None)), \
+                    mock.patch.object(cli, "_sprawa_dla_zapisu", return_value=(sprawa, None)), \
+                    mock.patch.object(cli, "_opis_z_wejscia", return_value="Notatka dla zespołu"), \
+                    mock.patch.object(cli, "_ostrzez_o_szkicu"), mock.patch.object(cli, "_watek_kw", return_value={}), \
+                    redirect_stdout(out), redirect_stderr(err):
+                kod = cli.polecenie_odpowiedz(args)
+        return kod, out.getvalue() + err.getvalue()
+
+    def test_odpowiedz_wewn_zapisana_publicznie_to_blad(self):
+        """Bramka 9c198e35: `odpowiedz --wewn` nie sprawdzało poziomu — wyciek kończył się „Notatka wewnętrzna dodana”."""
+        for zalacz in (True, False):
+            with self.subTest(zalacz=zalacz):
+                kod, tekst = self._odpowiedz_wewn("public", zalacz)
+                self.assertEqual(kod, 3, tekst)
+                self.assertIn("PUBLICZNY", tekst)
+                self.assertNotIn("Notatka wewnętrzna dodana", tekst)
+                for poziom in ("internal", "konsola", "team"):
+                    kod, tekst = self._odpowiedz_wewn(poziom, zalacz)
+                    self.assertEqual(kod, 0, tekst)
+                    self.assertIn("Notatka wewnętrzna dodana", tekst)
+
     def test_json_niesie_niezgodnosc(self):
         kod, out, _ = self._uruchom("konsola", json_=True)
         self.assertEqual(kod, 3)
