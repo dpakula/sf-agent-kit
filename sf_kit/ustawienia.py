@@ -53,6 +53,8 @@ LOKALNE = {
     "tura_repo": "repozytorium, w którym `tura zamknij` zatwierdza zmiany; pusty = bez commita (SF-574)",
     "tura_commit": "pliki | wszystko — co zatwierdza `tura zamknij` (SF-574)",
     "maszyna": "krótka nazwa maszyny w podpisie `sf-kit alert` (imię@maszyna, np. M5); pusty = nazwa hosta (SF-607)",
+    "alert_org_zapasowa": "Organizacja (slug), do której adresatów eskalacji `sf-kit alert` ponawia alert, gdy Organizacja "
+                          "sprawy nie ma adresatów eskalacji; pusty = advertpro-co (ADVERTPR-1601)",
     "bramka_tryb": "bramka obietnic: ostrzegaj | cien | wylaczona; pusty = zależnie od profilu (flota ostrzega, asystent wyłączony); env SF_KIT_BRAMKA wygrywa (0.25.61; też `bramka.tryb`)",
     "martwe_wiek_dni": "zadanie starsze niż tyle dni przy sprawie bez ruchu = martwe, `nastepne` go nie bierze; domyślnie 30 (SF-771)",
     "martwe_cisza_dni": "„bez ruchu” = brak wpisu na sprawie od tylu dni; domyślnie 14 (SF-771)",

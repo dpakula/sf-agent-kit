@@ -3111,6 +3111,52 @@ def _adresaci_alertu(klient: Klient, wskazania: list[str]) -> list[str]:
     return ids
 
 
+def _stan_nieznany(blad: BladAPI) -> bool:
+    """Żądanie wyszło, odpowiedzi brak (timeout odczytu, zerwanie, 504 bramy): SF mógł już rozesłać drabinę."""
+    return isinstance(blad, BrakOdpowiedzi) or getattr(blad, "kod", None) == 504
+
+
+def _org_zapasowa_alertu(klient: Klient, wskazanie: str):
+    """Członkostwo klucza w Organizacji zapasowej (z `GET /me`, już pobranego przy wyborze Organizacji) albo None."""
+    try:
+        dane = getattr(klient, "tozsamosc_odpowiedz", None) or klient.kim_jestem()
+        return tozsamosc.z_odpowiedzi(dane if isinstance(dane, dict) else {}).znajdz(wskazanie)
+    except BladAPI:
+        return None
+
+
+def _alert_w_org_zapasowej(konf, klient: Klient, org, cialo: dict, sprawa: dict | None):
+    """ADVERTPR-1601: Organizacja sprawy nie ma adresatów eskalacji → jedno ponowienie w Organizacji zapasowej.
+
+    → `(odpowiedź, slug zapasowej, None, 0)` albo `(None, slug, komunikat błędu, kod wyjścia)`. Bez obchodzenia SF:
+    tylko ta sama trasa, tym samym kluczem, w Organizacji, w której klucz ma członkostwo; prawa sprawdza SF."""
+    org_slug = getattr(org, "slug", "") or getattr(org, "uuid", "") or "?"
+    zapasowa = alerty.org_zapasowa(konf)
+    podpowiedz = alerty.podpowiedz_braku(org_slug, jak_wolac=_jak_wolac())
+    brak = f"Organizacja {org_slug} nie ma adresatów eskalacji (alerty.eskalacja.adresaci_user_ids)"
+    if zapasowa.lower() in {org_slug.lower(), str(getattr(org, "uuid", "")).lower()}:
+        return None, zapasowa, f"alert nie wysłany: {brak}. {podpowiedz}", 1
+    org_z = _org_zapasowa_alertu(klient, zapasowa)
+    if org_z is None:
+        return None, zapasowa, (f"alert nie wysłany: {brak}, a ten klucz nie ma członkostwa w Organizacji zapasowej "
+                                f"{zapasowa} (ustawienie alert_org_zapasowa). {podpowiedz}"), 1
+    zastepcze = alerty.cialo_zastepcze(
+        cialo, org_klienta=org_slug, sprawa=asystent.numer_sprawy(sprawa) if sprawa else None,
+        link=asystent.adres_sprawy(str(sprawa["id"]), baza=konf.adres, org=org_slug) if sprawa else None)
+    try:
+        return klient.w_organizacji(org_z.uuid).alert(zastepcze), org_z.slug, None, 0
+    except BladAPI as blad:
+        if _stan_nieznany(blad):
+            return None, org_z.slug, (f"alert: {brak}; ponowienie w {org_z.slug} bez odpowiedzi SF ({blad}) — stan "
+                                      f"NIEZNANY, mógł już wyjść. Sprawdź Konsolę adresatów {org_z.slug}, zanim "
+                                      f"wyślesz ponownie."), 3
+        if alerty.brak_adresatow(blad):
+            return None, org_z.slug, (f"alert nie wysłany: ani {org_slug}, ani Organizacja zapasowa {org_z.slug} nie "
+                                      f"mają adresatów eskalacji. {podpowiedz}"), 1
+        return None, org_z.slug, (f"alert nie wysłany: {brak}, a ponowienie w {org_z.slug} SF odrzucił: {blad}. "
+                                  f"{podpowiedz}"), 1
+
+
 def polecenie_alert(args) -> int:
     """`sf-kit alert [SPRAWA] --tytul …` — alert z eskalacją (SF-607 e1 nad SF-598); opis w `alerty.py`."""
     konf = konfiguracja.wczytaj()
@@ -3123,7 +3169,8 @@ def polecenie_alert(args) -> int:
             email = _tozsamosc(klient).konto_email     # klucz osobisty: SF nie podaje sluga agenta
         podpis = alerty.autor(podany=args.autor, slug=slug, email=email,
                               maszyna_=alerty.maszyna(getattr(konf, "maszyna", "") or ""))
-        sprawa_id = str(_sprawa_dla_zapisu(klient, args.sprawa)[0]["id"]) if args.sprawa else None
+        sprawa = _sprawa_dla_zapisu(klient, args.sprawa)[0] if args.sprawa else None
+        sprawa_id = str(sprawa["id"]) if sprawa else None
         cialo = alerty.cialo(tytul=args.tytul, tresc=tresc, priorytet=args.priorytet, autor_=podpis,
                              zrodlo=args.zrodlo, adresaci=_adresaci_alertu(klient, args.do or []),
                              ticket_id=sprawa_id)
@@ -3131,36 +3178,89 @@ def polecenie_alert(args) -> int:
         return nawyki.blad(args, str(blad), 2)
     except BladAPI as blad:
         return nawyki.blad(args, f"alert nie wysłany: {blad}", 1)
+    zapasowa = None                        # ADVERTPR-1601: slug Organizacji, do której alert przekierowano
     try:
         odp = klient.alert(cialo)
     except BladAPI as blad:
-        if isinstance(blad, BrakOdpowiedzi) or getattr(blad, "kod", None) == 504:
-            # Żądanie wyszło, odpowiedzi brak (timeout odczytu, zerwanie, 504 bramy): SF mógł już rozesłać drabinę.
+        if _stan_nieznany(blad):
             # „Nie wysłany” skłaniałby czujkę z crona do ponowienia = drugi SMS. Kod 3 = stan nieznany (SF-607, 14.12).
             # Odmowa połączenia / DNS (`BladAPI` kod None) NIE tu: żądanie nie doszło, kod 1 = czujka bierze
             # zapasowy kanał — inaczej przy leżącym SF alert ginąłby po cichu jako „może wyszedł”.
             return nawyki.blad(args, f"alert: brak odpowiedzi SF ({blad}) — stan NIEZNANY, mógł już wyjść. "
                                      "Sprawdź Konsolę adresata, zanim wyślesz ponownie.", 3)
-        return nawyki.blad(args, f"alert nie wysłany: {blad}", 1)
+        if not (alerty.brak_adresatow(blad) and not cialo["adresaci"]):
+            return nawyki.blad(args, f"alert nie wysłany: {blad}", 1)
+        odp, zapasowa, tekst, kod = _alert_w_org_zapasowej(konf, klient, org, cialo, sprawa)
+        if tekst:
+            return nawyki.blad(args, tekst, kod)
     ok, zdanie = alerty.podsumowanie(odp, len(cialo["adresaci"]))
+    org_slug = getattr(org, "slug", "") or "?"
+    uwaga_zapasowej = (f"Organizacja {org_slug} nie ma adresatów eskalacji — wysłane do adresatów {zapasowa}. "
+                       f"Na stałe: {alerty.podpowiedz_braku(org_slug, jak_wolac=_jak_wolac()).split('na stałe: ', 1)[-1]}"
+                       if zapasowa else "")
+    if zapasowa and ok:
+        zdanie = zdanie.replace("(z ustawień eskalacji Organizacji)", f"(adresaci eskalacji {zapasowa})")
     braki: list[str] = []
     wpis_id = None
     if ok and sprawa_id and not args.bez_wpisu:
         # Wpis po alercie: alert jest ważniejszy; brak wpisu = kod 3 (częściowo), nie cofanie alertu.
+        tresc_wpisu = alerty.tresc_wpisu(cialo) + (f"\n\n_{uwaga_zapasowej.split(' Na stałe:')[0]}_"
+                                                   if zapasowa else "")
         try:
-            wpis_id = (klient.wpis(sprawa_id, alerty.tresc_wpisu(cialo), widocznosc="internal") or {}).get("id")
+            wpis_id = (klient.wpis(sprawa_id, tresc_wpisu, widocznosc="internal") or {}).get("id")
         except BladAPI as blad:
             braki.append(f"wpis na sprawie: {blad}")
     if args.json:
         print(json.dumps({**(odp if isinstance(odp, dict) else {}), "autor": cialo["autor"], "wpis_id": wpis_id,
-                          "braki": braki}, ensure_ascii=False, indent=2, default=str))
+                          "braki": braki, "organizacja_zapasowa": zapasowa}, ensure_ascii=False, indent=2,
+                         default=str))
     else:
         print(("✓ " if ok else "✗ ") + zdanie + f" · {cialo['autor']}")
+        if uwaga_zapasowej:
+            print(f"UWAGA {uwaga_zapasowej}", file=sys.stderr)
         for b in braki:
             print(f"UWAGA {b}", file=sys.stderr)
     if not ok:
         return 3
     return 3 if braki else 0
+
+
+def polecenie_alert_ustawienia(args) -> int:
+    """`sf-kit alert-ustawienia [--adresaci EMAIL …]` — ustawienia eskalacji alertów TEJ Organizacji (ADVERTPR-1601).
+
+    Bez `--adresaci` odczyt (`console:read`); z nimi zapis listy adresatów — SF przyjmie go tylko od właściciela albo
+    administratora Organizacji (Kit nie sprawdza roli sam, nie daje i nie zakłada żadnych praw)."""
+    konf = konfiguracja.wczytaj()
+    if args.adresaci:
+        klient, org = _klient_dla_zapisu(konf, args)
+    else:
+        klient, org = _klient_i_organizacja(konf, args)
+    try:
+        if args.adresaci:
+            ids = _adresaci_alertu(klient, args.adresaci)
+            if not ids:
+                return nawyki.blad(args, "podaj co najmniej jednego adresata: --adresaci <e-mail członka>", 2)
+            ust = klient.zmien_ustawienia_alertow({"adresaci_user_ids": ids})
+        else:
+            ust = klient.ustawienia_alertow()
+    except alerty.ZleWejscie as blad:
+        return nawyki.blad(args, str(blad), 2)
+    except BladAPI as blad:
+        return nawyki.blad(args, f"ustawienia eskalacji: {blad}", 1)
+    ust = ust if isinstance(ust, dict) else {}
+    adresaci = [str(a) for a in (ust.get("adresaci_user_ids") or [])]
+    if args.json:
+        print(nawyki.wynik_json({"organizacja": getattr(org, "slug", None), **ust}))
+        return 0
+    slug = getattr(org, "slug", "") or "?"
+    print(f"Eskalacja alertów w {slug}: {'włączona' if ust.get('wlaczona', True) else 'WYŁĄCZONA'}"
+          f" · priorytet domyślny {ust.get('priorytet_domyslny') or '?'}")
+    if adresaci:
+        print(f"Adresaci ({len(adresaci)}): " + ", ".join(adresaci))
+    else:
+        print(f"Adresaci: BRAK — alert bez --do Kit przekieruje do Organizacji zapasowej "
+              f"({alerty.org_zapasowa(konf)}). Ustaw: {_jak_wolac()} --org {slug} alert-ustawienia --adresaci <e-mail>")
+    return 0
 
 
 def polecenie_krok_nowy(args) -> int:
@@ -9933,7 +10033,15 @@ def zbuduj_parser() -> argparse.ArgumentParser:
 
     # SF-607 e1 (0.25): alert z eskalacją dla czujek każdej Organizacji (SF-598 `POST /console/alerty`).
     al = pod.add_parser("alert", help="[agent] alert czujki: blok w Konsoli + push → e-mail → SMS u członków "
-                                      "Organizacji, ślad na sprawie")
+                                      "Organizacji, ślad na sprawie",
+                        epilog="Organizacja bez adresatów eskalacji: gdy alert idzie bez --do, a "
+                               "Organizacja nie ustawiła adresatów (SF: 422 „adresaci: …”), Kit ponawia go RAZ do "
+                               "adresatów eskalacji Organizacji zapasowej (ustawienie alert_org_zapasowa, domyślnie "
+                               "advertpro-co) — tytuł z [slug] Organizacji, w treści numer i link sprawy; wpis zostaje "
+                               "na sprawie. Wynik mówi to wprost (UWAGA na stderr, w --json pole "
+                               "organizacja_zapasowa). Gdy i to zawiedzie: kod 1 z podpowiedzią --do i "
+                               "`sf-kit alert-ustawienia --adresaci`. Inne odmowy (eskalacja wyłączona, adresat spoza "
+                               "Organizacji) nie są przekierowywane.")
     al.add_argument("sprawa", nargs="?", default=None,
                     help="sprawa systemu (numer, identyfikator albo link z ?org=…): kotwica bloku + wpis w dzienniku; "
                          "bez sprawy blok kotwiczy na Organizacji")
@@ -9952,6 +10060,15 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                     help="nie dopisuj wpisu wewnętrznego na sprawie (sam blok i drabina)")
     al.add_argument("--json", action="store_true", help="wynik jako JSON (bloki, priorytet, plan, wpis_id)")
     al.set_defaults(funkcja=polecenie_alert)
+
+    # ADVERTPR-1601 (30.12): adresaci eskalacji Organizacji — bez nich alert bez --do SF odrzuca (Kit przekierowuje).
+    au = pod.add_parser("alert-ustawienia", help="[agent] adresaci eskalacji alertów Organizacji: odczyt albo "
+                                                 "--adresaci (owner/admin)")
+    au.add_argument("--adresaci", action="append", default=[], metavar="EMAIL|ID",
+                    help="ustaw listę adresatów (członkowie Organizacji; powtarzalne) — zastępuje całą listę; "
+                         "SF przyjmie tylko od właściciela albo administratora Organizacji")
+    au.add_argument("--json", action="store_true", help="wynik jako JSON (ustawienia + plany priorytetów)")
+    au.set_defaults(funkcja=polecenie_alert_ustawienia)
 
     # SF-184: raport (SITREP i podobne) — dane w blokach, nie HTML; styl renderuje SF.
     rp = pod.add_parser("raport", help="[asystent] raport na sprawie: Markdown z blokami "

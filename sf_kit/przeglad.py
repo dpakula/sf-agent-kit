@@ -291,11 +291,16 @@ def temat(agent_md: str, zapytanie: str) -> list[tuple[str, str]]:
 
 
 def sekcje_z_poleceniem(agent_md: str, nazwa: str) -> list[str]:
-    """Nagłówki najniższego poziomu, w których treści pada `sf-kit … <nazwa>` — gdzie doczytać o poleceniu."""
-    wzorzec = re.compile(r"sf-kit(?:\s+--\S+(?:\s+\S+)?)*\s+" + re.escape(nazwa) + r"\b")
+    """Nagłówki, w których WŁASNEJ treści (przed pierwszą podsekcją) pada `sf-kit … <nazwa>` — gdzie doczytać o poleceniu.
+
+    30.12 (ADVERTPR-1601): wcześniej rozdział z podsekcją, która też wspominała polecenie, wypadał w całości, choć sam
+    miał przykłady (podsekcja o alercie bez adresatów wypchnęła rozdział o czujkach). `alert` nie łapie `alert-ustawienia`."""
+    wzorzec = re.compile(r"sf-kit(?:\s+--\S+(?:\s+\S+)?)*\s+" + re.escape(nazwa) + r"(?![\w-])")
     trafione = []
     for poziom, t, tresc in sekcje(agent_md):
-        if wzorzec.search(tresc) and not any(wzorzec.search(tr) for p2, _, tr in sekcje(tresc) if p2 > poziom):
+        podsekcje = [tr for p2, _, tr in sekcje(tresc) if p2 > poziom]
+        wlasna = tresc[:tresc.index(podsekcje[0])] if podsekcje else tresc
+        if wzorzec.search(wlasna):
             trafione.append(t)
     return trafione
 

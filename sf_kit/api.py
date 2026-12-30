@@ -861,6 +861,14 @@ class Klient:
         → `{priorytet, bloki: [{id, numer, adresat}], plan}`; 422 = adresat spoza Organizacji / eskalacja wyłączona."""
         return self._wywolaj("POST", "console/alerty", cialo=cialo)
 
+    def ustawienia_alertow(self) -> dict:
+        """SF-598: `GET /console/alerty/ustawienia` — eskalacja Organizacji (adresaci, priorytet, plany); `console:read`."""
+        return self._wywolaj("GET", "console/alerty/ustawienia")
+
+    def zmien_ustawienia_alertow(self, zmiany: dict) -> dict:
+        """SF-598: `PUT /console/alerty/ustawienia` — tylko podane pola; SF przyjmie od owner/admin Organizacji."""
+        return self._wywolaj("PUT", "console/alerty/ustawienia", cialo=zmiany)
+
     def domyslni_obserwujacy_api(self) -> list[str] | None:
         """Adresy, które SF dopisuje jako obserwujących sprawy zakładanej KLUCZEM API (ADVERTPR-791), PRZED `ticket.created`
         — więc to oni dostają mail „Nowe zgłoszenie” z opisem. `GET /engagement/ticket/config` (odczyt: każdy uwierzytelniony).

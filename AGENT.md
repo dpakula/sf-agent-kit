@@ -2207,7 +2207,8 @@ nie obiecuj tego użytkownikowi, tylko podaj sprawę, na której to powstaje.
 
    Reakcją jest **otwarcie albo zamknięcie bloku w Konsoli**. Od tej chwili kolejne kroki nie idą. Cisza nocna
    (23–07 czasu PL) wstrzymuje SMS dla `high` i `medium` do 07:00. Dobowy limit SMS jest ustawieniem Organizacji.
-   Progi, domyślnych adresatów i priorytet domyślny ustawia owner albo admin: `GET/PUT /api/v1/console/alerty/ustawienia`.
+   Progi, domyślnych adresatów i priorytet domyślny ustawia owner albo admin: `GET/PUT /api/v1/console/alerty/ustawienia`;
+   adresatów odczytasz i ustawisz poleceniem `sf-kit alert-ustawienia` (niżej).
 
 2. **Rejestr czujek: NIE ma go jeszcze na PROD.** Obejmuje węzły (serwery z sondą), usługi per Organizacja,
    sondy z pulsem, odbiorców per usługa, log wyników, awarie z histerezą (2 błędy otwierają, 2 × OK zamyka), kanarka
@@ -2231,6 +2232,26 @@ częściowy albo nieznany: SF nie założył bloku, wpis na sprawie się nie zap
 odpowiedział** (timeout odczytu, zerwane połączenie, 504). SF nieosiągalny (odmowa połączenia, DNS) to kod 1: żądanie
 nie doszło, więc czujka od razu sięga po swój zapasowy kanał.
 Przy kodzie 3 czujka **nie ponawia od razu**: alert mógł już wyjść, a drugi to drugi SMS. Najpierw sprawdź Konsolę.
+
+#### Alert w Organizacji bez adresatów eskalacji
+
+Alert bez `--do` dostają adresaci z ustawień eskalacji Organizacji (`alerty.eskalacja.adresaci_user_ids`). Gdy
+Organizacja ich nie ustawiła, SF odrzuca alert (422 „adresaci: wskaż adresatów…”) i nocna czujka klienta traciłaby go.
+Dlatego Kit ponawia taki alert **raz** w Organizacji zapasowej, do jej adresatów eskalacji. Organizację zapasową
+wskazuje ustawienie `alert_org_zapasowa` (domyślnie `advertpro-co`); klucz musi mieć w niej członkostwo z prawem
+do alertów, inaczej SF odmówi. Tytuł dostaje `[slug]` Organizacji klienta, żeby SMS mówił, czyj to alert. Na
+początku treści są numer i link sprawy. Blok nie kotwiczy na sprawie innej Organizacji, a wpis wewnętrzny zostaje
+na sprawie u klienta i mówi, dokąd alert poszedł. Wynik mówi to wprost: `UWAGA Organizacja X nie ma adresatów
+eskalacji — wysłane do adresatów advertpro-co` na stderr, w `--json` pole `organizacja_zapasowa`. Kod wyjścia 0.
+
+Przekierowania nie ma, gdy SF odmówił z innego powodu (eskalacja wyłączona, adresat spoza Organizacji) albo podałeś
+`--do`. Gdy ponowienie też zawiedzie (brak adresatów i tam, brak członkostwa, odmowa SF), kod 1 i podpowiedź:
+
+```bash
+sf-kit --org klient alert ABC-123 --tytul "…" --do osoba@firma.pl  # teraz: adresat wprost
+sf-kit --org klient alert-ustawienia                                  # kto dostaje alerty bez --do
+sf-kit --org klient alert-ustawienia --adresaci osoba@firma.pl       # na stałe (owner albo admin Organizacji)
+```
 
 **Dokąd idą alerty dzisiaj.** Trafiają **do SalesForge tylko wtedy, gdy czujka woła `sf-kit alert` albo
 `POST /console/alerty`**. Stare czujki skryptowe na serwerach (cron, `disk-alert.sh`, `backup-check`, iris-notify)
