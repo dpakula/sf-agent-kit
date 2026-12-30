@@ -8862,7 +8862,9 @@ def polecenie_poczta_odpowiedz(args) -> int:
     odbiorcy = [mod_poczta.adres(a) or a for a in list(cialo.get("do") or []) + list(cialo.get("dw") or [])]
     spr = _forma_przed_wysylka(klient, sid, tekst, args, kanal="email", odbiorcy=odbiorcy)
     if getattr(args, "sucho", False):
-        return _forma_sucho(spr, args, sprawa=sid, do=cialo.get("do"), dw=cialo.get("dw"), temat=cialo.get("temat"))
+        # SF-777: kształt ciała szkicu (bez treści) — widać, co poszłoby do `szkic/wersje`, w tym pole wątku.
+        return _forma_sucho(spr, args, sprawa=sid, do=cialo.get("do"), dw=cialo.get("dw"), temat=cialo.get("temat"),
+                            w_odpowiedzi_na=cialo.get("w_odpowiedzi_na"), pola_szkicu=sorted(cialo))
     if not spr.wolno:
         if args.json:
             print(json.dumps({"sprawa": sid, "akcja": "odmowa_formy", "forma": spr.json()}, ensure_ascii=False,
@@ -8871,6 +8873,13 @@ def polecenie_poczta_odpowiedz(args) -> int:
     try:
         z = klient.zapisz_szkic_poczty(sid, cialo)
     except (ValueError, BladAPI) as blad:
+        if mod_poczta.serwer_bez_watku(blad):     # SF-777: serwer bez SF-748 — odmowa wprost, bez obejścia
+            print(f"Nie zapisałem odpowiedzi: {mod_poczta.BRAK_WATKU}", file=sys.stderr)
+            if args.json:
+                print(json.dumps({"sprawa": sid, "akcja": "odmowa_serwera", "kod_sf": 422,
+                                  "powod": "serwer_bez_w_odpowiedzi_na", "w_odpowiedzi_na": str(w["id"])},
+                                 ensure_ascii=False, indent=2))
+            return 1
         print(f"Nie zapisałem odpowiedzi: {blad}", file=sys.stderr)
         return 1
     nr = (z.get("wersja") or {}).get("nr")

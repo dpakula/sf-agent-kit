@@ -1,5 +1,7 @@
 """Poczta sprawy — logika bez sieci dla `sf-kit poczta wiadomosci|odpowiedz` (SF-491 1b).
 
+v1.2.0 (30.12.2026) - APro Agents / ireneusz · SF-777: `serwer_bez_watku` + `BRAK_WATKU` — 422 na `w_odpowiedzi_na`
+  (serwer bez SF-748) = czytelna odmowa, bez ponawiania zapisu bez pola wątku.
 v1.1.0 (10.12.2026) - APro Agents / borys-sf · SF-633: `cialo_konta` + `haslo_z_pliku` — `sf-kit poczta konto ADRES --dla`
   (owner/admin Organizacji albo superadmin podpina skrzynkę dla członka). Hasło NIGDY z argumentu wiersza poleceń
   (widać je w `ps` i historii powłoki): plik, standardowe wejście albo pytanie bez echa.
@@ -103,6 +105,23 @@ def szkic(wiadomosc: dict, tekst: str, *, wlasne: set[str], oczekiwany_nr: int |
     if oczekiwany_nr is not None:
         cialo["oczekiwany_nr"] = oczekiwany_nr
     return cialo
+
+
+def serwer_bez_watku(blad) -> bool:
+    """SF-777: 422 `extra_forbidden` na `w_odpowiedzi_na` = serwer SF bez SF-748 (`SzkicIn` nie zna pola wątku).
+
+    Kit NIE ponawia zapisu bez pola: serwer podpiąłby wtedy szkic pod OSTATNIĄ wiadomość sprawy z Message-ID (także
+    wychodzącą), a Do/DW/temat Kit wyliczył z wiadomości wybranej — odpowiedź poszłaby w innym wątku niż adresaci.
+    """
+    tresc = getattr(blad, "szczegoly", "") or str(blad)
+    return getattr(blad, "kod", None) == 422 and "extra_forbidden" in tresc and "w_odpowiedzi_na" in tresc
+
+
+#: Zdanie dla człowieka przy `serwer_bez_watku` — bez obejścia, z tym, co da się zrobić dziś.
+BRAK_WATKU = ("serwer SF nie przyjmuje jeszcze wskazania wiadomości w szkicu (422 extra_forbidden "
+              "w_odpowiedzi_na — poprawka SF-748 nie jest na tym serwerze). Szkicu NIE zapisałem i nie zapiszę go "
+              "bez wątku, bo poszedłby pod ostatnią wiadomość sprawy, a nie pod wybraną. Odpowiedz z edytora sprawy "
+              "w panelu SF albo ponów po wdrożeniu SF-748.")
 
 
 def klucz_wysylki(sprawa_id: str, glowa_id: str, nr: int) -> str:
