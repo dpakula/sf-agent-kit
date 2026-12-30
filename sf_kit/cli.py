@@ -6817,7 +6817,7 @@ def _sprawa_historia(klient, args) -> int:
 def _sprawa_streszczenie(klient, args) -> int:
     """`sf-kit sprawa <sprawa> --streszczenie [--zakres] [--czekaj S] [--json]` (ADVERTPR-1777 #4) — TYLKO na jawne
     polecenie: pierwsze zapytanie może zlecić przeliczenie skrótu w SF (koszt AI). Gdy skrót się liczy, pytamy co
-    `ODSTEP_S` najwyżej `--czekaj` sekund (GET nie zleca drugiego przeliczenia). Kody: 0 skrót, 3 liczy się bez skrótu
+    `ODSTEP_S` najwyżej `--czekaj` sekund (GET nie zleca drugiego przeliczenia, dopóki treść sprawy się nie zmieni). Kody: 0 skrót, 3 liczy się bez skrótu
     (ponów), 1 niedostępny / brak sprawy / odmowa SF."""
     from . import streszczenie as st
 

@@ -369,7 +369,8 @@ sf-kit --org moja-org sprawa ABC-12 --streszczenie --zakres szeroki --czekaj 0
 - **Tylko na jawne polecenie.** Gdy skrótu nie ma albo jest nieaktualny, pierwsze zapytanie zleca w SF przeliczenie, a to
   kosztuje (model AI). Kit nie woła streszczenia sam: ani w `nastepne`, ani w ramce kontekstu, ani w demonie.
 - Gdy SF liczy, Kit pyta ponownie co 5 s, najwyżej `--czekaj` sekund (domyślnie 60). Kolejne zapytanie nie zleca drugiego
-  przeliczenia. Kod 3 = SF jeszcze liczy, ponów to samo polecenie za chwilę.
+  przeliczenia, dopóki treść sprawy się nie zmieni. Jeśli w trakcie dojdzie wpis, SF zleci przeliczenie nowej treści
+  (to zachowanie SF). Kod 3 = SF jeszcze liczy, ponów to samo polecenie za chwilę.
 - `--zakres`: `krotki` (domyślnie), `szeroki` albo `wglad` (dwa zdania). Wariant (wewnętrzny albo publiczny) dobiera SF
   według Twojego poziomu; wpisy ponad Twój poziom skrót pomija i mówi o tym.
 - To skrót z modelu: fakty, liczby i decyzje sprawdzaj na osi (`sf-kit os <sprawa>`, `sprawa --wpis`).

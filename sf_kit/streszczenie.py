@@ -5,7 +5,8 @@ v1.0.0 (30.12.2026) - APro Agents / ireneusz-localhost
 Źródło: `GET /tickets/{id}/ai/recap?zakres=krotki|szeroki|wglad` (PROD; `tickets:read`). Trasa NIE woła modelu — oddaje
 zapisany skrót, a gdy go brak albo jest nieaktualny, ZLECA przeliczenie (`state: liczy_sie`; koszt AI po stronie SF
 ponosi to zlecenie). Dlatego Kit woła ją wyłącznie na jawne `--streszczenie` (decyzja koordynatora 30.12): nigdy
-w `nastepne`, ramce kontekstu ani workerze. Ponawianie GET w oczekiwaniu na wynik nie zleca drugiego przeliczenia.
+w `nastepne`, ramce kontekstu ani workerze. Ponawianie GET w oczekiwaniu na wynik nie zleca drugiego przeliczenia,
+dopóki treść sprawy się nie zmieni (nowy wpis w trakcie = SF zleca przeliczenie nowej treści — bramka 2915e3f2).
 
 Stany (`RecapOut.state`): `gotowy` · `liczy_sie` (`recap_md` bywa poprzednim skrótem z `stale: true`) · `blad` ·
 `wylaczony` (Organizacja bez modułu Magic AI) · `brak_dostawcy` · `czeka_na_migracje`. Wariant `internal`/`public`
@@ -66,6 +67,6 @@ def linie(odp: dict, *, numer: str = "", czekano_s: int = 0) -> list[str]:
         wynik += ["", str(odp["recap_md"]).strip()]
     elif stan == "liczy_sie":
         wynik.append(f"SF liczy skrót{f' (czekałem {czekano_s} s)' if czekano_s else ''} — ponów za chwilę: "
-                     f"to samo polecenie (kolejne zapytanie nie zleca drugiego przeliczenia).")
+                     f"to samo polecenie (bez nowych wpisów kolejne zapytanie nie zleca drugiego przeliczenia).")
     wynik.append("(skrót z modelu AI — fakty i decyzje sprawdzaj na osi: sf-kit os <sprawa>)")
     return wynik
