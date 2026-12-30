@@ -9,6 +9,8 @@ v1.1.0 (30.12.2026) - APro Agents / ireneusz-localhost · reguły przeniesione z
 Kit NIE zmienia treści wpisów wysyłanych do SF — to treść, którą człowiek albo agent świadomie wysyła. Maskujemy lokalne
 zapisy Kita, które mogłyby utrwalić sekret bez woli autora (ślad bramki, dziennik audytu).
 
+v1.3.0 (30.12.2026): pozostałe luki z przeglądu dd006581 — „hasło będzie/było X”, opis do 7 słów (bez przecinka),
+  „klucz/token to X” (gdy wartość wygląda na sekret), „passphrase is X”, wartość po adresie e-mail (gdy wygląda na sekret).
 v1.2.0 (30.12.2026): `sprawdz_przed_wysylka` — treść wpisu, która wygląda na sekret (te same reguły co `maskuj`):
   * wewnętrzna (zespół) → ostrzeżenie na stderr z fragmentem już zamaskowanym, wpis wychodzi;
   * do klienta (`external`/`public`, poczta) → STOP przed wysłaniem (`SekretWTresci`, kod 2): wiadomości do klienta nie
@@ -65,11 +67,21 @@ _SEKRETY = [
     (re.compile(r"(?i)\b((?:login|loginem|użytkownik|uzytkownik|user(?:name)?)\s*[:=]?\s*\S+?\s*/\s*)(\S+)"), r"\1[sekret]"),
     # bez dwukropka, ZAWSZE (jak 0.25.65): „hasło to/jest/brzmi X”, „hasłem X”, „PIN to/jest X” — wprost zapowiedź wartości;
     # 1.1.0: także z opisem między słowem a „to/jest/brzmi” (do 4 słów: „hasło do Wi-Fi to X”) i bez słów NIE_WARTOSC
-    (re.compile(r"(?i)\b((?:has[łl]o|pin)(?:\s+[^\s:=,.;]+){0,4}?\s+(?:to|jest|brzmi)\s+|has[łl]em\s+)(?![:=\[])"
+    (re.compile(r"(?i)\b((?:has[łl]o|pin)(?:\s+[^\s:=,.;]+){0,7}?\s+(?:to|jest|brzmi|b[ęe]dzie|by[łl]o)\s+|has[łl]em\s+)(?![:=\[])"
                 + _NIE_WARTOSC + _NIE_ID + r"(\S+)"), r"\1[sekret]"),
     # 1.1.0: po angielsku, ZAWSZE: „password is X”, „the PIN was X”, „api key is X”, „token: X” (dwukropek łapie reguła wyżej)
-    (re.compile(r"(?i)\b((?:password|passwd|passcode|pin|token|secret|api[\s_-]?key)(?:\s+[^\s:=,.;]+){0,3}?\s+"
+    (re.compile(r"(?i)\b((?:password|passwd|passcode|passphrase|pin|token|secret|api[\s_-]?key)(?:\s+[^\s:=,.;]+){0,3}?\s+"
                 r"(?:is|was|=)\s+)(?![:=\[])" + _NIE_WARTOSC + _NIE_ID + r"(\S+)"), r"\1[sekret]"),
+    # 1.3.0: „klucz to X”, „token jest X”, „klucz do API będzie X” — tylko gdy wartość WYGLĄDA na sekret (cyfra, _, znak
+    # spoza liter, wielka litera w środku): „klucz to podstawa sukcesu”, „token to coś, co…” zostają
+    (re.compile(r"(?i)\b((?:klucz|token)(?:\s+[^\s:=,.;]+){0,4}?\s+(?:to|jest|b[ęe]dzie|by[łl])\s+)(?![:=\[])"
+                + _NIE_ID + r"(?=\S*\d|\S*_|\S*[^\w\s.,;:!?)\]]|\S+?(?-i:[A-Z]))(\S+)"), r"\1[sekret]"),
+    # 1.3.0: wartość po adresie e-mail („jan@firma.pl / X”, „jan@firma.pl:X”, „jan@firma.pl X”) — gdy wygląda na sekret;
+    # „jan@firma.pl: dziękuję” zostaje
+    # tylko po „/” albo „:” (nie po spacji): stopka „jan@firma.pl +48 600 100 200”, „biuro@firma.pl – odpowiemy” zostaje
+    # (uwaga z przeglądu 30.12); numer telefonu („+48…”) i myślnik nie są wartością
+    (re.compile(r"(\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\s*[/:]\s*)" + _NIE_ID + r"(?![+–—-])(?!\d[\d\s-]{5,}\b)"
+                r"(?=\S*\d|\S*_|\S*[^\w\s.,;:!?)\]]|\S+?(?-i:[A-Z]))(?!\[sekret\])([^\s,;]+)"), r"\1[sekret]"),
     # bez dwukropka i bez „to/jest”: „Hasło X”, „PIN 4821”, „password X”, „klucz X”, „token X” — wartość maskowana tylko,
     # gdy wygląda na sekret (cyfra, _, znak spoza liter, wielka litera w środku): „hasło nie działa”, „klucz do sukcesu”
     # zostają; numer sprawy i UUID też (0.25.66, watcher c6113b36 i 95685904)
