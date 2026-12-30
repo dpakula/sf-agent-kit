@@ -119,7 +119,7 @@ def najpierw_tory(zadania: list[dict], tory: str | None) -> list[dict]:
     """ADVERTPR-1790 (tymczasowo, do floty z torem statku): zadania ze spraw toru agenta na czoło, reszta za nimi —
     obie grupy w kolejności, którą już ustaliło `uloz` (priorytet, termin, sprawa, data). Tor = ustawienie `tory`:
     numery spraw (`ADVERTPR-1601`, porównanie z `ticket_ref` bez wielkości liter) albo uuid (`ticket_id`)."""
-    klucze = {t.strip().lower() for t in (tory or "").split(",") if t.strip()}
+    klucze = {t.lower() for t in re.split(r"[,;\s]+", tory or "") if t}
     if not klucze:
         return list(zadania)
 

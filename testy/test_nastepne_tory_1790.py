@@ -83,5 +83,13 @@ class TestNastepneTory(unittest.TestCase):
         self.assertEqual(kl.statusy, ["t-1"])
 
 
+
+class TestSeparatoryTorow(unittest.TestCase):
+    def test_przecinek_srednik_i_odstep(self):
+        from sf_kit import kolejka
+        z = [{"ticket_ref": "C-3"}, {"ticket_ref": "A-1"}, {"ticket_ref": "B-2"}]
+        for tory in ("A-1,B-2", "A-1; B-2", "a-1 b-2"):
+            self.assertEqual([x["ticket_ref"] for x in kolejka.najpierw_tory(z, tory)], ["A-1", "B-2", "C-3"], tory)
+
 if __name__ == "__main__":
     unittest.main()

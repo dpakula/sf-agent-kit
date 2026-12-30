@@ -31,7 +31,7 @@ import stat
 import sys
 from pathlib import Path
 
-from .api import BladAPI
+from .api import BladAPI, BrakOdpowiedzi
 
 WZOR_OKRESU = re.compile(r"^\d{4}-\d{2}$")
 POLA_TPAY = ("merchant_id", "client_id", "client_secret", "security_code")
@@ -295,6 +295,17 @@ def tpay(klient_sf, args) -> int:
     return 2
 
 
+KOD_STAN_NIEZNANY = 3
+
+
+def _brak_odpowiedzi(blad: BladAPI, *, co: str, sprawdz: str) -> str | None:
+    """Zapis bez odpowiedzi SF (timeout, zerwanie, 504): mógł się wykonać. `None` = zwykła odmowa. Przy wycenie drugie
+    wywołanie to druga wycena u klienta, więc najpierw sprawdzenie, potem ponowienie (bramka ee88480e)."""
+    if not (isinstance(blad, BrakOdpowiedzi) or getattr(blad, "kod", None) == 504):
+        return None
+    return f"{co}: brak odpowiedzi SF ({blad}) — stan NIEZNANY, mogło się zapisać. Nie ponawiaj od razu; sprawdź: {sprawdz}"
+
+
 # ── ADVERTPR-1789: wycena za sprawę (trasy SF na PROD: /billing/quotes, …/nalicz, /billing/tickets/{id}/settlement) ──
 
 TYTUL_WYCENY_MAX = 120          # `QuoteCreate.title` (max_length=120) — nazwa dla płacącego, trafia do Tpay
@@ -332,6 +343,8 @@ def cialo_wyceny(*, klient_id: str, sprawa_id: str, netto: str | None, vat: str 
         cialo.update(amount_net=_kwota_sf(netto, "--netto"), vat_rate=stawka)
     else:
         cialo["amount"] = _kwota_sf(kwota, "--kwota")
+    if typ == "billable" and float(cialo.get("amount_net") or cialo.get("amount") or 0) == 0:
+        raise ValueError("kwota 0 zł przy wycenie do zapłaty — podaj kwotę albo --typ in_retainer (w ramach ryczałtu)")
     if tytul:
         cialo["title"] = tytul
     if notatka and notatka.strip():
@@ -390,6 +403,10 @@ def wycena(klient_sf, args) -> int:
     try:
         q = klient_sf.rozl_wycena(cialo)
     except BladAPI as blad:
+        nieznany = _brak_odpowiedzi(blad, co="wycena", sprawdz=f"sf-kit rozliczenia sprawa {args._numer}")
+        if nieznany:
+            print(nieznany, file=sys.stderr)
+            return KOD_STAN_NIEZNANY
         print(_blad(blad), file=sys.stderr)
         return 1
     if args.json:
@@ -410,6 +427,10 @@ def nalicz(klient_sf, args) -> int:
     try:
         w = klient_sf.rozl_nalicz(args.wycena)
     except BladAPI as blad:
+        nieznany = _brak_odpowiedzi(blad, co="naliczenie", sprawdz="powtórzenie jest tu bezpieczne (SF odda tę samą pozycję)")
+        if nieznany:
+            print(nieznany.replace("Nie ponawiaj od razu; sprawdź: ", ""), file=sys.stderr)
+            return KOD_STAN_NIEZNANY
         print(_blad(blad), file=sys.stderr)
         return 1
     if args.json:

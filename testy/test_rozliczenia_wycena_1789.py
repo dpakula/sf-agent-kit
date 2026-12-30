@@ -30,7 +30,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sf_kit import cli, rozliczenia  # noqa: E402
-from sf_kit.api import BladAPI  # noqa: E402
+from sf_kit.api import BladAPI, BrakOdpowiedzi  # noqa: E402
 
 SPRAWA = {"id": "t-1366", "ticket_prefix": "ABC", "ticket_number": 1366}
 KL = {"id": "c1c1c1c1-0000-4000-8000-000000000001", "name": "Klient A", "kind": "tenant_portal"}
@@ -163,6 +163,42 @@ class TestPolecenie(unittest.TestCase):
         _, out, _ = self._uruchom(["rozliczenia", "sprawa", "ABC-1366", "--json"], Atrapa())
         self.assertEqual(json.loads(out)["quotes"][0]["id"], "q1")
 
+
+
+class TestBramkaEe88480e(unittest.TestCase):
+    """Bramka seweryn-watchera: powtórzona wycena po timeoucie = druga wycena u klienta."""
+
+    def _wywolaj(self, funkcja, blad):
+        klient = mock.Mock()
+        klient.rozl_klienci.return_value = [{"id": "aaaaaaaa-1", "name": "Firma"}]
+        klient.rozl_wycena.side_effect = klient.rozl_nalicz.side_effect = blad
+        args = SimpleNamespace(_sprawa={"id": "t"}, _numer="ABC-1", netto=None, vat=None, kwota="100", tytul=None, klient=None,
+                               typ="billable", akceptacja=False, notatka=None, sucho=False, json=False, wycena="q1")
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            kod = funkcja(klient, args)
+        return kod, err.getvalue()
+
+    def test_brak_odpowiedzi_to_kod_3_i_sprawdzenie(self):
+        for blad in (BrakOdpowiedzi("timeout"), BladAPI("brama", kod=504)):
+            kod, tekst = self._wywolaj(rozliczenia.wycena, blad)
+            self.assertEqual(kod, 3)
+            self.assertIn("stan NIEZNANY", tekst)
+            self.assertIn("sf-kit rozliczenia sprawa ABC-1", tekst)
+            kod, tekst = self._wywolaj(rozliczenia.nalicz, blad)
+            self.assertEqual(kod, 3)
+            self.assertIn("powtórzenie jest tu bezpieczne", tekst)
+
+    def test_zwykla_odmowa_dalej_kod_1(self):
+        for f in (rozliczenia.wycena, rozliczenia.nalicz):
+            self.assertEqual(self._wywolaj(f, BladAPI("złe dane", kod=422))[0], 1)
+
+    def test_zero_tylko_w_ryczalcie(self):
+        dane = dict(klient_id="k", sprawa_id="t", tytul=None)
+        for kwoty in (dict(netto=None, vat=None, kwota="0"), dict(netto="0,00", vat="23", kwota=None)):
+            with self.assertRaises(ValueError):
+                rozliczenia.cialo_wyceny(**dane, **kwoty)
+            rozliczenia.cialo_wyceny(**dane, **kwoty, typ="in_retainer")
 
 if __name__ == "__main__":
     unittest.main()
