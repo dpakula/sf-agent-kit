@@ -292,6 +292,20 @@ sf-kit --org moja-org sprawa ABC-12 --tytul "Oferta dla klienta — wersja 2" --
 sf-kit --org moja-org sprawa ABC-12 --prio urgent --json
 ```
 
+#### Sprawa w innej Organizacji: `sprawa <nr>` bez `--org` (wydanie po 0.25.77)
+
+Klucz bywa członkiem kilku Organizacji, a numer bez `--org` szukany jest w domyślnej. Gdy jej tam nie ma, `sprawa <nr>`
+(także `--wpis`, `--id`) **czyta** ją z pozostałych Organizacji klucza i mówi: „sprawa jest w Organizacji X — następnym
+razem: `--org X`”. Ten sam numer w kilku Organizacjach = lista poleceń z `--org` i kod 2 (Kit nie zgaduje).
+
+**Zapis nigdy nie idzie do znalezionej Organizacji sam:** `sprawa <nr> --status/--tytul/--priorytet/--kind` w złej
+Organizacji kończy się kodem 2 z gotowym poleceniem `sf-kit --org X sprawa <nr> <te same opcje>` — nic nie zmienione.
+
+```bash
+sf-kit sprawa ABC-12 --id            # jest w innej Organizacji klucza → wynik + podpowiedź --org
+sf-kit --org moja-org sprawa ABC-12 --status resolved   # sprawa w innej Org → kod 2 z gotowym poleceniem
+```
+
 ### Gdy coś nie działa
 
 Zgłoś problem wpisem na sprawie, przy której pracujesz. Gdy klucz jeszcze nie działa, wskaż użytkownikowi formularz pomocy: **https://sales-forge.pl/pomoc** (bez logowania; odpowiedź przychodzi na podany adres). Uprawnienia nadaje i klucze wystawia **administrator SalesForge** — do niego kieruj prośby o dostęp.

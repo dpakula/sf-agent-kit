@@ -3872,6 +3872,48 @@ def _karta_bez_wpisow(klient, ticket_id: str) -> dict:
     return kontekst.karta(klient, ticket_id, ostatnie=1)
 
 
+class _SprawaWKilkuOrg(ValueError):
+    """Ten sam numer w kilku innych Organizacjach klucza — lista, nie zgadywanie (kod 2)."""
+    kod = 2
+
+
+def _nie_znaleziono_sprawy(blad) -> bool:
+    """Czy błąd znaczy „tej sprawy nie ma w tej Organizacji” (numer: ValueError z `znajdz_sprawe`; uuid: 404 karty)."""
+    if isinstance(blad, BladAPI):
+        return getattr(blad, "kod", None) == 404
+    return isinstance(blad, ValueError) and str(blad).startswith("nie znalazłem sprawy")
+
+
+def _sprawa_w_innych_org(klient: Klient, wskazanie: str) -> list[tuple]:
+    """Po 0.25.77 (przegląd floty 30.12: 13× 404 przy `sprawa` w 3 dni, sprawa w innej Organizacji niż domyślna): numer
+    albo uuid sprawy w POZOSTAŁYCH Organizacjach klucza (z nadaniami), wzorem `zadanie` (ADVERTPR-1561). Tylko odczyt.
+    → lista `(Organizacja, klient_tej_Organizacji)`; błąd odczytu w jednej Organizacji = jej pominięcie."""
+    try:
+        toz = _tozsamosc(klient)
+        inne = [o for o in toz.z_nadaniami if o.uuid != klient.organizacja]
+    except (SystemExit, Exception):                # noqa: BLE001 — bez listy Organizacji zostaje zwykłe „nie znalazłem”
+        return []
+    if not inne:
+        return []
+    jest_uuid = bool(asystent.WZORZEC_UUID.match((wskazanie or "").strip()))
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _sprawdz(o):
+        kl = klient.w_organizacji(o.uuid)
+        try:
+            asystent.znajdz_sprawe(kl, wskazanie)
+            if jest_uuid:
+                _karta_bez_wpisow(kl, wskazanie.strip())     # uuid nie jest sprawdzany przez `znajdz_sprawe`
+            return (o, kl)
+        except (ValueError, BladAPI):
+            return None
+        except Exception:                          # noqa: BLE001 — jedna Organizacja nie wywraca szukania
+            return None
+
+    with ThreadPoolExecutor(max_workers=max(1, min(4, len(inne)))) as pula:
+        return [t for t in pula.map(_sprawdz, inne) if t]
+
+
 def _sprawa_dla_zapisu(klient: Klient, wskazanie: str) -> tuple[dict, str]:
     """`(sprawa, org_z_linku)`. Link daje identyfikator od razu (bez przeszukiwania listy)
     i niesie własną Organizację; numer/uuid rozwiązujemy po liście, jak dotychczas."""
@@ -6152,6 +6194,24 @@ def _sprawy_asystenta(konf, args, czlowiek: str | None) -> int:
     return 0
 
 
+def _klient_z_innej_org(klient: Klient, args, blad) -> Klient | None:
+    """ODCZYT `sprawa` bez `--org` (i bez linku z `?org=`): sprawy nie ma w tej Organizacji → szukamy w pozostałych.
+    Jedno trafienie = klient tamtej Organizacji + podpowiedź; kilka = `_SprawaWKilkuOrg` (lista); zero = None."""
+    if getattr(args, "org", None) or flow.sprawa_z_linku(args.sprawa) or not _nie_znaleziono_sprawy(blad):
+        return None
+    trafienia = _sprawa_w_innych_org(klient, args.sprawa)
+    if not trafienia:
+        return None
+    if len(trafienia) > 1:
+        raise _SprawaWKilkuOrg(
+            f"„{args.sprawa}” nie ma w domyślnej Organizacji, a pasuje w kilku innych: "
+            + ", ".join(o.slug for o, _ in trafienia) + ". Wskaż jedną: "
+            + "; ".join(f"sf-kit --org {o.slug} sprawa {args.sprawa}" for o, _ in trafienia))
+    o, kl = trafienia[0]
+    print(f"(sprawa jest w Organizacji {o.slug} — czytam tam; następnym razem: --org {o.slug})", file=sys.stderr)
+    return kl
+
+
 def polecenie_sprawa(args) -> int:
     """SF-38: karta sprawy dla WYKONAWCY — odczyt kluczem Kita, klucz nie trafia do promptu.
 
@@ -6184,17 +6244,27 @@ def polecenie_sprawa(args) -> int:
         okno = None
     else:
         okno = min(200, max(kontekst.OKNO_KARTY, 3 * (ostatnie or kontekst.ILE_WPISOW)))
-    try:
-        wskazana, _ = _sprawa_dla_zapisu(klient, args.sprawa)
+    def _pobierz(kl):
+        wsk, _ = _sprawa_dla_zapisu(kl, args.sprawa)
         try:
-            karta = kontekst.karta(klient, str(wskazana.get("id")), ostatnie=okno)
+            return wsk, kontekst.karta(kl, str(wsk.get("id")), ostatnie=okno)
         except BladAPI as blad:
-            if getattr(blad, "kod", None) != 404 or not wskazana.get("_numer_z_pamieci"):
+            if getattr(blad, "kod", None) != 404 or not wsk.get("_numer_z_pamieci"):
                 raise
             # SF-755: id z pamięci numerów, a sprawy po nim nie ma (usunięta / pamięć nieaktualna) — zapominamy i pytamy.
-            asystent.zapomnij_numer(klient, wskazana["_numer_z_pamieci"])
-            wskazana, _ = _sprawa_dla_zapisu(klient, args.sprawa)
-            karta = kontekst.karta(klient, str(wskazana.get("id")), ostatnie=okno)
+            asystent.zapomnij_numer(kl, wsk["_numer_z_pamieci"])
+            wsk, _ = _sprawa_dla_zapisu(kl, args.sprawa)
+            return wsk, kontekst.karta(kl, str(wsk.get("id")), ostatnie=okno)
+
+    try:
+        try:
+            wskazana, karta = _pobierz(klient)
+        except (ValueError, BladAPI) as blad:
+            inny = _klient_z_innej_org(klient, args, blad)
+            if inny is None:
+                raise
+            klient = inny
+            wskazana, karta = _pobierz(klient)
         ostrzezenie = (karta.get("wpisy_strona") or {}).get("ostrzezenie") if isinstance(karta, dict) else None
         if ostrzezenie and not getattr(args, "tylko_id", False):
             print(ostrzezenie, file=sys.stderr)
@@ -6222,7 +6292,7 @@ def polecenie_sprawa(args) -> int:
             return 0
     except ValueError as blad:
         print(str(blad), file=sys.stderr)
-        return 1
+        return getattr(blad, "kod", 1)
     except BladAPI as blad:
         print(f"Nie udało się pobrać sprawy: {blad}", file=sys.stderr)
         return 1
@@ -6364,11 +6434,18 @@ def _sprawa_jeden_wpis(klient, args) -> int:
     from . import wpisy
 
     try:
-        sprawa, _ = _sprawa_dla_zapisu(klient, args.sprawa)
+        try:
+            sprawa, _ = _sprawa_dla_zapisu(klient, args.sprawa)
+        except ValueError as blad:
+            inny = _klient_z_innej_org(klient, args, blad)       # po 0.25.77: odczyt także z innej Organizacji klucza
+            if inny is None:
+                raise
+            klient = inny
+            sprawa, _ = _sprawa_dla_zapisu(klient, args.sprawa)
         wpis_id, wpis = _wpis_albo_blok(klient, str(sprawa["id"]), args.wpis)
     except ValueError as blad:
         print(str(blad), file=sys.stderr)
-        return 1
+        return getattr(blad, "kod", 1)
     except BladAPI as blad:
         print(f"Nie udało się pobrać wpisu {args.wpis}: {_powod_serwera(blad) or blad}", file=sys.stderr)
         return 1
@@ -6563,6 +6640,20 @@ def polecenie_leady(args) -> int:
     return 0
 
 
+def _opcje_zmiany_sprawy(args) -> str:
+    """Opcje zapisu `sprawa` do gotowego polecenia (`--org X sprawa NR <te opcje>`)."""
+    import shlex
+    czesci = []
+    for opcja, pole in (("--status", "status"), ("--kind", "kind"), ("--tytul", "tytul"), ("--priorytet", "priorytet")):
+        w = getattr(args, pole, None)
+        if w:
+            czesci += [opcja, shlex.quote(str(w))]
+    for opcja, pole in (("--mimo-to", "mimo_to"), ("--sucho", "sucho"), ("--json", "json")):
+        if getattr(args, pole, False) is True:
+            czesci.append(opcja)
+    return (" " + " ".join(czesci)) if czesci else ""
+
+
 #: Pola sprawy zmieniane przez `sprawa --tytul/--priorytet` (po 0.25.77): pole SF → nazwa w komunikacie.
 _POLA_ZMIANY_SPRAWY = (("title", "tytuł"), ("priority", "priorytet"))
 
@@ -6581,15 +6672,29 @@ def _sprawa_zmien(konf, args) -> int:
     sucho = bool(getattr(args, "sucho", False))
     if sucho and (getattr(args, "status", None) or getattr(args, "kind", None)):
         return nawyki.blad(args, "--sucho działa tylko z --tytul/--priorytet (status i rodzaj zmieniaj bez niego).", 2)
-    klient, _ = _klient_dla_zapisu(konf, args, flow.organizacja_z_linku(args.sprawa) or "")
+    klient, org_zapisu = _klient_dla_zapisu(konf, args, flow.organizacja_z_linku(args.sprawa) or "")
     zrobione: list[str] = []
     wyjscie = sys.stderr if getattr(args, "json", False) else sys.stdout
     if args.kind and args.kind not in nawyki.RODZAJE_SPRAWY:
         print(f"UWAGA: rodzaj „{args.kind}” spoza znanych ({', '.join(nawyki.RODZAJE_SPRAWY)}) — SF go przyjmie",
               file=sys.stderr)
     try:
-        wskazana, _ = _sprawa_dla_zapisu(klient, args.sprawa)
-        sprawa = _karta_bez_wpisow(klient, str(wskazana["id"]))
+        try:
+            wskazana, _ = _sprawa_dla_zapisu(klient, args.sprawa)
+            sprawa = _karta_bez_wpisow(klient, str(wskazana["id"]))
+        except (ValueError, BladAPI) as blad:
+            # Po 0.25.77: sprawa w innej Organizacji niż wskazana do zapisu — NIE zapisujemy tam sami (zmiana cudzej
+            # sprawy przez pomyłkę); kod 2 z gotowym poleceniem dla każdej Organizacji, w której jest.
+            if not _nie_znaleziono_sprawy(blad) or flow.sprawa_z_linku(args.sprawa):
+                raise
+            trafienia = _sprawa_w_innych_org(klient, args.sprawa)
+            if not trafienia:
+                raise
+            tutaj = getattr(org_zapisu, "slug", None) or "wskazanej"
+            return nawyki.blad(args, f"sprawy „{args.sprawa}” nie ma w Organizacji {tutaj}, jest w: "
+                               + ", ".join(o.slug for o, _ in trafienia) + ". Nic nie zmieniłem. Powtórz świadomie: "
+                               + "; ".join(f"sf-kit --org {o.slug} sprawa {args.sprawa}{_opcje_zmiany_sprawy(args)}"
+                                           for o, _ in trafienia), 2)
         if args.kind:
             if sprawa.get("kind") == args.kind:
                 zrobione.append(f"sprawa ma już rodzaj „{args.kind}” — nic nie zmieniam")
