@@ -1,5 +1,6 @@
 """Porównanie czerwonych testów z listą znanych artefaktów zegara — dla `uruchamianie/testy-zegar.sh`.
 
+v1.1.0 (30.12.2026) - APro Agents / ireneusz-localhost · podtesty (sufiks „(…)”) i nierozpoznana czerwień liczone, nie gubione
 v1.0.0 (30.12.2026) - APro Agents / ireneusz-localhost
 
 Użycie: python3 -B porownaj.py LOG_TESTOW ZNANE_ARTEFAKTY
@@ -12,15 +13,24 @@ import re
 import sys
 
 #: `FAIL: test_x (test_mod.Klasa.test_x)` — format unittest od Pythona 3.11; starszy: `FAIL: test_x (test_mod.Klasa)`.
-_WZOR = re.compile(r"^(?:FAIL|ERROR): (\S+) \(([^)\s]+)\)\s*$")
+#: Podtest dokłada sufiks: `FAIL: test_x (test_mod.Klasa.test_x) (dni=33)` — v1.1.0: dopuszczony (v1.0.0 go gubił).
+_WZOR = re.compile(r"^(?:FAIL|ERROR): (\S+) \(([^)\s]+)\)(?: \(.*\))?\s*$")
+_CZERWONA = re.compile(r"^(?:FAIL|ERROR):")
 
 
 def czerwone(log: str) -> set[str]:
-    """Identyfikatory `moduł.Klasa.metoda` testów FAIL/ERROR z logu unittest (oba formaty nawiasu)."""
+    """Identyfikatory `moduł.Klasa.metoda` testów FAIL/ERROR z logu unittest (oba formaty nawiasu, także podtesty).
+
+    v1.1.0 (bieg 30.12 na eb41f39b): linia czerwona, której wzór nie rozpozna, NIE jest pomijana — wchodzi jako
+    surowy tekst, więc liczy się jako nowa. Cicho zgubiona czerwień = przepuszczona bomba (dokładnie to, przed czym
+    to narzędzie chroni)."""
     wynik = set()
     for linia in log.splitlines():
-        m = _WZOR.match(linia.strip())
+        tekst = linia.strip()
+        m = _WZOR.match(tekst)
         if not m:
+            if _CZERWONA.match(tekst):
+                wynik.add(tekst)
             continue
         metoda, nawias = m.groups()
         wynik.add(nawias if nawias.endswith("." + metoda) else f"{nawias}.{metoda}")

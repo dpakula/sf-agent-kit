@@ -41,6 +41,13 @@ class TestPorownaj(unittest.TestCase):
         self.assertEqual(porownaj.czerwone(LOG), {"test_mod.Klasa.test_a", "test_mod.Klasa.test_b",
                                                   "test_inny.K.test_c", "test_mod.Klasa.test_d"})
 
+    def test_podtesty_i_nierozpoznana_czerwien(self):
+        """v1.1.0: `FAIL: … (moduł.K.t) (dni=33)` to czerwony podtest — v1.0.0 gubił go i mówił „brak nowych bomb”."""
+        log = ("FAIL: test_p (test_mod.K.test_p) (dni=33)\nFAIL: test_p (test_mod.K.test_p) (dni=400)\n"
+               "ERROR: setUpClass (test_inny.K)\nFAIL: coś bez nawiasu\n")
+        self.assertEqual(porownaj.czerwone(log), {"test_mod.K.test_p", "test_inny.K.setUpClass", "FAIL: coś bez nawiasu"})
+        self.assertEqual(porownaj.nowe(log, "test_mod.K.test_p\n"), ["FAIL: coś bez nawiasu", "test_inny.K.setUpClass"])
+
     def test_nowe_minus_znane(self):
         znane = "# komentarz\n\ntest_mod.Klasa.test_a\n  test_inny.K.test_c  \ntest_naprawiony.X.y\n"
         self.assertEqual(porownaj.znane(znane), {"test_mod.Klasa.test_a", "test_inny.K.test_c", "test_naprawiony.X.y"})
@@ -76,10 +83,10 @@ class TestShim(unittest.TestCase):
         return [int(x) for x in r.stdout.split()]
 
     def test_przesuniecie(self):
-        import time
-        from datetime import date
-        teraz, dzis = int(time.time()), date.today().toordinal()
-        for dni, oczek in ((None, 0), (0, 0), (33, 33), (400, 400)):
+        """Odniesieniem jest dziecko BEZ zmiennej, nie zegar tego procesu: pod `testy-zegar.sh` sam ten test biegnie
+        z przesuniętym zegarem (bieg 30.12 na eb41f39b: porównanie z zegarem rodzica było bombą we własnym teście)."""
+        teraz, _, dzis, _ = self._zegar(None)
+        for dni, oczek in ((0, 0), (33, 33), (400, 400)):
             with self.subTest(dni=dni):
                 t, dt, d, dt_utc = self._zegar(dni)
                 for wartosc in (t, dt, dt_utc):
