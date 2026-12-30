@@ -15,6 +15,7 @@ CZEGO PILNUJĄ
 
 Uruchomienie: `python3 -m unittest discover -s testy`
 """
+from __future__ import annotations
 import argparse
 import io
 import os

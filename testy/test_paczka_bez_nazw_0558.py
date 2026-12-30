@@ -25,6 +25,7 @@ punkt 1 (numery spraw, adresy, maszyny) obejmuje ją jak resztę.
 7. OPISY COMMITÓW od ostatniego tagu (`git log --format=%B <tag>..HEAD`) bez nazw klientów — opis trafia do publicznej
    historii na stałe. Bez `.git` albo bez tagu test się pomija (bramka na archiwum sprawdza pliki, nie historię).
 """
+from __future__ import annotations
 import subprocess
 import hashlib
 import json

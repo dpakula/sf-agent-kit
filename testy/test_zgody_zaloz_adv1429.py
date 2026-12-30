@@ -12,6 +12,7 @@ CZEGO PILNUJĄ
 
 Uruchomienie: `python3 -m unittest testy.test_zgody_zaloz_adv1429`
 """
+from __future__ import annotations
 import io
 import json
 import sys

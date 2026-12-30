@@ -8,6 +8,7 @@ end-to-end na maszynie z Windows 11 (wpis na ADVERTPR-987).
 
 Uruchomienie: `python3 -m unittest discover -s testy`
 """
+from __future__ import annotations
 import io
 import json
 import os

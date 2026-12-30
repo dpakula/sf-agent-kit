@@ -12,6 +12,7 @@ USTERKI, KTÓRYCH TO PILNUJE (zgłoszenie klaudiusza-firma 20.11, ADVERTPR-1362 
 Atrapy podmieniają klienta; sieci nie ma.
 Uruchomienie: `python3 -m unittest testy.test_pelna_tresc_1395` (albo `discover -s testy`)
 """
+from __future__ import annotations
 import argparse
 import io
 import sys

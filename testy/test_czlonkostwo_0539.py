@@ -16,6 +16,7 @@ CZEGO PILNUJEMY
    rolą; właściciel = kod 2, zero zapisów; nieudany odczyt składu = zero zapisów; 409 na members = zdanie o właścicielu.
 8. (0.25.41, watcher 3ffc9b00) pusty skład albo wiersze bez `user_email`/`role` = nieudany odczyt, kod 1, zero zapisów.
 """
+from __future__ import annotations
 import io
 import json
 import sys

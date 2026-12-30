@@ -15,6 +15,7 @@ Czego te testy pilnują:
 
 Uruchomienie: `python3 -m unittest discover -s testy </dev/null`
 """
+from __future__ import annotations
 import argparse
 import io
 import sys

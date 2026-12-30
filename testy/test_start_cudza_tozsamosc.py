@@ -16,6 +16,7 @@ Testy bez pęku: tożsamość z atrapy `_klient_organizacja_tozsamosc`, nie z kl
 z atrapy `magazyn_klucza.wybrany_agent`, a `SF_KIT_BEZ_PEKU=1` na czas wywołania zamyka `_wykonaj` → `klucz.wczytaj()`;
 plik puszczony SAM też nie sięga do pęku (bramka seweryna 0.25.15: 8 wywołań `find-generic-password`).
 """
+from __future__ import annotations
 import io
 import os
 import tempfile

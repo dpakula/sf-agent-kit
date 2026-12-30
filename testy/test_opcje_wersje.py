@@ -14,6 +14,7 @@ CZEGO PILNUJĘ
 7. Mapa z paczki czytelna, ma `baza`, wersję nie nowszą niż Kit. Pełność względem parsera sprawdza `wydaj.sh --sucho`
    (`python3 -m sf_kit.opcje_wersje --sprawdz`), bo między wydaniami nowe opcje w mapie jeszcze nie istnieją.
 """
+from __future__ import annotations
 import argparse
 import io
 import json

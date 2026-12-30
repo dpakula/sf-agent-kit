@@ -13,6 +13,7 @@ CZEGO TU PILNUJEMY
 
 Uruchomienie: `python3 -m unittest discover -s testy`
 """
+from __future__ import annotations
 import builtins
 import contextlib
 import io
