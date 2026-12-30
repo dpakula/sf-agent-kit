@@ -8192,8 +8192,20 @@ def _strony_ustawienia(klient, org, s: dict, akcja: str, args, sprawa: dict) -> 
     if manifestowa:
         print(f"  jeden H1 teraz: {sm.stan_jeden_h1(przed.get('strona'))[1]}")
     podbicie = sm.podbicie_wersji(akcja, cialo, przed)       # SF-781: podbicie wersji zgód = stare zgody nieważne od razu
+    swiadomie = bool(getattr(args, "podbij_wersje", False))
     if podbicie:
         print(f"⚠ {sm.zdanie_podbicia(podbicie)}", file=sys.stderr)
+        if not swiadomie:
+            # Wzorzec `--mimo-sekretu`: skutek dotyka wszystkich odwiedzających i nie da się go cofnąć — bez jawnej flagi
+            # Kit NIE zapisuje (kod 2). `--sucho` daje ten sam kod co zapis, żeby skrypt mógł na nim polegać.
+            print(f"{'Na sucho: zapis' if getattr(args, 'sucho', False) else 'Nie zapisałem:'} bez `--podbij-wersje` "
+                  f"{'zostałby odrzucony (kod 2)' if getattr(args, 'sucho', False) else 'nic nie zmieniam (kod 2)'}. "
+                  "Świadomie, po akcepcie właściciela serwisu na sprawie: dodaj `--podbij-wersje`. Bez podbicia: usuń "
+                  "`ponow_pytanie: true` z pliku (a w zgody-kategorie — nową kategorię).", file=sys.stderr)
+            if not getattr(args, "sucho", False):
+                return 2
+    elif swiadomie and akcja in ("zgody-teksty", "zgody-kategorie"):
+        print("Uwaga: --podbij-wersje bez skutku — ten zapis nie podbija wersji tekstu zgód.", file=sys.stderr)
     if getattr(args, "sucho", False):
         if akcja == "manifest-import":
             # SF nie ma importu na sucho: nowy manifest (i stan reguł z repo szablonu) widać dopiero po imporcie.
@@ -8201,7 +8213,7 @@ def _strony_ustawienia(klient, org, s: dict, akcja: str, args, sprawa: dict) -> 
                   + sm.jak_cofnac(akcja, org=org.slug, slug=slug, przed=przed, plik_cofniecia=None))
         print("Na sucho — nic nie zapisałem, nic nie dopisałem do sprawy.")
         print(json.dumps({"cialo": cialo, "zapytanie": zapytanie}, ensure_ascii=False, indent=2, default=str))
-        return 0
+        return 2 if podbicie and not swiadomie else 0
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     plik_przed = Path.cwd() / f"strony-{slug}-przed-{akcja}-{stamp}.json"
     plik_cofniecia = None
@@ -8239,8 +8251,8 @@ def _strony_ustawienia(klient, org, s: dict, akcja: str, args, sprawa: dict) -> 
     tresc = sm.tresc_sladu_ustawien(akcja=akcja, serwis=s, org=org.slug, cialo=cialo, zapytanie=zapytanie,
                                     plik_przed=str(plik_przed), cofniecie=cofniecie, kiedy_dziala=kiedy)
     if podbicie:
-        tresc += (f"\n\n**⚠ Wersja tekstu zgód: {podbicie[1]} → {wersja_po or '?'}** — {sm.zdanie_podbicia(podbicie)} "
-                  "Cofnięcie pliku nie przywraca starych zgód.")
+        tresc += (f"\n\n**⚠ Wersja tekstu zgód: {podbicie[1]} → {wersja_po or '?'}** (świadomie: `--podbij-wersje`) — "
+                  f"{sm.zdanie_podbicia(podbicie)} Cofnięcie pliku nie przywraca starych zgód.")
     try:
         klient.wpis(str(sprawa["id"]), tresc)
         print(f"✓ Ślad na sprawie {asystent.numer_sprawy(sprawa)}.")
@@ -10741,6 +10753,9 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     st.add_argument("--sprawa", default=None, help="wydaj / przywroc-wydanie / wycofaj: WYMAGANE — Kit dopisze tam ślad")
     st.add_argument("--o", default=None, metavar="ISO", help="wydaj: zaplanuj na czas (np. 2026-12-27T06:00:00+01:00)")
     st.add_argument("--potwierdzam", action="store_true", help="wycofaj: świadomie gaszę cały adres serwisu")
+    st.add_argument("--podbij-wersje", action="store_true", dest="podbij_wersje",
+                    help="zgody-teksty|zgody-kategorie: świadomie podbijam wersję tekstu zgód (ponow_pytanie albo nowa "
+                         "kategoria) — stare zgody przestają działać od razu; bez flagi taki zapis = odmowa, kod 2")
     st.add_argument("--sucho", action="store_true", help="każdy zapis: pokaż, co by się stało, nic nie zmieniaj")
     st.add_argument("--czekaj-s", dest="czekaj_s", type=int, default=600,
                     help="wydaj: ile sekund czekać na koniec budowy po 504 (domyślnie 600)")

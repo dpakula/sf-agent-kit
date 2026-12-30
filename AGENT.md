@@ -2901,8 +2901,8 @@ sf-kit --org moja-org strony moj-serwis manifest-aktywuj <manifest_id> --sprawa 
 | akcja | przykład pliku | uwagi |
 |---|---|---|
 | `zgody-ui` | `{"tryb": "modal", "odmowa": "tylko_niezbedne", "akcent": "rownorzedne"}` | `tryb`: `pasek` albo `modal`. `odmowa`: `domyslna`, `odrzuc_wszystkie` albo `tylko_niezbedne`. `akcent`: `rownorzedne` albo `akceptacja`. Oprócz tego `baner` (`dzis`, `A`–`D`), `znacznik_pozycja`, `telefon_przyciski`, `kolor_akcentu`, `kolor_napisu` (`auto`, `bialy`, `ciemny`), `dokumenty` (≤ 5 × `{"nazwa", "url"}`) |
-| `zgody-teksty` | `{"teksty": {"pl": {"wstep": "Używamy plików cookie…"}}, "ponow_pytanie": false}` | Języki: `pl` i `en`. Klucze: `tytul`, `wstep`, `polityka`, `ustawienia`, `wszystkie`, `zapisz`, `odrzuc`, `niezbedne` i inne z listy widgetu. Teksty są scalane per klucz, a `""` albo `null` przywraca tekst domyślny. `ponow_pytanie: true` sprawia, że odwiedzający zdecydują od nowa, a stare zgody przestają działać od razu (temat „Zgody: wersja tekstu”) |
-| `zgody-kategorie` | `{"kategorie": [{"id": "analityka", "nazwa": {"pl": "Analityka"}, "opis": {"pl": "…"}}], "ponow_pytanie": false}` | Plik podaje **całą** listę (≤ 3), w kolejności z banera. Nowa kategoria zawsze wymusza ponowne pytanie (nowa wersja tekstu, temat „Zgody: wersja tekstu”) |
+| `zgody-teksty` | `{"teksty": {"pl": {"wstep": "Używamy plików cookie…"}}, "ponow_pytanie": false}` | Języki: `pl` i `en`. Klucze: `tytul`, `wstep`, `polityka`, `ustawienia`, `wszystkie`, `zapisz`, `odrzuc`, `niezbedne` i inne z listy widgetu. Teksty są scalane per klucz, a `""` albo `null` przywraca tekst domyślny. `ponow_pytanie: true` sprawia, że odwiedzający zdecydują od nowa, a stare zgody przestają działać od razu; zapis wymaga wtedy `--podbij-wersje` (temat „Zgody: wersja tekstu”) |
+| `zgody-kategorie` | `{"kategorie": [{"id": "analityka", "nazwa": {"pl": "Analityka"}, "opis": {"pl": "…"}}], "ponow_pytanie": false}` | Plik podaje **całą** listę (≤ 3), w kolejności z banera. Nowa kategoria zawsze wymusza ponowne pytanie (nowa wersja tekstu, zapis wymaga `--podbij-wersje`; temat „Zgody: wersja tekstu”) |
 | `zgody-narzedzia` | `{"gtm": "GTM-ABC123", "meta_piksele": ["288448299048107"], "google_ads": ["AW-123456789"]}` | `""` albo `[]` usuwa. Wzorce: `GTM-…`, `AW-…`, piksel Meta to same cyfry. Identyfikator spoza wzorca daje 422 z nazwą pola. Do tego `openai_piksel`, `rejestr`, `polityka` |
 | `analityka` | `{"pomiar_wlasny": true, "meta_pixel_id": "288448299048107"}` | Pola: `meta_pixel_id`, `ads`, `tryb_zgody` (`za_zgoda`), `capi_wlaczony`, `meta_tryb_testowy`, `meta_test_event_code`, `pomiar_wlasny`. `""` albo `null` przy identyfikatorze usuwa go. `tryb_zgody: zawsze` ustawia tylko człowiek w panelu |
 | `nawigacja` | `{"menu": [{"etykieta": "Blog", "href": "/blog/"}]}` albo `{"nawigacja": {…}}` | Kształt jak w `strony <serwis> nawigacja --json` (pole `nawigacja`). Wersję bazową manifestu Kit dokłada sam |
@@ -2937,12 +2937,16 @@ Panel SF pokazuje wersję tylko do odczytu, a podbija ją wyłącznie API, czyli
   kto i kiedy zmienia tę stałą.
 - Cofnięcie pliku (`--z` z pliku „cofnij”) przywraca teksty i kategorie, ale **nie** stare zgody ani starszą wersję.
 
-**Co robi Kit:** przy `zgody-teksty` / `zgody-kategorie`, które podbiją wersję, Kit przed zapisem drukuje ostrzeżenie
-z obecną wersją i powodem (także w `--sucho`). Po zapisie pokazuje wersję „przed → po”, a we wpisie na sprawie zostawia
-to samo ostrzeżenie. Podbicie to decyzja właściciela serwisu, więc najpierw `--sucho`, potem akcept na sprawie:
+**Co robi Kit:** przy `zgody-teksty` / `zgody-kategorie`, które podbiją wersję, Kit drukuje ostrzeżenie z obecną wersją
+i powodem, a **bez `--podbij-wersje` niczego nie zapisuje (kod 2)**, tak jak przy `--mimo-sekretu`. `--sucho` pokazuje
+to samo i daje ten sam kod co zapis. Z flagą Kit zapisuje, po zapisie pokazuje wersję „przed → po”, a we wpisie na sprawie
+zostawia ostrzeżenie. Zapisy, które wersji nie ruszają (opis kategorii, usunięcie kategorii, wygląd, pierwsza
+konfiguracja), flagi nie potrzebują. Podbicie to decyzja właściciela serwisu: najpierw `--sucho`, potem akcept na sprawie
+i dopiero wtedy zapis z flagą:
 
 ```bash
 sf-kit --org moja-org strony moj-serwis zgody-teksty --z teksty.json --sprawa ABC-77 --sucho
+sf-kit --org moja-org strony moj-serwis zgody-teksty --z teksty.json --sprawa ABC-77 --podbij-wersje
 ```
 
 Kody wyjścia zapisu:

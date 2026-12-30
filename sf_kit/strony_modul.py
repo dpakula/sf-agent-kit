@@ -519,7 +519,7 @@ OSTRZEZENIE_WERSJI = (
     "dotychczasowe zgody przestają działać OD RAZU (bez okna przejściowego). Serwis, który ma wersję wpisaną na stałe w "
     "swoim kodzie (stara integracja zamiast odczytu `wersja_tekstu` z `GET /api/v1/public/zgody/{{serwis}}`), musi ją "
     "zmienić w tej samej chwili — inaczej odrzuca nowe zgody (np. zdarzenia CAPI, gclid). Panel SF pokazuje wersję "
-    "tylko do odczytu; podbicie robi wyłącznie API/Kit.")
+    "tylko do odczytu; podbicie robi wyłącznie API/Kit, i to tylko z jawnym `--podbij-wersje`.")
 
 
 def podbicie_wersji(akcja: str, cialo: dict | None, przed: dict | None) -> tuple[str, str] | None:

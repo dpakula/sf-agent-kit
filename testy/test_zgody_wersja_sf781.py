@@ -1,5 +1,6 @@
 """Zgody: podbicie wersji tekstu (`wersja_tekstu`) — ostrzeżenie Kita i temat pomocy (SF-781 wariant A).
 
+v1.1.0 (30.12.2026) - APro Agents / ireneusz-localhost · `--podbij-wersje`: zapis z podbiciem bez flagi = odmowa, kod 2
 v1.0.0 (30.12.2026) - APro Agents / ireneusz-localhost
 
 CZEGO PILNUJĘ
@@ -8,6 +9,8 @@ CZEGO PILNUJĘ
 2. `strony <serwis> zgody-teksty|zgody-kategorie`: ostrzeżenie na stderr PRZED zapisem, także w `--sucho` (bez zapisu);
    po zapisie wersja „przed → po”; we wpisie na sprawie to samo ostrzeżenie; bez podbicia — cisza jak dotąd.
 3. Odczyt `strony <serwis> zgody` pokazuje wersję tekstu.
+5. `--podbij-wersje` (wzorzec `--mimo-sekretu`): zapis z podbiciem bez flagi = kod 2, nic nie zapisane, bez wpisu i bez
+   plików „przed”; `--sucho` daje ten sam kod co zapis; flaga przy zapisie bez podbicia = uwaga, zapis jak dotąd.
 4. `sf-kit pomoc "Zgody: wersja tekstu"` znajduje temat, przykłady parsują się parserem Kita, w temacie bez nazw floty.
 """
 from __future__ import annotations
@@ -102,11 +105,11 @@ class TestPolecenie(unittest.TestCase):
         self.addCleanup(os.chdir, stary)
         os.chdir(self.kat)
 
-    def _uruchom(self, akcja, dane, *, sucho=False, klient=None):
+    def _uruchom(self, akcja, dane, *, sucho=False, klient=None, podbij=False):
         plik = self.kat / "z.json"
         plik.write_text(json.dumps(dane), encoding="utf-8")
         klient = klient or _Klient()
-        args = SimpleNamespace(z=str(plik), cel=None, notatka=None, sucho=sucho)
+        args = SimpleNamespace(z=str(plik), cel=None, notatka=None, sucho=sucho, podbij_wersje=podbij)
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             kod = cli._strony_ustawienia(klient, SimpleNamespace(slug="moja-org"), {"id": "s1", "slug": "moj-serwis"},
@@ -114,14 +117,39 @@ class TestPolecenie(unittest.TestCase):
         return kod, out.getvalue(), err.getvalue(), klient
 
     def test_sucho_ostrzega_i_nie_zapisuje(self):
-        kod, out, err, k = self._uruchom("zgody-teksty", {"teksty": {"pl": {"wstep": "x"}}, "ponow_pytanie": True},
-                                         sucho=True)
-        self.assertEqual((kod, k.zapisy, k.wpisy), (0, [], []))
-        self.assertIn("PODBIJE wersję tekstu zgód (teraz 2026-12.1)", err)
-        self.assertIn("Na sucho", out)
+        """`--sucho` daje kod jak zapis: bez flagi 2, z flagą 0; w obu przypadkach nic nie zapisane."""
+        dane = {"teksty": {"pl": {"wstep": "x"}}, "ponow_pytanie": True}
+        for podbij, oczekiwany in ((False, 2), (True, 0)):
+            with self.subTest(podbij=podbij):
+                kod, out, err, k = self._uruchom("zgody-teksty", dane, sucho=True, podbij=podbij)
+                self.assertEqual((kod, k.zapisy, k.wpisy), (oczekiwany, [], []))
+                self.assertIn("PODBIJE wersję tekstu zgód (teraz 2026-12.1)", err)
+                self.assertIn("Na sucho", out)
+                self.assertEqual("zostałby odrzucony (kod 2)" in err, not podbij)
+
+    def test_bez_flagi_odmowa_kod_2(self):
+        for akcja, dane in (("zgody-teksty", {"teksty": {}, "ponow_pytanie": True}),
+                            ("zgody-kategorie", {"kategorie": KAT + [{"id": "preferencje"}]})):
+            with self.subTest(akcja=akcja):
+                kod, out, err, k = self._uruchom(akcja, dane)
+                self.assertEqual((kod, k.zapisy, k.wpisy), (2, [], []))
+                self.assertIn("bez `--podbij-wersje` nic nie zmieniam (kod 2)", err)
+                self.assertIn("PODBIJE", err)
+                self.assertEqual(sorted(p.name for p in self.kat.iterdir()), ["z.json"], "bez plików „przed”/„cofnij”")
+
+    def test_flaga_bez_podbicia_uwaga_i_zapis(self):
+        kod, _, err, k = self._uruchom("zgody-teksty", {"teksty": {"pl": {"wstep": "x"}}}, podbij=True)
+        self.assertEqual((kod, len(k.zapisy)), (0, 1))
+        self.assertIn("--podbij-wersje bez skutku", err)
+
+    def test_flaga_w_parserze(self):
+        args = cli.zbuduj_parser().parse_args(["strony", "moj-serwis", "zgody-teksty", "--z", "t.json", "--sprawa",
+                                               "ABC-77", "--podbij-wersje"])
+        self.assertTrue(args.podbij_wersje)
+        self.assertFalse(cli.zbuduj_parser().parse_args(["strony", "moj-serwis", "zgody"]).podbij_wersje)
 
     def test_zapis_wersja_przed_po_i_slad(self):
-        kod, out, err, k = self._uruchom("zgody-kategorie", {"kategorie": KAT + [{"id": "preferencje"}]})
+        kod, out, err, k = self._uruchom("zgody-kategorie", {"kategorie": KAT + [{"id": "preferencje"}]}, podbij=True)
         self.assertEqual(kod, 0)
         self.assertEqual(len(k.zapisy), 1)
         self.assertIn("nowa kategoria preferencje", err)
@@ -129,10 +157,11 @@ class TestPolecenie(unittest.TestCase):
         self.assertIn("Wersja tekstu zgód: 2026-12.1 → 2026-12.2", out)
         self.assertIn("Wersja tekstu zgód: 2026-12.1 → 2026-12.2", k.wpisy[0])
         self.assertIn("nie przywraca starych zgód", k.wpisy[0])
+        self.assertIn("świadomie: `--podbij-wersje`", k.wpisy[0])
 
     def test_sf_nie_podbil_mowi_wprost(self):
         _, out, _, _ = self._uruchom("zgody-teksty", {"teksty": {}, "ponow_pytanie": True},
-                                     klient=_Klient(po_wersja="2026-12.1"))
+                                     klient=_Klient(po_wersja="2026-12.1"), podbij=True)
         self.assertIn("SF jej NIE podbił", out)
 
     def test_bez_podbicia_bez_ostrzezenia(self):
@@ -153,7 +182,7 @@ class TestPomoc(unittest.TestCase):
     def test_temat_i_tresc(self):
         tresc = self._sekcja()
         for fraza in ("wersja_tekstu", "GET /api/v1/public/zgody/{serwis}", "od razu", "starą integracją",
-                      "dokłada kategorię", "raz na minutę", "tylko do odczytu", "--sucho"):
+                      "dokłada kategorię", "raz na minutę", "tylko do odczytu", "--sucho", "--podbij-wersje", "kod 2"):
             self.assertIn(fraza, tresc)
 
     def test_przyklady_parsuja_sie(self):
