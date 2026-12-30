@@ -8781,7 +8781,9 @@ def polecenie_poczta_wiadomosci(args) -> int:
 def polecenie_poczta_zalacznik(args) -> int:
     """SF-778: załączniki maila z Poczty SF — lista (bez `part`), jeden plik (`part`) albo wszystkie (`--wszystkie`).
 
-    Tylko odczyt. Plik trafia na dysk (domyślnie bieżący katalog roboczy); na terminal idzie wyłącznie nazwa, rozmiar
+    Tylko odczyt. Plik trafia na dysk, domyślnie do `zalaczniki-maila-<id>/`, a istniejącego pliku Kit nie nadpisuje:
+    nazwę wybiera nadawca maila, więc `CLAUDE.md` albo `package.json` z załącznika podmieniłby plik w katalogu pracy
+    (a `CLAUDE.md` byłby potem czytany jako instrukcja agenta). Na terminal idzie wyłącznie nazwa, rozmiar
     i ścieżka — nigdy treść (maile klientów niosą dane osobowe). Odmowy SF (plik odrzucony, skrzynka odpięta, plik
     zniknął z serwera poczty, limit) — komunikatem serwera."""
     from . import kontekst
@@ -8836,9 +8838,11 @@ def polecenie_poczta_zalacznik(args) -> int:
     zajete: set[str] = set()
     wyniki, kod = [], 0
     for z in wybrane:
-        cel = cel_zalacznika(args.do, mod_poczta.nazwa_pliku(z, zajete), str(z.get("part")))
+        cel = cel_zalacznika(args.do or f"zalaczniki-maila-{wid[:8]}/", mod_poczta.nazwa_pliku(z, zajete), str(z.get("part")))
         poz = {"part": z.get("part"), "nazwa": z.get("nazwa"), "plik": str(cel)}
         try:
+            if os.path.lexists(cel):
+                raise FileExistsError(0, "plik już istnieje, nie nadpisuję go — wskaż inny katalog albo nazwę w --do")
             cel.parent.mkdir(parents=True, exist_ok=True)
             poz["bajty"] = klient.pobierz_zalacznik_maila(wid, str(z.get("part")), cel, limit_bajtow=kontekst.LIMIT_PLIKU)
         except BladAPI as blad:
@@ -8849,7 +8853,7 @@ def polecenie_poczta_zalacznik(args) -> int:
         wyniki.append(poz)
         if not args.json:
             if "blad" in poz:
-                print(f"Nie pobrałem [{z.get('part')}] {z.get('nazwa') or ''}: {poz['blad']}", file=sys.stderr)
+                print(f"Nie pobrałem [{z.get('part')}] {cel.name}: {poz['blad']}", file=sys.stderr)
             else:
                 print(f"Zapisano {cel} ({poz['bajty']} B)")
     if args.json:
@@ -10886,7 +10890,7 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     pz.add_argument("--wszystkie", action="store_true", help="pobierz wszystkie pliki (bez osadzonych w treści)")
     pz.add_argument("--osadzone", action="store_true", help="także obrazki osadzone w treści (cid)")
     pz.add_argument("--do", default=None, metavar="PLIK|KATALOG/",
-                    help="gdzie zapisać; domyślnie bieżący katalog i nazwa z maila")
+                    help="gdzie zapisać; domyślnie katalog zalaczniki-maila-<id>/ i nazwa z maila; nic nie nadpisuje")
     pz.add_argument("--json", action="store_true", help="wynik JSON na stdout")
     pz.set_defaults(funkcja=polecenie_poczta_zalacznik)
     pk = po_pod.add_parser("konto", help="[admin] podepnij skrzynkę DLA członka Organizacji (--dla); hasło z pliku "

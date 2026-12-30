@@ -183,19 +183,24 @@ def wiersz_pliku(z: dict) -> str:
     stan = z.get("stan")
     dopisek = f" · odrzucony: {z.get('odrzucenie') or 'typ pliku'}" if stan == "odrzucony" else ""
     typ = z.get("typ_wykryty") or z.get("typ_naglowek") or ""
-    return f"{z.get('nazwa') or '(bez nazwy)'} · {rozmiar_ludzki(z.get('rozmiar'))}{f' · {typ}' if typ else ''}{dopisek}"
+    nazwa = "".join(c for c in str(z.get("nazwa") or "") if c.isprintable())     # nazwa z obcego maila: bez ESC i nowych linii
+    return f"{nazwa or '(bez nazwy)'} · {rozmiar_ludzki(z.get('rozmiar'))}{f' · {typ}' if typ else ''}{dopisek}"
 
 
 def nazwa_pliku(z: dict, zajete: set[str] | None = None) -> str:
     """Nazwa pliku na dysku: sama końcówka nazwy z maila (`../../x` nie wyjdzie z katalogu), bez znaków sterujących;
-    pusta → `zalacznik-<part>`; zajęta w tym przebiegu → `<part>-<nazwa>` (dwa „scan.pdf” w jednym mailu)."""
+    pusta → `zalacznik-<part>`; zajęta w tym przebiegu → `<part>-<nazwa>` (dwa „scan.pdf” w jednym mailu). Zajętość bez
+    wielkości liter i zapisu Unicode: na Macu i Windows `Scan.pdf` i `scan.pdf` to ten sam plik."""
+    import unicodedata
     surowa = str(z.get("nazwa") or "").replace("\\", "/").split("/")[-1]
     czysta = "".join(c for c in surowa if c.isprintable()).strip().strip(".")
     nazwa = czysta or f"zalacznik-{z.get('part')}"
     if zajete is not None:
-        if nazwa in zajete:
+        def klucz(n: str) -> str:
+            return unicodedata.normalize("NFC", n).casefold()
+        while klucz(nazwa) in zajete:
             nazwa = f"{z.get('part')}-{nazwa}"
-        zajete.add(nazwa)
+        zajete.add(klucz(nazwa))
     return nazwa
 
 

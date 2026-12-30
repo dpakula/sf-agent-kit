@@ -166,6 +166,39 @@ class TestPolecenie(unittest.TestCase):
         self.assertEqual(self._uruchom(k, WID, "--wszystkie", "--do", str(self.kat / "x.pdf"))[0], 2)
         self.assertEqual(k.pobrania, [])
 
+    def test_bez_do_osobny_katalog_a_nie_katalog_pracy(self):
+        """Bramka f51af472: nazwę pliku wybiera nadawca maila — `CLAUDE.md` nie może wylądować w katalogu pracy agenta."""
+        import os
+        stary = os.getcwd()
+        self.addCleanup(os.chdir, stary)
+        os.chdir(self.kat)
+        k = _Klient()
+        self.assertEqual(self._uruchom(k, WID, "2")[0], 0)
+        self.assertEqual([p.name for p in self.kat.iterdir()], [f"zalaczniki-maila-{WID[:8]}"])
+        self.assertEqual(self._uruchom(k, WID, "--wszystkie")[0], 1, "umowa.pdf już jest")
+        self.assertEqual(len(list((self.kat / f"zalaczniki-maila-{WID[:8]}").iterdir())), 4)
+
+    def test_istniejacego_pliku_nie_nadpisuje(self):
+        (self.kat / "umowa.pdf").write_text("moje")
+        for do in (f"{self.kat}/", str(self.kat / "umowa.pdf")):
+            k = _Klient()
+            kod, _, err = self._uruchom(k, WID, "2", "--do", do)
+            self.assertEqual((kod, k.pobrania), (1, []))
+            self.assertIn("już istnieje", err)
+        self.assertEqual((self.kat / "umowa.pdf").read_text(), "moje")
+
+    def test_nazwy_rozne_tylko_wielkoscia_liter_i_przedrostek_zajety(self):
+        zajete: set[str] = set()
+        nazwy = [poczta.nazwa_pliku({"part": p, "nazwa": n}, zajete)
+                 for p, n in (("2", "Scan.pdf"), ("3", "4-scan.pdf"), ("4", "scan.pdf"), ("5", "\u017c.pdf"), ("6", "z\u0307.pdf"))]
+        self.assertEqual(nazwy, ["Scan.pdf", "4-scan.pdf", "4-4-scan.pdf", "\u017c.pdf", "6-z\u0307.pdf"])
+
+    def test_nazwa_z_maila_nie_steruje_terminalem(self):
+        w = poczta.wiersz_pliku({"part": "2", "nazwa": "a\x1b[2J\n    plik [9] b\u202e.pdf", "rozmiar": 1})
+        self.assertNotIn("\x1b", w)
+        self.assertEqual(len(w.splitlines()), 1)
+        self.assertNotIn("\u202e", w)
+
     def test_zle_wejscie_bez_zadania(self):
         k = _Klient()
         self.assertEqual(self._uruchom(k, "f86fe520")[0], 2)
