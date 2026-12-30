@@ -477,6 +477,25 @@ MAX_WIERSZY_META = 500
 KLUCZE_STRONY = ("strona", "page_id", "id", "sciezka", "slug")
 
 
+#: Nagłówki po polsku, tak jak wpisuje je człowiek w Excelu.
+NAGLOWKI_META = {"tytuł": "tytul", "ścieżka": "sciezka", "title": "tytul", "description": "opis"}
+
+
+def tekst_pliku_meta(bajty: bytes, nazwa: str = "") -> tuple[str, str | None]:
+    """(treść, uwaga). Polski Excel zapisuje „CSV” w Windows-1250, a „Tekst Unicode” w UTF-16 — czytamy oba; JSON tylko UTF-8."""
+    if bajty[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return bajty.decode("utf-16"), None
+    try:
+        return bajty.decode("utf-8-sig"), None
+    except UnicodeDecodeError:
+        if nazwa.lower().endswith(".json"):
+            raise ZleWejscie("Plik JSON nie jest w UTF-8 — zapisz go w tym kodowaniu.") from None
+    try:
+        return bajty.decode("cp1250"), "plik jest w kodowaniu Windows-1250 (Excel) — sprawdź polskie litery w planie"
+    except UnicodeDecodeError:
+        raise ZleWejscie("Nie umiem odczytać kodowania pliku — zapisz go jako „CSV UTF-8”.") from None
+
+
 def wczytaj_meta_hurtem(tekst: str, nazwa: str = "") -> list[dict]:
     """`meta --z`: wiersze `{"strona", "tytul", "opis", "wiersz"}` z JSON (lista obiektów) albo CSV (nagłówek; `,` `;`
     albo tabulator). `tytul`/`opis` = None → bez zmian. JSON: `"opis": ""` usuwa opis; w CSV pusta komórka = bez zmian
@@ -485,6 +504,7 @@ def wczytaj_meta_hurtem(tekst: str, nazwa: str = "") -> list[dict]:
     import csv
     import io as _io
     tekst = tekst.lstrip("\ufeff")
+    bledy_csv: list[str] = []
     surowe: list[tuple[int, dict, bool]] = []          # (nr wiersza, wartości, czy z JSON)
     if nazwa.lower().endswith(".json") or tekst.lstrip()[:1] in ("[", "{"):
         try:
@@ -497,24 +517,27 @@ def wczytaj_meta_hurtem(tekst: str, nazwa: str = "") -> list[dict]:
             raise ZleWejscie("JSON: oczekuję listy obiektów {\"strona\", \"tytul\", \"opis\"} (albo {\"strony\": [...]}).")
         surowe = [(i, x, True) for i, x in enumerate(dane, 1)]
     else:
-        probka = tekst[:4096]
-        try:
-            dialekt = csv.Sniffer().sniff(probka, delimiters=",;\t")
-        except csv.Error:
-            dialekt = csv.excel
-        czytnik = csv.DictReader(_io.StringIO(tekst), dialect=dialekt)
-        naglowki = [(n or "").strip().lower() for n in (czytnik.fieldnames or [])]
+        # Separator z NAGŁÓWKA, nie z `csv.Sniffer`: ten zgaduje po treści, a w opisach są przecinki i średniki.
+        naglowek = tekst.lstrip("\r\n").split("\n", 1)[0]
+        separator = max(";\t,", key=naglowek.count)
+        czytnik = csv.DictReader(_io.StringIO(tekst.lstrip("\r\n"), newline=""), delimiter=separator)
+        czytnik.fieldnames = [NAGLOWKI_META.get(n, n) for n in ((n or "").strip().lower() for n in (czytnik.fieldnames or []))]
+        naglowki = czytnik.fieldnames
         if not any(k in naglowki for k in KLUCZE_STRONY) or not ({"tytul", "opis"} & set(naglowki)):
             raise ZleWejscie("CSV: pierwsza linia to nagłówek z kolumną strony (strona | page_id | sciezka | slug) "
                              "i co najmniej jedną z: tytul, opis.")
         for nr, w in enumerate(czytnik, 2):
+            if any((x or "").strip() for x in (w.pop(None, None) or [])):
+                # `Opony, felgi` bez cudzysłowu: ucięty tytuł, a reszta w opisie — zapisalibyśmy to na stronie klienta
+                bledy_csv.append(f"wiersz {nr}: więcej kolumn niż w nagłówku — pole z „{separator}” w treści weź w cudzysłów")
+                continue
             wiersz = {(k or "").strip().lower(): (v.strip() if isinstance(v, str) else v) for k, v in w.items()}
             if not any(wiersz.values()):
                 continue                                    # pusta linia
             surowe.append((nr, {k: (v if v not in ("", None) else None) for k, v in wiersz.items()}, False))
     if len(surowe) > MAX_WIERSZY_META:
         raise ZleWejscie(f"Plik ma {len(surowe)} wierszy — najwyżej {MAX_WIERSZY_META} na raz; podziel na kilka plików.")
-    wynik, bledy, widziane = [], [], {}
+    wynik, bledy, widziane = [], bledy_csv, {}
     for nr, w, z_json in surowe:
         strona = next((str(w[k]).strip() for k in KLUCZE_STRONY if w.get(k) not in (None, "")), "")
         tytul, opis = w.get("tytul"), w.get("opis")

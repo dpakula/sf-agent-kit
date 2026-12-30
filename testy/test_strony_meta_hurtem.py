@@ -181,5 +181,82 @@ class TestPolecenie(unittest.TestCase):
                 self.assertEqual(sf.zapisy, [])
 
 
+class TestBramka3012(unittest.TestCase):
+    """Pliki takie, jakie przysyła klient, i awarie w połowie zapisu (bramka seweryn-watcher 30.12.2026)."""
+
+    def _bajty(self, tresc, kod="utf-8"):
+        nazwa = _plik("")
+        Path(nazwa).write_bytes(tresc.encode(kod))
+        return ["--z", nazwa]
+
+    def _zapisy(self, sf):
+        return [(p, c.get("tytul"), (c.get("meta") or {}).get("opis")) for p, c, _ in sf.zapisy]
+
+    def test_excel_cp1250_i_utf16(self):
+        for kod, sep in (("cp1250", ";"), ("utf-16", "\t")):
+            with self.subTest(kod=kod):
+                rc, _, _, sf = _uruchom(self._bajty(f"strona{sep}tytuł{sep}opis\r\n/oferta/{sep}Łóżka{sep}Świetne\r\n", kod))
+                self.assertEqual((rc, self._zapisy(sf)), (0, [("p-1", "Łóżka", "Świetne")]))
+
+    def test_separator_w_tresci_bez_cudzyslowu_zero_zapisow(self):
+        for t in ("strona,tytul,opis\n/oferta/,Opony, felgi i serwis,Opis\n", "strona;tytul;opis\n/oferta/;T;Opony; felgi\n"):
+            with self.subTest(t=t):
+                rc, _, err, sf = _uruchom(self._bajty(t + "/nie-ma/\n"))
+                self.assertEqual((rc, sf.zapisy), (1, []))
+                self.assertIn("wiersz 2: więcej kolumn", err)
+
+    def test_separator_z_naglowka_a_nie_z_tresci(self):
+        rc, _, _, sf = _uruchom(self._bajty('strona;tytul;opis\n/oferta/;Oferta, cennik;"Hotel ""Róża"", 1, 2, 3"\n'))
+        self.assertEqual(self._zapisy(sf), [("p-1", "Oferta, cennik", 'Hotel "Róża", 1, 2, 3')])
+
+    def test_ta_sama_strona_sciezka_i_slug(self):
+        rc, _, err, sf = _uruchom(self._bajty("strona;tytul\n/oferta/;A\noferta;B\np-1;C\n"))
+        self.assertEqual((rc, sf.zapisy), (1, []))
+        self.assertEqual(err.count("ta sama strona co w wierszu 2"), 2)
+
+    def test_brak_odpowiedzi_rozstrzyga_odczyt(self):
+        sf = SF(bledy={"p-1": BladAPI("brak odpowiedzi", kod=None)})
+        prawdziwy = sf.zmien_meta_strony
+
+        def weszlo_bez_odpowiedzi(sid, pid, cialo, *, etag=None):
+            sf.dane[pid].update(cialo)
+            return prawdziwy(sid, pid, cialo, etag=etag)
+        sf.zmien_meta_strony = weszlo_bez_odpowiedzi
+        rc, out, err, _ = _uruchom(self._bajty("strona;tytul\n/oferta/;N1\n"), sf)
+        self.assertEqual(rc, 0)
+        self.assertNotIn("odmówił", err)
+
+    def _padajacy(self):
+        sf = SF()
+        czytaj = sf.odczyt_serwisu
+
+        def odczyt(sid, pod=None):
+            if sf.zapisy and pod == f"pages/{sf.zapisy[-1][0]}":
+                raise BladAPI("502", kod=502)
+            return czytaj(sid, pod)
+        sf.odczyt_serwisu = odczyt
+        return sf
+
+    def test_awaria_odczytu_nie_przerywa_i_ma_podsumowanie(self):
+        sf = self._padajacy()
+        rc, out, err, _ = _uruchom(self._bajty("strona;tytul\n/oferta/;N1\n/kontakt/;N2\n"), sf)
+        self.assertEqual((rc, len(sf.zapisy)), (1, 2))
+        self.assertIn("NIE WIEM", err)
+        self.assertIn("nie weszło: 2", out)
+
+    def test_trzy_awarie_z_rzedu_koncza(self):
+        sf = self._padajacy()
+        sf.dane["p-4"] = {**sf.dane["p-3"], "id": "p-4", "sciezka": "/cennik/", "slug": "cennik"}
+        rc, out, _, _ = _uruchom(self._bajty("strona;tytul\n" + "".join(f"p-{i};N{i}\n" for i in range(1, 5))), sf)
+        self.assertEqual((rc, len(sf.zapisy)), (1, 3))
+        self.assertIn("1 nie próbowane", out)
+
+    def test_json_stdout_to_tylko_json(self):
+        for extra in ([], ["--sucho"]):
+            _, out, err, _ = _uruchom(self._bajty("strona;tytul\n/oferta/;N1\n") + ["--json", *extra])
+            json.loads(out)
+            self.assertIn("Metadane z", err)
+
+
 if __name__ == "__main__":
     unittest.main()

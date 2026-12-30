@@ -7666,9 +7666,14 @@ def _strony_meta_hurtem(klient, sid: str, podstrony: list, wiersze: list[dict], 
     """
     from . import strony_modul as sm
     plan, bledy = [], []
+    widziane: dict[str, int] = {}
+    wyjscie = sys.stderr if getattr(args, "json", False) else sys.stdout     # `--json`: na stdout tylko JSON
     for w in wiersze:
         try:
             p = sm.znajdz_podstrone(podstrony, w["strona"])
+            if str(p["id"]) in widziane:      # ta sama strona raz ścieżką, raz slugiem albo id
+                raise sm.ZleWejscie(f"to ta sama strona co w wierszu {widziane[str(p['id'])]}")
+            widziane[str(p["id"])] = w["wiersz"]
             pq = urllib.parse.quote(str(p["id"]), safe="")
             strona = klient.odczyt_serwisu(sid, f"pages/{pq}") or p
             cialo, linie = sm.cialo_meta(strona, tytul=w["tytul"], opis=w["opis"])
@@ -7682,32 +7687,51 @@ def _strony_meta_hurtem(klient, sid: str, podstrony: list, wiersze: list[dict], 
         print("Plik ma błędy — nic nie zapisałem:\n  " + "\n  ".join(bledy), file=sys.stderr)
         return 1
     do_zapisu = [x for x in plan if x["cialo"]]
-    print(f"Metadane z {args.z}: stron {len(plan)}, do zmiany {len(do_zapisu)}, bez zmian {len(plan) - len(do_zapisu)}")
+    print(f"Metadane z {args.z}: stron {len(plan)}, do zmiany {len(do_zapisu)}, bez zmian {len(plan) - len(do_zapisu)}",
+          file=wyjscie)
     for x in plan:
-        print(f"{x['sciezka']}:" + ("" if x["cialo"] else " bez zmian"))
+        print(f"{x['sciezka']}:" + ("" if x["cialo"] else " bez zmian"), file=wyjscie)
         for linia in x["linie"]:
-            print(linia)
+            print(linia, file=wyjscie)
     wyniki = [{"strona": x["sciezka"], "id": x["id"], "wynik": "bez zmian"} for x in plan if not x["cialo"]]
     if getattr(args, "sucho", False) or not do_zapisu:
-        print("Na sucho — nic nie zapisałem." if do_zapisu else "Nic do zmiany — nic nie zapisuję.")
+        print("Na sucho — nic nie zapisałem." if do_zapisu else "Nic do zmiany — nic nie zapisuję.", file=wyjscie)
         if getattr(args, "json", False):
             print(json.dumps({"sucho": bool(getattr(args, "sucho", False)), "plan": [
                 {"strona": x["sciezka"], "id": x["id"], "zmiana": x["cialo"]} for x in plan]}, ensure_ascii=False),
                 file=sys.stdout)
         return 0
-    nieudane = 0
+    nieudane = awarie = 0
     for x in do_zapisu:
+        if awarie >= 3:                       # SF nie odpowiada albo klucz odwołany — nie dobijamy się setki razy
+            nieudane += 1
+            wyniki.append({"strona": x["sciezka"], "id": x["id"], "wynik": "nie próbowane"})
+            continue
+        niepewny = None
         try:
             klient.zmien_meta_strony(sid, x["id"], x["cialo"], etag=x["etag"])
         except BladAPI as blad:
+            if blad.kod is None or blad.kod >= 500:
+                niepewny = blad               # żądanie mogło wejść — rozstrzyga odczyt niżej, nie „SF odmówił”
+            else:
+                awarie = awarie + 1 if blad.kod == 401 else 0
+                nieudane += 1
+                powod = ("ktoś zmienił stronę w międzyczasie (409) — nie nadpisałem; uruchom plik ponownie"
+                         if blad.kod == 409 else
+                         "brak uprawnienia redaktora stron (403)" if blad.kod == 403 else f"SF odmówił ({blad.kod}): {blad}")
+                print(f"✗ {x['sciezka']}: {powod}", file=sys.stderr)
+                wyniki.append({"strona": x["sciezka"], "id": x["id"], "wynik": "blad", "kod": blad.kod, "powod": powod})
+                continue
+        try:
+            po = klient.odczyt_serwisu(sid, f"pages/{x['pq']}") or {}
+        except BladAPI as blad:
             nieudane += 1
-            powod = ("ktoś zmienił stronę w międzyczasie (409) — nie nadpisałem; uruchom plik ponownie"
-                     if blad.kod == 409 else
-                     "brak uprawnienia redaktora stron (403)" if blad.kod == 403 else f"SF odmówił ({blad.kod}): {blad}")
-            print(f"✗ {x['sciezka']}: {powod}", file=sys.stderr)
-            wyniki.append({"strona": x["sciezka"], "id": x["id"], "wynik": "blad", "kod": blad.kod, "powod": powod})
+            awarie += 1
+            powod = f"NIE WIEM, czy zapis wszedł — SF nie oddał strony po zapisie: {niepewny or blad}"
+            print(f"? {x['sciezka']}: {powod}", file=sys.stderr)
+            wyniki.append({"strona": x["sciezka"], "id": x["id"], "wynik": "nie wiadomo", "kod": blad.kod, "powod": powod})
             continue
-        po = klient.odczyt_serwisu(sid, f"pages/{x['pq']}") or {}
+        awarie = awarie + 1 if niepewny else 0
         braki = []
         if "tytul" in x["cialo"] and po.get("tytul") != x["cialo"]["tytul"]:
             braki.append("tytuł")
@@ -7718,11 +7742,13 @@ def _strony_meta_hurtem(klient, sid: str, podstrony: list, wiersze: list[dict], 
             print(f"✗ {x['sciezka']}: po zapisie SF nie pokazuje nowej wartości: {', '.join(braki)}", file=sys.stderr)
             wyniki.append({"strona": x["sciezka"], "id": x["id"], "wynik": "rozjazd", "pola": braki})
         else:
-            print(f"✓ {x['sciezka']}")
+            print(f"✓ {x['sciezka']}", file=wyjscie)
             wyniki.append({"strona": x["sciezka"], "id": x["id"], "wynik": "zapisane"})
     zapisane = sum(1 for w in wyniki if w["wynik"] == "zapisane")
-    print(f"Zapisane: {zapisane}, bez zmian: {len(plan) - len(do_zapisu)}, nie weszło: {nieudane}. "
-          f"W sieci zmiany wejdą z najbliższym wydaniem serwisu.")
+    pominiete = sum(1 for w in wyniki if w["wynik"] == "nie próbowane")
+    print(f"Zapisane: {zapisane}, bez zmian: {len(plan) - len(do_zapisu)}, nie weszło: {nieudane}"
+          + (f" (w tym {pominiete} nie próbowane: trzy awarie z rzędu)" if pominiete else "")
+          + ". W sieci zmiany wejdą z najbliższym wydaniem serwisu.", file=wyjscie)
     if getattr(args, "json", False):
         print(json.dumps({"wyniki": wyniki}, ensure_ascii=False))
     return 1 if nieudane else 0
@@ -7790,7 +7816,10 @@ def _strony_zapis(klient, org, s: dict, akcja: str, args) -> int:
 
     if akcja == "meta" and getattr(args, "z", None):
         podstrony = klient.odczyt_serwisu(sid, sm.AKCJE["podstrony"][0]) or []
-        wiersze = sm.wczytaj_meta_hurtem(Path(args.z).expanduser().read_text(encoding="utf-8"), args.z)
+        tekst, uwaga = sm.tekst_pliku_meta(Path(args.z).expanduser().read_bytes(), args.z)
+        wiersze = sm.wczytaj_meta_hurtem(tekst, args.z)
+        if uwaga:
+            print(f"Uwaga: {uwaga}.", file=sys.stderr)
         return _strony_meta_hurtem(klient, sid, podstrony, wiersze, args)
 
     if akcja in ("tresc", "zatwierdz", "przywroc", "meta"):
