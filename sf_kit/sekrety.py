@@ -59,17 +59,19 @@ _NIE_ID = r"(?![A-Za-z]{2,12}-\d+\b)(?![0-9a-fA-F]{8}-[0-9a-fA-F]{4}-)"
 #: „24-godzinny” (bramka 30.12: zwykłe zdania zatrzymywały wiadomość do klienta).
 _WYGLADA = r"(?!\d+-[a-ząćęłńóśźż]+\b)(?=\S{6})(?=\S*[A-Za-z]\S*\d|\S*\d\S*[A-Za-z]|\S*_|\S+?(?-i:[A-Z]))"
 #: 1.4.0: zwykłe słowo, po którym zdanie płynie dalej („Hasło to osobna sprawa”, „password is reset daily”) — to nie wartość.
-#: Hasło z cyframi, znakami albo jako ostatnie słowo zdania („hasło to tajemnica”) zostaje ukryte; hasło z kilku zwykłych
-#: słów bez dwukropka („hasło to zielony kot”) świadomie jawne — jak zdanie podrzędne z przecinkiem.
-_ZDANIE = r"(?!(?-i:[A-ZĄĆĘŁŃÓŚŹŻ]?[a-ząćęłńóśźż]+)\s+(?-i:[a-ząćęłńóśźż]+\b))"
-#: 1.4.0: godzina, data, liczba z jednostką i krótki skrót („8:00”, „31.12”, „24h”, „2FA”, „B2B”) — nie wartość.
-_NIE_CZAS = (r"(?!\d{1,2}[:.]\d{2}(?:[:.]\d{2,4})?(?![\w:]|\.\w))(?!\d+(?:[.,]\d+)?(?:h|min|zł|szt|dni|godz|%)(?!\w))"
-             r"(?!(?-i:[A-Z0-9]{2,3})(?![\w-]))")
-#: 1.4.0: wartość bez dwukropka „wygląda” na sekret: cyfra, `_`, znak spoza liter (myślnik między literami nie: „Wi-Fi”,
-#: „SMS-em”), mała litera przed wielką („zielonyKot”) albo kod z myślnikami („ABCD-EFGH-1234”). Sam skrót („API”, „SSH”,
-#: „OAuth”) to nazwa, nie wartość.
-_WYGLADA_BEZ = (r"(?=\S*\d|\S*_|\S*[^\w\s.,;:!?)\]\-]|\S*(?-i:[a-ząćęłńóśźż][A-ZĄĆĘŁŃÓŚŹŻ])"
-                r"|(?-i:[A-Z0-9]{3,}(?:-[A-Z0-9]{3,})+))")
+#: 1.4.1 (bramka 30.12): po „i/a/oraz/do/dla/od/…” i po słowie z wielkiej litery to dalej może być hasło („hasło to zielonykot
+#: i proszę je zmienić”) — wtedy STOP.
+_DALEJ_HASLO = r"(?:i|a|oraz|lub|albo|ale|do|dla|od|pisane|bez|proszę|prosze|login|and|or|but|for|to|please)\b"
+_ZDANIE = r"(?!(?-i:[a-ząćęłńóśźż]+)\s+(?!" + _DALEJ_HASLO + r")(?-i:[a-ząćęłńóśźż]+\b))"
+#: Koniec CAŁEGO słowa (najwyżej interpunkcja, potem odstęp albo koniec): „8:00!Kotek7”, „ABC!zima26”, „24h!Zima” to hasła.
+_KONIEC = r"[.,;:!?)”\"']*(?:\s|$)"
+#: 1.4.0: godzina, data, liczba z jednostką i krótki skrót z literą („8:00”, „31.12”, „24h”, „2FA”, „B2B”) — nie wartość.
+_NIE_CZAS = (r"(?!\d{1,2}[:.]\d{2}(?:[:.]\d{2,4})?" + _KONIEC + r")(?!\d+(?:[.,]\d+)?(?:h|min|zł|szt|dni|godz|%)" + _KONIEC + r")"
+             r"(?!(?-i:(?=[A-Z0-9]*[A-Z])[A-Z0-9]{2,3})" + _KONIEC + r")")
+#: 1.4.0: wartość bez dwukropka „wygląda” na sekret: cyfra, `_`, znak spoza liter, wielka litera w środku. Nazwa jako CAŁE słowo
+#: nie: skrót („API”, „HTTPS”), „OAuth”, „Wi-Fi”, „SMS-em”.
+_WYGLADA_BEZ = (r"(?!(?-i:[A-Z]{2,5}|OAuth)" + _KONIEC + r")(?!(?-i:(?:[A-Z]?[a-ząćęłńóśźż]{1,5}|[A-Z]{2,5})-[A-Z]?[a-ząćęłńóśźż]{1,5})" + _KONIEC + r")"
+                r"(?=\S*\d|\S*_|\S*[^\w\s.,;:!?)\]]|\S+?(?-i:[A-Z]))")
 _CZLON = r"(?-i:[a-z]+|[A-Z][a-z]*|[A-Z]+|\d{1,8}|v\d+)"
 _NIE_NAZWA = r"(?!-)(?!" + _CZLON + r"(?:[-_]+" + _CZLON + r"){2,40}(?![A-Za-z0-9_\-]))"
 

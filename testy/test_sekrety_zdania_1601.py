@@ -47,6 +47,12 @@ SEKRETY = (
     ("Hasło:\nZielony123", "Zielony123"), ("**Hasło:** Zielony123", "Zielony123"), ("<b>Hasło:</b> Zielony123", "Zielony123"),
     ("Hasło – Zielony123", "Zielony123"), ("| Hasło | Zielony123 |", "Zielony123"), ("Login: jan\n**Hasło:**\n\nZielony123", "Zielony123"),
     ("a3f8c1d9e2b74f60a3f8c1d9e2b74f60", "a3f8c1d9e2b74f60a3f8c1d9e2b74f60"),
+    # bramka 30.12: hasło zaczynające się jak godzina/skrót, wielkie litery, trzy słowa z myślnikami, hasło w środku zdania
+    ("hasło to K7!mnbvcx", "mnbvcx"), ("hasło to ABC!zima26", "zima26"), ("hasło to 8:00!Kotek7", "Kotek7"), ("hasło to 24h!Zima", "Zima"),
+    ("PIN to 482", "482"), ("Hasło ZIELONYKOT", "ZIELONYKOT"), ("Klucz QWERTYUIOP", "QWERTYUIOP"), ("Hasło kot-pies-dom", "kot-pies-dom"),
+    ("hasło to zielonykot i proszę je zmienić", "zielonykot"), ("hasło to zielonykot a login to jan", "zielonykot"),
+    ("password is greencat and login is jan", "greencat"), ("Klucz: zielonykot do panelu", "zielonykot"),
+    ("hasło to Zielonykot wielką literą", "Zielonykot"),
 )
 
 
