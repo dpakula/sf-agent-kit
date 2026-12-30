@@ -6181,26 +6181,34 @@ def _wpis_albo_blok(klient, sprawa_id: str, wskazanie: str) -> tuple[str, dict]:
     """
     from . import wpisy
 
+    # Po 0.25.77 (propozycja z werdyktu f561c863: 82 s na 1420): dziennik czytany RAZ na całe polecenie, a skrzynka
+    # (jedno-trzy krótkie żądania) przed osią (cała oś stronami) — id wiadomości nie czeka na przejście osi.
+    dziennik = wpisy.Dziennik(klient, sprawa_id)
     try:
-        wpis_id, pozycja = wpisy.znajdz_wpis(klient, sprawa_id, wskazanie)
-        return wpis_id, _wpis_lub_z_dziennika(klient, sprawa_id, wpis_id, pozycja)
+        wpis_id, pozycja = wpisy.znajdz_wpis(klient, sprawa_id, wskazanie, dziennik)
+        return wpis_id, _wpis_lub_z_dziennika(klient, sprawa_id, wpis_id, pozycja, dziennik)
     except (wpisy.BrakWpisu, BladAPI) as blad:
         if isinstance(blad, BladAPI) and getattr(blad, "kod", None) != 404:
             raise
         w = wskazanie.strip().lower()
+        try:
+            z_wiadomosci = _wpis_z_wiadomosci(klient, sprawa_id, w, dziennik)
+        except BladAPI:
+            if dziennik.blad is None:   # błąd odczytu samego wpisu (np. 500) — nie chowamy go za „nie ma wpisu”
+                raise
+            z_wiadomosci = None         # dziennik niedostępny — zostaje oś i zwykły komunikat, jak przed zmianą kolejności
+        if z_wiadomosci:
+            return z_wiadomosci
         pozycje = _os_stronami(klient, sprawa_id, pelna=True, rozwin="", limit=None).get("entries") or []
         trafienia = {str(p["native_entry_id"]) for p in pozycje
                      if p.get("native_entry_id") and str(p.get("id") or "").lower().startswith(w)}
         if len(trafienia) == 1:
             wpis_id = trafienia.pop()
-            return wpis_id, _wpis_lub_z_dziennika(klient, sprawa_id, wpis_id, None)
-        z_wiadomosci = _wpis_z_wiadomosci(klient, sprawa_id, w)
-        if z_wiadomosci:
-            return z_wiadomosci
+            return wpis_id, _wpis_lub_z_dziennika(klient, sprawa_id, wpis_id, None, dziennik)
         raise
 
 
-def _wpis_lub_z_dziennika(klient, sprawa_id: str, wpis_id: str, pozycja: dict | None) -> dict:
+def _wpis_lub_z_dziennika(klient, sprawa_id: str, wpis_id: str, pozycja: dict | None, dziennik=None) -> dict:
     """SF-787: `GET …/entries/{id}` albo — gdy SF odmówi (403/404), a dziennik sprawy wpis pokazuje — jego pozycja
     z dziennika: ta sama pełna treść i załączniki z uuid. Wykonawca bez `tickets:write` widział wpis w karcie, a `--wpis`
     mówiło „Nie ma takiego wpisu” i łatki z werdyktu nie dało się pobrać."""
@@ -6211,7 +6219,7 @@ def _wpis_lub_z_dziennika(klient, sprawa_id: str, wpis_id: str, pozycja: dict | 
     except BladAPI as blad:
         if getattr(blad, "kod", None) not in (403, 404):
             raise
-        pozycja = pozycja or wpisy.pozycja_dziennika(klient, sprawa_id, wpis_id)
+        pozycja = pozycja or wpisy.pozycja_dziennika(klient, sprawa_id, wpis_id, dziennik)
         if not pozycja or pozycja.get("is_deleted") or pozycja.get("deleted_at"):   # usuniętego wpisu nie odtwarzamy z dziennika
             raise
         print(f"Uwaga: SF nie oddał pojedynczego wpisu ({blad.kod}), biorę go z dziennika sprawy — ta sama treść "
@@ -6219,7 +6227,7 @@ def _wpis_lub_z_dziennika(klient, sprawa_id: str, wpis_id: str, pozycja: dict | 
         return pozycja
 
 
-def _wpis_z_wiadomosci(klient, sprawa_id: str, poczatek: str) -> tuple[str, dict] | None:
+def _wpis_z_wiadomosci(klient, sprawa_id: str, poczatek: str, dziennik=None) -> tuple[str, dict] | None:
     """SF-787: id z bloku konsoli / skrzynki to WIADOMOŚĆ, nie wpis („werdykt 6458bd90”). Gdy wiadomość leży w mojej
     skrzynce, szukam na sprawie wpisu tego samego autora o tym samym początku treści (`wpis --do` wysyła obie z jednej
     treści). Jeden pasujący wpis → oddaję go z notką; zero albo kilka → `None` (zostaje zwykły komunikat)."""
@@ -6249,7 +6257,8 @@ def _wpis_z_wiadomosci(klient, sprawa_id: str, poczatek: str) -> tuple[str, dict
     nadawca = str(wiadomosc.get("nadawca") or "").lower()
     if len(tresc) < 20:
         return None
-    trafienia = [p for p in wpisy.pozycje_dziennika(klient, sprawa_id)
+    zrodlo = dziennik if dziennik is not None else wpisy.pozycje_dziennika(klient, sprawa_id)   # po 0.25.77: bez 2. przejścia
+    trafienia = [p for p in zrodlo
                  if " ".join(str(p.get("content") or "").split()).startswith(tresc)
                  and (not nadawca or nadawca in f"{p.get('author_email') or ''} {p.get('author_name') or ''}".lower())]
     if len(trafienia) != 1:
@@ -6257,7 +6266,7 @@ def _wpis_z_wiadomosci(klient, sprawa_id: str, poczatek: str) -> tuple[str, dict
     wpis_id = str(trafienia[0].get("id"))
     print(f"„{poczatek}” to wiadomość ze skrzynki (od {nadawca or '?'}), nie wpis — na tej sprawie odpowiada jej wpis "
           f"{wpis_id[:8]}.", file=sys.stderr)
-    return wpis_id, _wpis_lub_z_dziennika(klient, sprawa_id, wpis_id, trafienia[0])
+    return wpis_id, _wpis_lub_z_dziennika(klient, sprawa_id, wpis_id, trafienia[0], dziennik)
 
 
 def _sprawa_jeden_wpis(klient, args) -> int:
@@ -8895,10 +8904,39 @@ def main(argv: list[str] | None = None) -> int:
     return _wykonaj(parser, nawyki.przetlumacz_argv(sys.argv[1:] if argv is None else argv))
 
 
+class _JednaWartosc(argparse._StoreAction):
+    """Opcja z jedną wartością podana DRUGI raz z INNĄ wartością = błąd (kod 2), nie cicha podmiana.
+
+    Po 0.25.77 (propozycja z werdyktu f561c863, po `--zalacz`): argparse bez słowa bierze ostatnie wystąpienie,
+    więc `konsola blok --do A --do B` szło tylko do B, a `krok nowy --tag A --tag B` dostawał sam B. Opcje z listą
+    dokładają (`action="extend"`/`"append"`); tu zostają te, które z natury mają jedną wartość. Ta sama wartość
+    dwa razy przechodzi (skrypt dokleja opcję, która już stoi). Komunikat nie powtarza wartości — opcja może nieść
+    sekret, a stderr trafia do `ostatni-blad.json`.
+    """
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if option_string is not None:
+            poprzednia = getattr(self, "_podane", None)
+            if poprzednia is not None and poprzednia[0] is namespace and poprzednia[1] != values:
+                parser.error(f"{option_string} podane dwa razy z różnymi wartościami — ta opcja przyjmuje jedną "
+                             f"wartość, a Kit nie wybierze po cichu ostatniej. Podaj ją raz.")
+            self._podane = (namespace, values)
+        super().__call__(parser, namespace, values, option_string)
+
+
+class _ParserKita(argparse.ArgumentParser):
+    """`ArgumentParser` z `_JednaWartosc` jako domyślną akcją — także w podparserach (`add_parser` bierze tę klasę)."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.register("action", None, _JednaWartosc)
+        self.register("action", "store", _JednaWartosc)
+
+
 def zbuduj_parser() -> argparse.ArgumentParser:
     """Cały parser `sf-kit` — osobno od `main`, żeby strażnik manifestu (0.16.0) mógł sprawdzić,
     że każda komenda pakietu wskazuje istniejącą podkomendę, bez uruchamiania czegokolwiek."""
-    parser = argparse.ArgumentParser(
+    parser = _ParserKita(
         prog="sf-kit",
         description="SF Agent Kit — odbieraj zadania z SalesForge, wykonuj je, raportuj.")
     # `--version` przed podkomendami: pierwsze pytanie przy każdym zgłoszeniu brzmi „która
@@ -9122,8 +9160,9 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                        help="np. 2026-10-02, „2026-10-02 14:00”, „dziś”, „jutro” — termin sprawy w kalendarzu SF "
                             "(jak `sf-kit termin`) i linia na górze opisu")
         p.add_argument("--rodzaj", default=None, help="rodzaj pracy (tag „Rodzaj pracy”: Rdzeń, Rozwojowe…)")
-        p.add_argument("--obserwujacy", nargs="+", default=[], metavar="EMAIL",
-                       help="kto ma dostawać powiadomienia o tej sprawie (adresy e-mail; spacje albo a,b)")
+        p.add_argument("--obserwujacy", nargs="+", action="extend", default=[], metavar="EMAIL",
+                       help="kto ma dostawać powiadomienia o tej sprawie (adresy e-mail; spacje albo a,b; "
+                            "powtórzone --obserwujacy dokłada adresy)")
         p.add_argument("--szkic", action="store_true",
                        help="wersja robocza: NIC nie wysyła, publikuje człowiek w SF (SF-4)")
         p.add_argument("--kontekst", default=None, metavar="TEKST",
@@ -9163,7 +9202,7 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                          "na session_target); tylko pokazuje")
     ib.add_argument("--sesja", default=None, metavar="SLUG",
                     help="session_target dyspozycji (domyślnie slug agenta z SF / z ustawień)")
-    ib.add_argument("--odebrane", nargs="+", default=None, metavar="ID",
+    ib.add_argument("--odebrane", nargs="+", action="extend", default=None, metavar="ID",
                     help="potwierdź odbiór tych wiadomości (consumed + --notka); ID albo skrót z wydruku "
                          "skrzynki, np. 8ad50191; Organizację Kit znajdzie sam")
     ib.add_argument("--notka", default=None, help="notka odbioru (co zrobiono) — przy --odebrane")
@@ -9233,13 +9272,13 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     kz.set_defaults(funkcja=polecenie_konsola_zamknij)
     ko_ = kn_pod.add_parser("odpowiedzi", help="odpowiedzi człowieka na bloki i w wątkach pod moimi wpisami, "
                                                 "jeszcze nieodebrane")
-    ko_.add_argument("--odebrane", nargs="+", default=None, metavar="#N",
+    ko_.add_argument("--odebrane", nargs="+", action="extend", default=None, metavar="#N",
                      help="oznacz odpowiedzi na BLOKI jako odebrane (po wykonaniu dyspozycji); wątek odbiera się "
                           "odpowiedzią w nim: sf-kit wpis <sprawa> --w-odpowiedzi <wpis>")
     ko_.add_argument("--notka", default=None, metavar="TEKST",
                      help="przy --odebrane: co zrobiono — wpis wewnętrzny na sprawie kotwicy")
     ko_.add_argument("--limit", type=int, default=50)
-    ko_.add_argument("--osoba", nargs="*", default=None, metavar="EMAIL|NAZWA",
+    ko_.add_argument("--osoba", nargs="*", action="extend", default=None, metavar="EMAIL|NAZWA",
                      help="czyje odpowiedzi w wątkach (domyślnie `konsola_adresat`; etykieta jak na osi, "
                           "np. d.pakula@advertpro.co „Damian Pakuła”)")
     ko_.add_argument("--dni", type=int, default=7, help="okno odpowiedzi w wątkach (domyślnie 7 dni)")
@@ -9531,8 +9570,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
 
     ob = pod.add_parser("obserwujacy", help="[asystent] obserwujący sprawy: lista, --dodaj, --usun")
     ob.add_argument("sprawa", help="numer (FM-12), identyfikator albo link do sprawy z ?org=…")
-    ob.add_argument("--dodaj", nargs="+", default=[], metavar="EMAIL")
-    ob.add_argument("--usun", nargs="+", default=[], metavar="EMAIL")
+    ob.add_argument("--dodaj", nargs="+", action="extend", default=[], metavar="EMAIL",
+                    help="dodaj obserwujących (powtórzone --dodaj dokłada adresy)")
+    ob.add_argument("--usun", nargs="+", action="extend", default=[], metavar="EMAIL",
+                    help="usuń obserwujących (powtórzone --usun dokłada adresy)")
     ob.set_defaults(funkcja=polecenie_obserwujacy)
 
     sp = pod.add_parser("sprawy", help="[asystent] co czeka: sprawy moje i mojego człowieka (SF-170); "
@@ -9572,7 +9613,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     pz.add_argument("sprawa", help="numer (ADVERTPR-1622), identyfikator albo link do sprawy z ?org=…")
     pz.add_argument("kto", nargs="*", help="slug agenta, e-mail członka albo id konta — dopnij (idempotentnie)")
     pz.add_argument("--glowny", action="store_true", help="pierwszy wskazany zostaje przypisanym głównym")
-    pz.add_argument("--zdejmij", nargs="+", default=None, metavar="KTO", help="odepnij tych przypisanych")
+    pz.add_argument("--zdejmij", nargs="+", action="extend", default=None, metavar="KTO",
+                    help="odepnij tych przypisanych (powtórzone --zdejmij dokłada)")
     pz.add_argument("--json", action="store_true")
     pz.set_defaults(funkcja=polecenie_przypisz)
     cz = pod.add_parser("czlonek", help="[wykonawca] id konta członka Organizacji po slugu agenta, e-mailu albo id; "
@@ -10132,7 +10174,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     krn.add_argument("--tytul", default=None, metavar="TYTUL",
                      help="tytuł z rozgrywki, np. „KROK V · Rozgrywka 03.11.2026” (bez opcji zostaje tytuł nadany przez SF)")
     krn.add_argument("--tag", default="Krok", metavar="TAG", help="tag kroku (domyślnie „Krok”; pusty = bez tagu)")
-    krn.add_argument("--obserwujacy", nargs="*", default=[], metavar="EMAIL", help="obserwujący kroku")
+    krn.add_argument("--obserwujacy", nargs="*", action="extend", default=[], metavar="EMAIL",
+                     help="obserwujący kroku (powtórzone --obserwujacy dokłada adresy)")
     krn.add_argument("--zalacz", nargs="*", action="extend", default=[], metavar="PLIK",
                      help="pliki kroku (jeden wpis; powtórzone --zalacz dokłada pliki)")
     krn.add_argument("--json", action="store_true")

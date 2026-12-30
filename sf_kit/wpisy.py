@@ -3,6 +3,8 @@
 v0.1 (24.09.2026) - APro Agents / borys-sf
 v0.2 (30.12.2026) - ireneusz-localhost · SF-787: `znajdz_wpis` oddaje też pozycję dziennika (treść, załączniki z uuid),
   `pozycja_dziennika`, `pozycje_dziennika` — zapas, gdy SF odmówi odczytu jednego wpisu widocznego w dzienniku.
+v0.3 (30.12.2026) - ireneusz-localhost · `Dziennik`: dziennik sprawy czytany RAZ w obrębie jednego polecenia
+  (`sprawa --wpis <id wiadomości>` czytało go dwa razy: 1601 — 2 × 10 stron, ~28 s z 41 s).
 Kontrakt po stronie SF: `backend/docs/API-WPISY-WERSJE.md` (arek, 15.09) — trasy
 `PATCH /tickets/{id}/entries/{eid}` (`content`, `reason`) i `GET …/entries/{eid}/versions`.
 Nazwy tras i pól są TE SAME co w API (decyzja D1, Agata 24.09): druga nazwa tej samej rzeczy
@@ -67,16 +69,57 @@ def pozycje_dziennika(klient, sprawa_id: str):
             break
 
 
-def _w_dzienniku(klient, sprawa_id: str, poczatek: str) -> dict[str, dict]:
-    """Pozycje dziennika, których id zaczyna się od `poczatek` — id → pozycja (treść i załączniki z uuid)."""
+class Dziennik:
+    """Dziennik jednej sprawy czytany najwyżej RAZ — kolejne przejścia biorą pozycje z pamięci.
+
+    Zakres = jedno polecenie (obiekt tworzy wołający i przekazuje dalej), więc nie ma pytania o świeżość po zapisie.
+    Strony dochodzą leniwie, jak w `pozycje_dziennika`. Błąd strony zostaje zapamiętany i wraca w każdym kolejnym
+    przejściu za już pobranymi pozycjami — tak jak dawne ponowne czytanie, które też kończyło się tym błędem.
+    """
+
+    def __init__(self, klient, sprawa_id: str):
+        self._zrodlo = pozycje_dziennika(klient, sprawa_id)
+        self._pozycje: list[dict] = []
+        self._koniec = False
+        self._blad: BaseException | None = None
+
+    @property
+    def blad(self) -> BaseException | None:
+        """Błąd, na którym stanęło czytanie stron (albo `None`)."""
+        return self._blad
+
+    def __iter__(self):
+        i = 0
+        while True:
+            if i < len(self._pozycje):
+                yield self._pozycje[i]
+                i += 1
+                continue
+            if self._blad is not None:
+                raise self._blad
+            if self._koniec:
+                return
+            try:
+                self._pozycje.append(next(self._zrodlo))
+            except StopIteration:
+                self._koniec = True
+            except Exception as blad:          # noqa: BLE001 — zapamiętany i podniesiony dalej, nie połknięty
+                self._blad = blad
+                raise
+
+
+def _w_dzienniku(klient, sprawa_id: str, poczatek: str, dziennik=None) -> dict[str, dict]:
+    """Pozycje dziennika, których id zaczyna się od `poczatek` — id → pozycja (treść i załączniki z uuid).
+
+    `dziennik` (np. `Dziennik`) = pozycje już czytane w tym poleceniu; bez niego dziennik czytany od nowa."""
     trafienia: dict[str, dict] = {}
-    for p in pozycje_dziennika(klient, sprawa_id):
+    for p in (dziennik if dziennik is not None else pozycje_dziennika(klient, sprawa_id)):
         if str(p.get("id") or "").lower().startswith(poczatek):
             trafienia.setdefault(str(p.get("id")), p)
     return trafienia
 
 
-def znajdz_wpis(klient, sprawa_id: str, wskazanie: str) -> tuple[str, dict | None]:
+def znajdz_wpis(klient, sprawa_id: str, wskazanie: str, dziennik=None) -> tuple[str, dict | None]:
     """Pełny identyfikator wpisu i — gdy rozwijaliśmy skrót — jego pozycja z dziennika (SF-787: zapas, gdy
     `GET …/entries/{id}` odmówi, choć dziennik wpis pokazuje). Pełne id przechodzi bez dziennika (pozycja `None`)."""
     w = (wskazanie or "").strip().lower()
@@ -85,7 +128,7 @@ def znajdz_wpis(klient, sprawa_id: str, wskazanie: str) -> tuple[str, dict | Non
     if not _SKROT.match(w) or len(w.replace("-", "")) < MIN_SKROT:
         raise ZlyWpis(f"„{wskazanie}” nie wygląda na identyfikator wpisu — podaj pełny "
                       f"identyfikator albo jego początek (co najmniej {MIN_SKROT} znaków).")
-    trafienia = _w_dzienniku(klient, sprawa_id, w)
+    trafienia = _w_dzienniku(klient, sprawa_id, w, dziennik)
     if not trafienia:
         raise BrakWpisu(f"na tej sprawie nie ma wpisu zaczynającego się od „{wskazanie}” "
                       f"(albo nie masz do niego dostępu — poziom widoczności).")
@@ -100,9 +143,9 @@ def rozwin_wpis(klient, sprawa_id: str, wskazanie: str) -> str:
     return znajdz_wpis(klient, sprawa_id, wskazanie)[0]
 
 
-def pozycja_dziennika(klient, sprawa_id: str, wpis_id: str) -> dict | None:
+def pozycja_dziennika(klient, sprawa_id: str, wpis_id: str, dziennik=None) -> dict | None:
     """Pozycja dziennika dla pełnego id wpisu (SF-787) albo `None`."""
-    return _w_dzienniku(klient, sprawa_id, (wpis_id or "").strip().lower()).get(str(wpis_id).strip().lower())
+    return _w_dzienniku(klient, sprawa_id, (wpis_id or "").strip().lower(), dziennik).get(str(wpis_id).strip().lower())
 
 
 def cialo_edycji(tresc: str, powod: str | None) -> dict:
