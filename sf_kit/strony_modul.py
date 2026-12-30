@@ -381,6 +381,9 @@ def linie_wydania(w: dict) -> list[str]:
 KLUCZE_NAGLOWKOW = ("jeden_h1", "awans_z", "podmiana_tekstu", "css")
 
 
+_POZIOMY_AWANSU = ("h2", "h3", "h4", "h5", "h6")
+
+
 def stan_jeden_h1(strona: dict | None) -> tuple[str, str]:
     """`(stan, zdanie)` reguły „jeden H1” z `strona` manifestu. Stan: `wlaczona` | `wylaczona` | `zla_wartosc`.
 
@@ -396,8 +399,15 @@ def stan_jeden_h1(strona: dict | None) -> tuple[str, str]:
     uwaga = (f"; nieznane klucze {', '.join(obce)} (SF je pomija — literówka?)" if obce else "")
     wartosc = cfg.get("jeden_h1")
     if wartosc is True:
-        awans = cfg.get("awans_z") or ["h2"]
-        return "wlaczona", (f"WŁĄCZONA · awans z {', '.join(map(str, awans)) if isinstance(awans, list) else awans}"
+        # Pokazujemy to, czego SF UŻYJE (`naglowki.ustawienia`): poziomy spoza h2–h6 odpadają, pusta lista = h2.
+        podane = cfg.get("awans_z")
+        awans = [p for p in podane if p in _POZIOMY_AWANSU] if isinstance(podane, list) else []
+        zle = [k for k, dobre in (("awans_z", podane is None or (isinstance(podane, list) and len(awans) == len(podane))),
+                                  ("podmiana_tekstu", isinstance(cfg.get("podmiana_tekstu", False), bool)),
+                                  ("css", isinstance(cfg.get("css", ""), str))) if not dobre]
+        if zle:
+            uwaga += f"; zła wartość {', '.join(zle)} (SF ją pomija, a następny import odrzuci)"
+        return "wlaczona", (f"WŁĄCZONA · awans z {', '.join(awans) or 'h2'}"
                             f" · podmiana tekstu {_tak(cfg.get('podmiana_tekstu') is True)}"
                             f" · CSS ręczny {_tak(isinstance(cfg.get('css'), str))}{uwaga}")
     if wartosc is None or wartosc is False:

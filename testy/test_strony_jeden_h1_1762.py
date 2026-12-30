@@ -108,6 +108,18 @@ class ZAtrapa(unittest.TestCase):
 
 
 class StanReguly(unittest.TestCase):
+    def test_pola_dodatkowe_pokazane_tak_jak_uzyje_ich_sf(self):
+        """Bramka 32b02f31: `awans_z` z `h1`/`p` SF pomija i bierze h2 — Kit nie może obiecywać innych poziomów."""
+        for awans, widac in ((["h1", "p"], "awans z h2 "), (["p", "h3"], "awans z h3 "), ("h2", "awans z h2 ")):
+            stan, zdanie = sm.stan_jeden_h1({"naglowki": {"jeden_h1": True, "awans_z": awans}})
+            self.assertEqual(stan, "wlaczona")
+            self.assertIn(widac, zdanie)
+            self.assertIn("zła wartość awans_z", zdanie)
+        for pole, w in (("podmiana_tekstu", "tak"), ("css", 5)):
+            self.assertIn(f"zła wartość {pole}", sm.stan_jeden_h1({"naglowki": {"jeden_h1": True, pole: w}})[1])
+        dobre = sm.stan_jeden_h1({"naglowki": {"jeden_h1": True, "awans_z": ["h3", "h2"], "css": "a{}"}})[1]
+        self.assertNotIn("zła wartość", dobre)
+
     def test_stany(self):
         przypadki = [
             ({"naglowki": {"jeden_h1": True}}, "wlaczona",
