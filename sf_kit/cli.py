@@ -9863,12 +9863,32 @@ def _utf8_na_windows() -> None:
 KOD_ZAMKNIETEGO_POTOKU = 141
 
 
+def _ten_sam_potok(fd_a: int, fd_b: int) -> bool:
+    """Czy dwa deskryptory wskazują ten sam potok (`2>&1 | …`): to samo urządzenie i i-węzeł, typ FIFO."""
+    import stat
+    try:
+        a, b = os.fstat(fd_a), os.fstat(fd_b)
+    except (OSError, ValueError):
+        return False
+    return stat.S_ISFIFO(a.st_mode) and (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino)
+
+
 def _wycisz_zamkniety_stdout() -> None:
     """Po zamkniętym potoku: stdout na /dev/null, żeby opróżnienie bufora przy wyjściu nie wypisało
-    „Exception ignored … BrokenPipeError” (i nie zmieniło kodu na 120)."""
+    „Exception ignored … BrokenPipeError” (i nie zmieniło kodu na 120).
+
+    Po SF-788 (uwaga watchera 376670fb, potwierdzone 30.12 na `sprawa ADVERTPR-1601 --wszystkie 2>&1 | true` → 120):
+    przy `2>&1` stderr wskazuje TEN SAM zamknięty potok — opróżnienie stderr przy wyjściu też padało i Python kończył
+    kodem 120. Wtedy stderr też idzie na /dev/null (i tak nikt go już nie czyta). Stderr gdzie indziej (terminal,
+    plik, osobny potok) zostaje nietknięty: komunikaty Kita dalej docierają."""
     try:
+        fd_out = sys.stdout.fileno()
+        fd_err = sys.__stderr__.fileno() if sys.__stderr__ is not None else None
+        razem = fd_err is not None and _ten_sam_potok(fd_out, fd_err)
         devnull = os.open(os.devnull, os.O_WRONLY)
-        os.dup2(devnull, sys.stdout.fileno())
+        os.dup2(devnull, fd_out)
+        if razem:
+            os.dup2(devnull, fd_err)
         os.close(devnull)
     except (OSError, ValueError, AttributeError, io.UnsupportedOperation):
         pass        # stdout bez deskryptora (testy, osadzenie) — nie ma czego przekierować
