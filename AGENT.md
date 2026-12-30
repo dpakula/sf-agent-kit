@@ -302,6 +302,24 @@ sf-kit --org moja-org sprawa ABC-12 --tytul "Oferta dla klienta — wersja 2" --
 sf-kit --org moja-org sprawa ABC-12 --prio urgent --json
 ```
 
+#### Historia sprawy: `sprawa --historia` (wydanie po 0.25.78)
+
+Kto i kiedy zmieniał status sprawy i jej wykonawców, ile sprawa stała w każdym statusie — bez czytania całej osi.
+
+```bash
+sf-kit --org moja-org sprawa ABC-12 --historia
+sf-kit --org moja-org sprawa ABC-12 --historia --json
+```
+
+- **Co pokazuje:** odcinki statusów (od, do, czas trwania, bieżący), łączny czas w każdym statusie, zmiany statusu
+  (kiedy, z → na, kto, skąd), wykonawców teraz, ich dopięcia i odpięcia oraz czas przypisania. Źródłem są wpisy osi
+  widoczne dla Twojego klucza: wpis ponad Twój poziom się nie liczy, a Kit podaje, ile takich wpisów jest.
+- **Długa sprawa:** SF liczy historię tylko z okna dziennika (najnowsze ~2000 pozycji). Na sprawie obciętej Kit drukuje
+  ostrzeżenie z datą początku okna: zmiany sprzed okna nie są policzone, a pierwszy odcinek zaczyna się od założenia
+  sprawy, więc jego status może być nieprawdziwy. W `--json` to samo jest w polach `dziennik` i `ostrzezenie`.
+- **Zmiana pól poza statusem i wykonawcą** (tytuł, priorytet, rodzaj) jest na osi jako zmiana pola: `sf-kit os <sprawa>`.
+- Czyta także sprawę z innej Organizacji klucza (jak `--wpis`). Kody: 0 wynik, 1 brak sprawy albo odmowa SF.
+
 #### Sprawa w innej Organizacji: `sprawa <nr>` bez `--org` (wydanie po 0.25.77)
 
 Klucz bywa członkiem kilku Organizacji, a numer bez `--org` szukany jest w domyślnej. Gdy jej tam nie ma, `sprawa <nr>`
@@ -1741,6 +1759,7 @@ sf-kit sprawa ABC-123 [--wszystkie]     # karta sprawy tym samym formatem + id z
                                              # + „Do Ciebie”: otwarte bloki konsoli do Ciebie (0.15.7)
 sf-kit sprawa ABC-123 --ostatnie 40     # 40 najnowszych wpisów (z --json też przycina; 0.21.2)
 sf-kit sprawa ABC-123 --wpis 02a63ba8   # JEDEN wpis w całości — id albo skrót z nawiasu [02a63ba8] (0.21.2), także id bloku z `os` (0.22)
+sf-kit sprawa ABC-123 --historia        # historia statusów i wykonawców (odcinki z czasem, kto i kiedy) — temat „Historia sprawy”
 sf-kit zalacznik <id> --do inbox/plik.pdf     # jeden załącznik
 sf-kit zalacznik <id> E026.md --do wynik/zal/ # nazwa jako drugi argument, --do = katalog (0.23.1)
 sf-kit sklep-lustro [--integracja <nazwa>] [--zdarzenia|--odrzuty] [--json]

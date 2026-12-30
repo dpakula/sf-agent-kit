@@ -2220,6 +2220,11 @@ class Klient:
         """`POST /tasks/{id}/time-entries` (ADVERTPR-1436) — SF przelicza `actual_hours` z wpisów czasu."""
         return self._wywolaj("POST", f"tasks/{task_id}/time-entries", cialo=cialo)
 
+    def historia_statusow(self, ticket_id: str) -> dict:
+        """`GET /tickets/{id}/historia-statusow` (SF-365): odcinki statusów, zmiany, wykonawcy — z wpisów widocznych dla klucza."""
+        odp = self._wywolaj("GET", f"tickets/{ticket_id}/historia-statusow")
+        return odp if isinstance(odp, dict) else {}
+
     def wpisy_sprawy(self, ticket_id: str, *, limit: int = 100, offset: int = 0) -> dict:
         """Dziennik sprawy — do sprawdzenia, czy wynik zadania w ogóle na niej wylądował."""
         return self._wywolaj(

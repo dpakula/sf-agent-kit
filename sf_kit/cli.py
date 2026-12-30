@@ -6422,6 +6422,8 @@ def polecenie_sprawa(args) -> int:
     klient = _klient(konf, args)
     if getattr(args, "wpis", None):
         return _sprawa_jeden_wpis(klient, args)
+    if getattr(args, "historia", False):
+        return _sprawa_historia(klient, args)
     ostatnie = getattr(args, "ostatnie", None)
     # SF-755 (watcher 74cabb94): domyślnie OKNO ostatnich wpisów (kontrakt A) — pełna oś tylko na jawne `--wszystkie`
     # (albo `--ostatnie` ponad sufit okna). `--tylko-id` potrzebuje samych pól sprawy: okno jednego wpisu.
@@ -6608,6 +6610,51 @@ def _wpis_z_wiadomosci(klient, sprawa_id: str, poczatek: str, dziennik=None) -> 
     print(f"„{poczatek}” to wiadomość ze skrzynki (od {nadawca or '?'}), nie wpis — na tej sprawie odpowiada jej wpis "
           f"{wpis_id[:8]}.", file=sys.stderr)
     return wpis_id, _wpis_lub_z_dziennika(klient, sprawa_id, wpis_id, trafienia[0], dziennik)
+
+
+def _sprawa_historia(klient, args) -> int:
+    """`sf-kit sprawa <sprawa> --historia [--json]` — historia statusów i wykonawców (ADVERTPR-1777, SF-365).
+
+    Dwa żądania: historia (`GET …/historia-statusow`) i licznik dziennika (`entries?limit=1`) — ten drugi mówi, czy
+    dziennik jest obcięty; wtedy historia sięga tylko okna SF i Kit to mówi (sama historia tego nie sygnalizuje).
+    Odczyt także z innej Organizacji klucza (jak `--wpis`)."""
+    from . import historia_sprawy
+
+    try:
+        try:
+            sprawa, _ = _sprawa_dla_zapisu(klient, args.sprawa)
+        except ValueError as blad:
+            inny = _klient_z_innej_org(klient, args, blad)
+            if inny is None:
+                raise
+            klient = inny
+            sprawa, _ = _sprawa_dla_zapisu(klient, args.sprawa)
+        sid = str(sprawa["id"])
+        h = klient.historia_statusow(sid)
+    except ValueError as blad:
+        print(str(blad), file=sys.stderr)
+        return getattr(blad, "kod", 1)
+    except BrakTrasy:
+        print("Ten serwer SF nie ma jeszcze historii statusów (GET …/historia-statusow).", file=sys.stderr)
+        return 1
+    except BladAPI as blad:
+        print(f"Nie pobrałem historii sprawy: {_powod_serwera(blad) or blad}", file=sys.stderr)
+        return 1
+    try:
+        licznik = klient.wpisy_sprawy(sid, limit=1, offset=0) or {}
+    except BladAPI:
+        licznik = None                          # bez licznika nie wiemy o obcięciu — mówimy to niżej
+    numer = asystent.numer_sprawy(sprawa) or args.sprawa
+    if getattr(args, "json", False):
+        okno = {k: (licznik or {}).get(k) for k in ("razem", "w_oknie", "obcieto", "okno_od")} if licznik else None
+        print(nawyki.wynik_json({**h, "numer": numer, "dziennik": okno,
+                                 "ostrzezenie": historia_sprawy.ostrzezenie_okna(licznik)}))
+        return 0
+    for linia in historia_sprawy.linie(h, numer=numer, licznik=licznik):
+        print(linia)
+    if licznik is None:
+        print("(nie odczytałem licznika dziennika — nie wiem, czy historia obejmuje całą sprawę)", file=sys.stderr)
+    return 0
 
 
 def _sprawa_jeden_wpis(klient, args) -> int:
@@ -10539,6 +10586,9 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     ile_sa.add_argument("--wszystkie", action="store_true", help="wszystkie wpisy, nie ostatnie 15 (pełna oś — cięższe żądanie)")
     ile_sa.add_argument("--ostatnie", type=_dodatnia, default=None, metavar="N",
                         help="N najnowszych wpisów (domyślnie 15; z --json przycina wszystkie rodzaje wpisów)")
+    sa.add_argument("--historia", action="store_true",
+                    help="historia statusów i wykonawców: odcinki z czasem trwania, kto i kiedy zmieniał (SF-365); "
+                         "na sprawie z obciętym dziennikiem Kit mówi, od kiedy historia jest pełna")
     sa.add_argument("--wpis", default=None, metavar="ID",
                     help="JEDEN wpis w całości: id albo skrót z nawiasu [02a63ba8]")
     sa.add_argument("--json", action="store_true",
