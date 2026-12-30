@@ -2235,6 +2235,11 @@ class Klient:
         odp = self._wywolaj("GET", f"knowledge/rodzaje?status={urllib.parse.quote(status)}")
         return odp if isinstance(odp, dict) else {}
 
+    def streszczenie_sprawy(self, ticket_id: str, *, zakres: str = "krotki") -> dict:
+        """`GET /tickets/{id}/ai/recap?zakres=` — zapisany skrót; brak/nieaktualny = SF zleca przeliczenie (`liczy_sie`)."""
+        odp = self._wywolaj("GET", f"tickets/{ticket_id}/ai/recap?zakres={urllib.parse.quote(zakres)}")
+        return odp if isinstance(odp, dict) else {}
+
     def historia_statusow(self, ticket_id: str) -> dict:
         """`GET /tickets/{id}/historia-statusow` (SF-365): odcinki statusów, zmiany, wykonawcy — z wpisów widocznych dla klucza."""
         odp = self._wywolaj("GET", f"tickets/{ticket_id}/historia-statusow")

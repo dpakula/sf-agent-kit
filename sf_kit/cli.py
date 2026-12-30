@@ -6511,6 +6511,8 @@ def polecenie_sprawa(args) -> int:
         return _sprawa_jeden_wpis(klient, args)
     if getattr(args, "historia", False):
         return _sprawa_historia(klient, args)
+    if getattr(args, "streszczenie", False):
+        return _sprawa_streszczenie(klient, args)
     ostatnie = getattr(args, "ostatnie", None)
     # SF-755 (watcher 74cabb94): domyślnie OKNO ostatnich wpisów (kontrakt A) — pełna oś tylko na jawne `--wszystkie`
     # (albo `--ostatnie` ponad sufit okna). `--tylko-id` potrzebuje samych pól sprawy: okno jednego wpisu.
@@ -6742,6 +6744,48 @@ def _sprawa_historia(klient, args) -> int:
     if licznik is None:
         print("(nie odczytałem licznika dziennika — nie wiem, czy historia obejmuje całą sprawę)", file=sys.stderr)
     return 0
+
+
+def _sprawa_streszczenie(klient, args) -> int:
+    """`sf-kit sprawa <sprawa> --streszczenie [--zakres] [--czekaj S] [--json]` (ADVERTPR-1777 #4) — TYLKO na jawne
+    polecenie: pierwsze zapytanie może zlecić przeliczenie skrótu w SF (koszt AI). Gdy skrót się liczy, pytamy co
+    `ODSTEP_S` najwyżej `--czekaj` sekund (GET nie zleca drugiego przeliczenia). Kody: 0 skrót, 3 liczy się bez skrótu
+    (ponów), 1 niedostępny / brak sprawy / odmowa SF."""
+    from . import streszczenie as st
+
+    try:
+        try:
+            sprawa, _ = _sprawa_dla_zapisu(klient, args.sprawa)
+        except ValueError as blad:
+            inny = _klient_z_innej_org(klient, args, blad)
+            if inny is None:
+                raise
+            klient = inny
+            sprawa, _ = _sprawa_dla_zapisu(klient, args.sprawa)
+        sid = str(sprawa["id"])
+        odp = klient.streszczenie_sprawy(sid, zakres=args.zakres)
+        czekano, limit = 0, max(0, int(getattr(args, "czekaj", st.CZEKAJ_DOMYSLNIE_S)))
+        while st.czekac(odp) and not odp.get("recap_md") and czekano < limit:
+            krok = min(st.ODSTEP_S, limit - czekano)
+            time.sleep(krok)
+            czekano += krok
+            odp = klient.streszczenie_sprawy(sid, zakres=args.zakres)
+    except ValueError as blad:
+        print(str(blad), file=sys.stderr)
+        return getattr(blad, "kod", 1)
+    except BrakTrasy:
+        print("Ten serwer SF nie ma streszczeń spraw (GET …/ai/recap).", file=sys.stderr)
+        return 1
+    except BladAPI as blad:
+        print(f"Nie pobrałem streszczenia: {_powod_serwera(blad) or blad}", file=sys.stderr)
+        return 1
+    numer = asystent.numer_sprawy(sprawa) or args.sprawa
+    if getattr(args, "json", False):
+        print(nawyki.wynik_json({**odp, "numer": numer, "czekano_s": czekano}))
+    else:
+        for linia in st.linie(odp, numer=numer, czekano_s=czekano):
+            print(linia)
+    return st.kod(odp)
 
 
 def _sprawa_jeden_wpis(klient, args) -> int:
@@ -10721,6 +10765,13 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     sa.add_argument("--historia", action="store_true",
                     help="historia statusów i wykonawców: odcinki z czasem trwania, kto i kiedy zmieniał (SF-365); "
                          "na sprawie z obciętym dziennikiem Kit mówi, od kiedy historia jest pełna")
+    sa.add_argument("--streszczenie", action="store_true",
+                    help="skrót sprawy z modelu AI w SF — TYLKO na jawne polecenie (może zlecić przeliczenie, koszt AI); "
+                         "kod 3 = SF jeszcze liczy, ponów")
+    sa.add_argument("--zakres", default="krotki", choices=("krotki", "szeroki", "wglad"),
+                    help="z --streszczenie: krótki (domyślnie), szeroki, wglad (dwa zdania)")
+    sa.add_argument("--czekaj", type=int, default=60, metavar="S",
+                    help="z --streszczenie: ile sekund czekać, gdy SF liczy skrót (domyślnie 60; 0 = od razu stan)")
     sa.add_argument("--wpis", default=None, metavar="ID",
                     help="JEDEN wpis w całości: id albo skrót z nawiasu [02a63ba8]")
     sa.add_argument("--json", action="store_true",

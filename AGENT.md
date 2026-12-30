@@ -339,6 +339,25 @@ sf-kit --org moja-org sprawa ABC-12 --historia --json
 - **Zmiana pól poza statusem i wykonawcą** (tytuł, priorytet, rodzaj) jest na osi jako zmiana pola: `sf-kit os <sprawa>`.
 - Czyta także sprawę z innej Organizacji klucza (jak `--wpis`). Kody: 0 wynik, 1 brak sprawy albo odmowa SF.
 
+#### Streszczenie sprawy: `sprawa --streszczenie` (wydanie po 0.25.78)
+
+Skrót długiej sprawy z modelu AI w SF: gdzie jesteśmy, czekające decyzje, podsumowanie z odnośnikami do wpisów.
+
+```bash
+sf-kit --org moja-org sprawa ABC-12 --streszczenie
+sf-kit --org moja-org sprawa ABC-12 --streszczenie --zakres szeroki --czekaj 0
+```
+
+- **Tylko na jawne polecenie.** Gdy skrótu nie ma albo jest nieaktualny, pierwsze zapytanie zleca w SF przeliczenie, a to
+  kosztuje (model AI). Kit nie woła streszczenia sam: ani w `nastepne`, ani w ramce kontekstu, ani w demonie.
+- Gdy SF liczy, Kit pyta ponownie co 5 s, najwyżej `--czekaj` sekund (domyślnie 60). Kolejne zapytanie nie zleca drugiego
+  przeliczenia. Kod 3 = SF jeszcze liczy, ponów to samo polecenie za chwilę.
+- `--zakres`: `krotki` (domyślnie), `szeroki` albo `wglad` (dwa zdania). Wariant (wewnętrzny albo publiczny) dobiera SF
+  według Twojego poziomu; wpisy ponad Twój poziom skrót pomija i mówi o tym.
+- To skrót z modelu: fakty, liczby i decyzje sprawdzaj na osi (`sf-kit os <sprawa>`, `sprawa --wpis`).
+- Kody: 0 skrót (także poprzedni, gdy SF liczy nowy — Kit to zaznacza), 3 liczy się bez skrótu, 1 niedostępny
+  (Organizacja bez modułu Magic AI, brak dostawcy, błąd modelu) albo brak sprawy.
+
 #### Sprawa w innej Organizacji: `sprawa <nr>` bez `--org` (wydanie po 0.25.77)
 
 Klucz bywa członkiem kilku Organizacji, a numer bez `--org` szukany jest w domyślnej. Gdy jej tam nie ma, `sprawa <nr>`
@@ -1779,6 +1798,7 @@ sf-kit sprawa ABC-123 [--wszystkie]     # karta sprawy tym samym formatem + id z
 sf-kit sprawa ABC-123 --ostatnie 40     # 40 najnowszych wpisów (z --json też przycina; 0.21.2)
 sf-kit sprawa ABC-123 --wpis 02a63ba8   # JEDEN wpis w całości — id albo skrót z nawiasu [02a63ba8] (0.21.2), także id bloku z `os` (0.22)
 sf-kit sprawa ABC-123 --historia        # historia statusów i wykonawców (odcinki z czasem, kto i kiedy) — temat „Historia sprawy”
+sf-kit sprawa ABC-123 --streszczenie    # skrót z modelu AI w SF — tylko na jawne polecenie (temat „Streszczenie sprawy”)
 sf-kit zalacznik <id> --do inbox/plik.pdf     # jeden załącznik
 sf-kit zalacznik <id> E026.md --do wynik/zal/ # nazwa jako drugi argument, --do = katalog (0.23.1)
 sf-kit sklep-lustro [--integracja <nazwa>] [--zdarzenia|--odrzuty] [--json]
