@@ -115,6 +115,21 @@ def uloz(zadania: Iterable[dict], priorytet_sprawy: Callable[[dict], str | None]
     return remis_uloz + reszta
 
 
+def najpierw_tory(zadania: list[dict], tory: str | None) -> list[dict]:
+    """ADVERTPR-1790 (tymczasowo, do floty z torem statku): zadania ze spraw toru agenta na czoło, reszta za nimi —
+    obie grupy w kolejności, którą już ustaliło `uloz` (priorytet, termin, sprawa, data). Tor = ustawienie `tory`:
+    numery spraw (`ADVERTPR-1601`, porównanie z `ticket_ref` bez wielkości liter) albo uuid (`ticket_id`)."""
+    klucze = {t.strip().lower() for t in (tory or "").split(",") if t.strip()}
+    if not klucze:
+        return list(zadania)
+
+    def _w_torze(z: dict) -> bool:
+        return (str(z.get("ticket_ref") or "").strip().lower() in klucze
+                or str(z.get("ticket_id") or "").strip().lower() in klucze)
+
+    return [z for z in zadania if _w_torze(z)] + [z for z in zadania if not _w_torze(z)]
+
+
 # ── tryb ─────────────────────────────────────────────────────────────────────────────────────────────
 
 @dataclass

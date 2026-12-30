@@ -2407,6 +2407,8 @@ def polecenie_nastepne(args) -> int:
         return sprawy.get(tid)
 
     ulozone = kolejka.uloz(kandydaci, _priorytet_sprawy)
+    # ADVERTPR-1790 (tymczasowo): najpierw tor agenta z ustawienia `tory` — do czasu floty z torem statku na PROD.
+    ulozone = kolejka.najpierw_tory(ulozone, getattr(konf, "tory", "") or "")
     tp = kolejka.tempo(konf.slug, konf.tempo_katalog)
     dozwolone = [z for z in ulozone if kolejka.wolno_brac(z, tp)]
     if not dozwolone:

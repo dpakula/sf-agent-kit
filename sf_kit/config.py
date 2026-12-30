@@ -125,6 +125,9 @@ class Konfiguracja:
     #: SF-607 e1 (0.25): krótka nazwa tej maszyny w podpisie alertu `imię@maszyna` (np. `M5`, `b5c3`). Pusty =
     #: env `SF_KIT_MASZYNA`, potem nazwa hosta (VPS OVH `vps-b5c3dac1-…` → `b5c3`).
     maszyna: str = ""
+    #: ADVERTPR-1790 (30.12, tymczasowo — do wgrania floty z torem statku): sprawy toru agenta (numery `ADVERTPR-1601`
+    #: albo uuid, po przecinku). `nastepne` bierze najpierw zadania z tych spraw, potem resztę w zwykłej kolejności.
+    tory: str = ""
     #: ADVERTPR-1601 (30.12): Organizacja zapasowa alertu — gdy Organizacja klienta nie ma adresatów eskalacji
     #: (422 „adresaci: …”), `alert` ponawia raz tutaj, do jej adresatów. Pusty = advertpro-co.
     alert_org_zapasowa: str = ""
