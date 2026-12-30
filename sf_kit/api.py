@@ -158,10 +158,18 @@ def _brak_odpowiedzi(baza: str, metoda: str, sciezka: str, blad: BaseException) 
 
 
 def _trasa_nieznana(szczegoly: str | None) -> bool:
+    """404 nieznanej trasy (FastAPI bez dopasowania): `detail` == "Not Found".
+
+    Po 0.25.77: porównujemy samo `detail`, nie całe ciało. SF-722 dokłada do KAŻDEJ odpowiedzi błędu JSON `kod`
+    i `komunikat` (`{"detail": "Not Found", "kod": "nie_znaleziono", "komunikat": "Not Found"}`), więc porównanie
+    z `{"detail": "Not Found"}` przestałoby być prawdą i brak trasy wyglądałby jak brak obiektu. Gdy `kod` jest,
+    musi być `nie_znaleziono`; sam `kod` nie wystarcza, bo brak obiektu ma ten sam `kod` z innym `detail`."""
     try:
-        return json.loads(szczegoly or "{}") == {"detail": "Not Found"}
+        dane = json.loads(szczegoly or "{}")
     except (ValueError, TypeError):
         return False
+    return (isinstance(dane, dict) and dane.get("detail") == "Not Found"
+            and dane.get("kod", "nie_znaleziono") == "nie_znaleziono")
 
 
 def bledy_raportu(blad) -> list[dict]:
@@ -491,7 +499,7 @@ class Klient:
                               "albo to zadanie nie jest przypisane do ciebie.")
             return BrakUprawnienia(
                 f"nie wolno ci tej operacji ({gdzie}, 403).{podpowiedz}", kod=kod, szczegoly=tresc)
-        if kod == 404 and _detail(tresc) == "Not Found":
+        if kod == 404 and _trasa_nieznana(tresc):          # samo `detail` (+ `kod` SF-722), nie całe ciało
             return BrakTrasy(
                 f"ten serwer SF nie zna trasy {gdzie} (404 Not Found) — funkcja Kita czeka na wgranie po stronie SF "
                 f"albo Kit woła złą trasę. Stan tras: `sf-kit pomoc stan tras`; zgłoś: sf-kit uwaga.",
@@ -1534,7 +1542,7 @@ class Klient:
         try:
             return self._wywolaj("GET", f"tickets/{ticket_id}/bloki-konsoli?{'&'.join(parametry)}")
         except BladAPI as blad:
-            # Trasa nieznana serwerowi = dokładnie `{"detail":"Not Found"}` (FastAPI); brak sprawy
+            # Trasa nieznana serwerowi = `detail` "Not Found" (FastAPI; po SF-722 także z `kod`/`komunikat`); brak sprawy
             # ma własne zdanie — i ten 404 ma lecieć dalej, bo to inna wiadomość dla człowieka.
             if getattr(blad, "kod", None) == 404 and _trasa_nieznana(blad.szczegoly):
                 return None
