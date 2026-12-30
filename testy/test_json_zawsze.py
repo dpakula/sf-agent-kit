@@ -135,6 +135,56 @@ class TestTylkoJsonNaStdout(unittest.TestCase):
         self.assertEqual(r("sam tekst\n"), ("sam tekst\n", ""))                   # nic nie ginie
 
 
+class TestDziuryZBramki(unittest.TestCase):
+    """Bramka 30.12: miejsca, w których przy `--json` na stdout nie było JSON-u albo był nie ten."""
+
+    def test_notka_z_nawiasem_nie_wypiera_wyniku(self):
+        for notka in ("[1] pierwszy krok gotowy", "[12.30] start", "{} puste", '["a"] i dalej'):
+            with self.subTest(notka=notka):
+                wynik, reszta = cli._rozdziel_json(notka + '\n{"ok": true, "wpis_id": "abc"}\n')
+                self.assertEqual(json.loads(wynik), {"ok": True, "wpis_id": "abc"})
+                self.assertIn(notka, reszta)
+
+    def test_tekst_na_stdout_przy_bledzie_to_dalej_json(self):
+        def polecenie(args):
+            print("nie znalazłem sprawy")
+            return 4
+        with mock.patch.object(cli, "_uruchom", polecenie):
+            kod, wy, bl = _main(["tasks", "--json"])
+        d = _jeden_json(wy)
+        self.assertEqual((kod, d["ok"], d["kod"]), (4, False, 4))
+        self.assertIn("nie znalazłem sprawy", d["blad"])
+        self.assertIn("nie znalazłem sprawy", bl)
+
+    def test_wlasny_json_przy_kodzie_niezerowym_zostaje(self):
+        def polecenie(args):
+            print('{"gotowe": false, "powody": ["x"]}')
+            return 3
+        with mock.patch.object(cli, "_uruchom", polecenie):
+            kod, wy, _ = _main(["tasks", "--json"])
+        self.assertEqual((kod, _jeden_json(wy)), (3, {"gotowe": False, "powody": ["x"]}))
+
+    def test_odmowa_przed_startem(self):
+        argv = ["wpis", "ABC-1", "--tresc", "x", "--obietnica-do", "jutro", "--bez-obietnicy"]
+        kod, wy, _ = _main(argv + ["--json"])
+        self.assertEqual((kod, _jeden_json(wy)["kod"]), (2, 2))
+        self.assertEqual(_main(argv)[1], "")
+
+    def test_limit_czasu_oddaje_json_i_to_co_juz_wypisano(self):
+        import subprocess
+        skrypt = ("import sys, time; sys.path.insert(0, sys.argv[1]); from unittest import mock; from sf_kit import cli\n"
+                  "def f(args):\n    print('{\"ok\": true, \"wpis_id\": \"abc123\"}'); time.sleep(30)\n"
+                  "with mock.patch.object(cli, '_uruchom', f), mock.patch.object(cli, 'limit_polecenia', return_value=0.5), "
+                  "mock.patch.object(cli.konfiguracja, 'wczytaj_jesli_jest', return_value=None), "
+                  "mock.patch.object(cli, '_klucz_po_cichu', return_value=None):\n    cli.main(['tasks', '--json'])\n")
+        r = subprocess.run([sys.executable, "-B", "-c", skrypt, str(Path(__file__).resolve().parents[1])],
+                           capture_output=True, text=True, timeout=25, stdin=subprocess.DEVNULL)
+        self.assertEqual(r.returncode, 124, r.stderr)
+        d = _jeden_json(r.stdout)
+        self.assertEqual((d["ok"], d["kod"]), (False, 124))
+        self.assertIn("abc123", r.stderr)
+
+
 class TestNoweJson(unittest.TestCase):
     def test_cztery_polecenia_maja_json(self):
         for argv in (["tasks", "--json"], ["zadanie", "X", "--json"], ["whoami", "--json"], ["kolejka", "--json"]):

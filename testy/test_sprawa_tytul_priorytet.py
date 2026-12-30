@@ -58,6 +58,14 @@ class TestSprawaTytulPriorytet(unittest.TestCase):
         self.assertIn("tytuł: „Stary tytuł” → „Nowy tytuł”", wy)
         self.assertIn("priorytet: „low” → „medium”", wy)
 
+    def test_odczyt_po_zapisie_padl_to_nie_bez_zmian(self):
+        """Bramka 30.12: tytuł już zmieniony, a komunikat „sprawa bez zmian” kazał zmieniać drugi raz."""
+        kod, k, wy, bl = _uruchom(_args(tytul="Nowy", json=True), [PRZED, cli.BladAPI("502", kod=502)])
+        k.zmien_sprawe.assert_called_once()
+        self.assertEqual(kod, 1)
+        self.assertNotIn("bez zmian", wy + bl)
+        self.assertIn("SF przyjął zmianę", json.loads(wy)["blad"])
+
     def test_to_samo_bez_zapisu(self):
         kod, k, wy, _ = _uruchom(_args(priorytet="low"), [PRZED])
         self.assertEqual(kod, 0)

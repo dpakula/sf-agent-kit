@@ -1245,8 +1245,10 @@ def _straznik_szukania(wskazanie: str, po_s: float):
     import threading
 
     def _koniec():
-        print(_komunikat_limitu(wskazanie) + " (przerwane po " + f"{po_s:.0f} s)", file=sys.stderr)
+        tekst = _komunikat_limitu(wskazanie) + " (przerwane po " + f"{po_s:.0f} s)"
+        print(tekst, file=sys.stderr)
         sys.stderr.flush()
+        _json_przed_koncem(1, tekst)
         os._exit(1)
     t = threading.Timer(po_s, _koniec)
     t.daemon = True
@@ -6607,7 +6609,14 @@ def _sprawa_zmien(konf, args) -> int:
                 f"{nazwy[k]}: „{sprawa.get(k) or '—'}” → „{v}”" for k, v in do_zmiany.items()))
         elif do_zmiany:
             klient.zmien_sprawe(str(sprawa["id"]), do_zmiany)
-            po = _karta_bez_wpisow(klient, str(sprawa["id"]))
+            try:
+                po = _karta_bez_wpisow(klient, str(sprawa["id"]))
+            except Exception as blad:              # noqa: BLE001 — zapis już poszedł: „bez zmian” byłoby nieprawdą
+                for z in zrobione:
+                    print(f"✓ {z}", file=wyjscie)
+                return nawyki.blad(args, "SF przyjął zmianę (" + "; ".join(
+                    f"{nazwy[k]} „{v}”" for k, v in do_zmiany.items()) + f"), ale odczyt po zapisie się nie udał: {blad}. "
+                    f"Sprawdź kartę sprawy, zanim powtórzysz.", 1)
             rozjazd = {k: po.get(k) for k, v in do_zmiany.items() if po.get(k) != v}
             if rozjazd:
                 for z in zrobione:
@@ -9097,17 +9106,59 @@ class _LicznikWyjscia:
     def __getattr__(self, nazwa):
         return getattr(self._cel, nazwa)
 
-    def oddaj(self, stderr) -> None:
-        """Na stdout sam JSON (jeśli jest), resztę tekstu na `stderr`. Bez JSON-u — tekst bez zmian na stdout."""
+    def oddaj(self, stderr, blad: bool = False) -> bool:
+        """Na stdout sam JSON (jeśli jest), resztę tekstu na `stderr`. Bez JSON-u — tekst bez zmian na stdout, a przy
+        `blad` (kod ≠ 0) na stderr. True = na stdout coś jest; False = wołający dopisuje JSON błędu."""
         tekst = "".join(self._kawalki)
         self._kawalki = []
-        if not tekst:
-            return
+        if not tekst.strip():
+            return False
         wynik, reszta = _rozdziel_json(tekst)
+        if blad and not _jest_json(wynik):
+            stderr.write(tekst if tekst.endswith("\n") else tekst + "\n")
+            return False
         if reszta.strip():
             stderr.write(reszta if reszta.endswith("\n") else reszta + "\n")
         self._cel.write(wynik)
         self._cel.flush()
+        return True
+
+
+def _jest_json(tekst: str) -> bool:
+    """Cały tekst to JSON albo same linie JSON."""
+    try:
+        json.loads(tekst)
+        return True
+    except ValueError:
+        pass
+    try:
+        linie = [json.loads(l) for l in tekst.splitlines() if l.strip()]
+    except ValueError:
+        return False
+    return bool(linie)
+
+
+def _json_przed_koncem(kod: int, blad: str) -> None:
+    """Strażnik czasu kończy proces przez `os._exit`, więc bufor i `finally` nie zadziałają: przy `--json` JSON błędu idzie
+    stąd. To, co polecenie zdążyło wypisać (np. id wpisu, który już powstał), trafia na stderr — inaczej by zginęło."""
+    if not WYNIK_JSON["aktywny"]:
+        return
+    try:
+        bufor = "".join(getattr(WYNIK_JSON.get("licznik"), "_kawalki", None) or [])
+        if bufor.strip():
+            sys.__stderr__.write("wypisane przed przerwaniem: " + bufor.strip() + "\n")
+        sys.__stdout__.write(json.dumps({"ok": False, "kod": kod, "blad": blad, "http": None}, ensure_ascii=False) + "\n")
+        sys.__stdout__.flush()
+    except (OSError, ValueError):
+        pass
+
+
+def _odmowa_przed_startem(tekst: str, kod: int = 2) -> int:
+    """Odmowa, zanim polecenie ruszy (sprzeczne opcje, wersja Kita): stderr, a przy `--json` też JSON błędu."""
+    print(tekst, file=sys.stderr)
+    if WYNIK_JSON["aktywny"]:
+        _wypisz_blad_json(kod, tekst)
+    return kod
 
 
 def _rozdziel_json(tekst: str) -> tuple[str, str]:
@@ -9134,6 +9185,8 @@ def _rozdziel_json(tekst: str) -> tuple[str, str]:
         try:
             _, koniec = dekoder.raw_decode(tekst, i)
         except ValueError:
+            continue
+        if tekst[koniec:].split("\n", 1)[0].strip():      # „[1] krok gotowy”, „{} puste” — początek zdania, nie wynik
             continue
         return tekst[i:koniec] + "\n", (tekst[:i] + tekst[koniec:]).strip("\n")
     return tekst, ""
@@ -10651,10 +10704,12 @@ def _straznik_polecenia(polecenie: str, po_s: float):
     import threading
 
     def _koniec():
-        print(f"sf-kit {polecenie}: przekroczony limit czasu polecenia ({po_s:.0f} s) — przerywam (kod 124). Jeśli "
+        tekst = (f"sf-kit {polecenie}: przekroczony limit czasu polecenia ({po_s:.0f} s) — przerywam (kod 124). Jeśli "
               f"polecenie coś zapisywało, sprawdź stan w SF przed powtórzeniem. Częste przyczyny: pęk kluczy czeka na "
               f"zgodę (`security unlock-keychain`), SF odpowiada wolno. Diagnoza: SF_KIT_SLAD_CZASU=<plik>; limit: "
-              f"SF_KIT_LIMIT_S=<sekundy> (0 = bez limitu).", file=sys.__stderr__)
+              f"SF_KIT_LIMIT_S=<sekundy> (0 = bez limitu).")
+        print(tekst, file=sys.__stderr__)
+        _json_przed_koncem(124, tekst)
         try:
             sys.__stderr__.flush()
         finally:
@@ -10692,14 +10747,12 @@ def _wykonaj_z_limitem(args, argv: list[str] | None) -> int:
     bramka_wyjscia.OPCJE["obietnica_do"] = None
     if getattr(args, "obietnica_do", None):                                                # SF-7 (0.25.60)
         if bramka_wyjscia.OPCJE["bez_obietnicy"]:
-            print("--obietnica-do i --bez-obietnicy wykluczają się: albo jest obietnica z datą, albo jej nie ma.",
-                  file=sys.stderr)
-            return 2
+            return _odmowa_przed_startem("--obietnica-do i --bez-obietnicy wykluczają się: albo jest obietnica z datą, "
+                                         "albo jej nie ma.")
         try:
             bramka_wyjscia.OPCJE["obietnica_do"] = bramka_wyjscia.termin_z_flagi(args.obietnica_do)
         except ValueError as blad:
-            print(str(blad), file=sys.stderr)
-            return 2
+            return _odmowa_przed_startem(str(blad))
     # ADVERTPR-960: codzienne sprawdzenie wersji PRZED poleceniem. Odmowa (breaking + wersja
     # < min) przerywa wykonanie z instrukcją; ostrzeżenie idzie na stderr, nie miesza
     # wyniku na stdout. `init` nie ma jeszcze klucza, `update` mówi o wersjach sam —
@@ -10716,8 +10769,7 @@ def _wykonaj_z_limitem(args, argv: list[str] | None) -> int:
                 if linia:
                     print(linia, file=sys.stderr)
         except aktualizacje.OdmowaPrzedPoleceniem as odmowa:
-            print(str(odmowa), file=sys.stderr)
-            return 2
+            return _odmowa_przed_startem(str(odmowa))
         except Exception:                      # noqa: BLE001 — patrz komentarz wyżej
             pass
     # SF-506: końcówka stderr i kod nieudanego polecenia → `ostatni-blad.json` dla `sf-kit uwaga`.
@@ -10732,6 +10784,7 @@ def _wykonaj_z_limitem(args, argv: list[str] | None) -> int:
         _api.STAN_BLEDU["http"] = None
         licznik = _LicznikWyjscia(sys.stdout)
         sys.stdout = licznik
+        WYNIK_JSON["licznik"] = licznik                   # dla strażnika czasu (`_json_przed_koncem`)
     kod = 1
     try:
         kod = _uruchom(args)
@@ -10748,9 +10801,9 @@ def _wykonaj_z_limitem(args, argv: list[str] | None) -> int:
     finally:
         if licznik is not None:
             sys.stdout = licznik._cel
-            napisalo = licznik.zapisano
-            licznik.oddaj(sys.stderr)
-            if kod not in (0, None, "0") and napisalo == 0:
+            WYNIK_JSON["licznik"] = None
+            zle = kod not in (0, None, "0")
+            if not licznik.oddaj(sys.stderr, blad=zle) and zle:
                 from . import api as _api
                 tresc = _komunikat_ze_stderr(lustro.koncowka() if lustro is not None else "", _klucz_po_cichu()) \
                     or f"polecenie zakończone kodem {kod} (bez komunikatu)"
