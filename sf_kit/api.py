@@ -2336,10 +2336,28 @@ class Klient:
         Zapis do pliku tymczasowego i zamiana na końcu: przerwane pobieranie nie zostawia
         w katalogu roboczym połowy PDF-a, który wykonawca wziąłby za cały.
         """
+        return self._pobierz_do_pliku(f"tickets/attachments/{attachment_id}", attachment_id, cel,
+                                      limit_bajtow=limit_bajtow)
+
+    def pobierz_zalacznik_maila(self, wiadomosc_id: str, part: str, cel, *, limit_bajtow: int) -> int:
+        """SF-778: `GET /poczta/wiadomosci/{id}/zalaczniki/{part}` — plik maila do `cel` (tylko odczyt po stronie Kita).
+
+        Pierwsze pobranie SF ściąga z IMAP skrzynki (kontrola typu, limity Organizacji), kolejne oddaje z magazynu.
+        Odmowy SF (422 odrzucony, 409 skrzynka odpięta, 410 nie ma na serwerze, 413 limit) wracają jako `BladAPI`
+        z komunikatem serwera — dlatego tu ciało błędu czytamy (w `pobierz_zalacznik` serwer nie mówi nic więcej).
+        """
+        q = urllib.parse.quote
+        return self._pobierz_do_pliku(f"poczta/wiadomosci/{q(wiadomosc_id, safe='')}/zalaczniki/{q(part, safe='')}",
+                                      f"{part} wiadomości {wiadomosc_id}", cel, limit_bajtow=limit_bajtow,
+                                      z_trescia_bledu=True)
+
+    def _pobierz_do_pliku(self, sciezka: str, opis: str, cel, *, limit_bajtow: int,
+                          z_trescia_bledu: bool = False) -> int:
         import os
         from pathlib import Path
 
-        adres = f"{self.baza}/api/v1/tickets/attachments/{attachment_id}"
+        attachment_id = opis
+        adres = f"{self.baza}/api/v1/{sciezka}"
         zadanie = urllib.request.Request(adres, headers=self._naglowki(), method="GET")
         cel = Path(cel)
         if not cel.name or cel.is_dir():
@@ -2364,8 +2382,13 @@ class Klient:
             os.replace(tymczasowy, cel)
             return ile
         except urllib.error.HTTPError as blad:
-            raise self._na_wyjatek(blad.code, "GET", f"tickets/attachments/{attachment_id}",
-                                   "") from None
+            tresc = ""
+            if z_trescia_bledu:
+                try:
+                    tresc = blad.read(LIMIT_TRESCI_BLEDU).decode("utf-8", errors="replace")
+                except (OSError, ValueError):
+                    tresc = ""
+            raise self._na_wyjatek(blad.code, "GET", sciezka, tresc) from None
         except urllib.error.URLError as blad:
             raise BladAPI(f"pobranie załącznika {attachment_id}: {blad.reason}") from None
         except (http.client.InvalidURL, ValueError):

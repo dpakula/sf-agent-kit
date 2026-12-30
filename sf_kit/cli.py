@@ -8778,6 +8778,85 @@ def polecenie_poczta_wiadomosci(args) -> int:
     return 0
 
 
+def polecenie_poczta_zalacznik(args) -> int:
+    """SF-778: załączniki maila z Poczty SF — lista (bez `part`), jeden plik (`part`) albo wszystkie (`--wszystkie`).
+
+    Tylko odczyt. Plik trafia na dysk (domyślnie bieżący katalog roboczy); na terminal idzie wyłącznie nazwa, rozmiar
+    i ścieżka — nigdy treść (maile klientów niosą dane osobowe). Odmowy SF (plik odrzucony, skrzynka odpięta, plik
+    zniknął z serwera poczty, limit) — komunikatem serwera."""
+    from . import kontekst
+    wid = (args.wiadomosc or "").strip()
+    if not mod_poczta.to_uuid(wid):
+        print(f"„{args.wiadomosc}” nie jest id wiadomości. Id stoi pod wiadomością w `sf-kit poczta wiadomosci <sprawa>`.",
+              file=sys.stderr)
+        return 2
+    if args.part and args.wszystkie:
+        print("Wybierz jedno: numer pliku albo --wszystkie.", file=sys.stderr)
+        return 2
+    if args.part and not mod_poczta.to_part(args.part):
+        print(f"„{args.part}” nie jest numerem pliku — to liczba w nawiasie przy pliku (np. 2 albo 1.2) z "
+              f"`sf-kit poczta zalacznik {wid}`.", file=sys.stderr)
+        return 2
+    klient = _klient(konfiguracja.wczytaj(), args)
+    try:
+        w = klient.wiadomosc_poczty(wid)
+    except BladAPI as blad:
+        print(f"Nie odczytałem wiadomości: {blad}", file=sys.stderr)
+        return 1
+    pliki, osadzone = mod_poczta.zalaczniki_do_pokazania(w, osadzone=args.osadzone)
+    if not args.part and not args.wszystkie:
+        if args.json:
+            print(json.dumps({"wiadomosc": wid, "zalaczniki": pliki, "osadzone_pominiete": osadzone},
+                             ensure_ascii=False, indent=2, default=str))
+            return 0
+        print(f"{w.get('temat') or '(bez tematu)'} · {w.get('od') or '?'}")
+        for z in pliki:
+            print(f"  [{z.get('part')}] {mod_poczta.wiersz_pliku(z)}")
+        if not pliki:
+            print("  (brak plików" + (f"; {osadzone} osadzonych w treści — --osadzone" if osadzone else "") + ")")
+        elif osadzone:
+            print(f"  (+{osadzone} osadzonych w treści — --osadzone)")
+        if pliki:
+            print(f"Pobierz: sf-kit poczta zalacznik {wid} <numer> [--do katalog/]  albo  --wszystkie --do katalog/")
+        return 0
+    if args.part:
+        wybrane = [z for z in mod_poczta.zalaczniki_do_pokazania(w, osadzone=True)[0] if str(z.get("part")) == args.part]
+        if not wybrane:
+            print(f"W tej wiadomości nie ma pliku [{args.part}]. Lista: sf-kit poczta zalacznik {wid}", file=sys.stderr)
+            return 1
+    else:
+        wybrane = pliki
+        if not wybrane:
+            print("Ta wiadomość nie ma plików do pobrania" + (" (są tylko osadzone w treści — dodaj --osadzone)."
+                                                              if osadzone else "."), file=sys.stderr)
+            return 1
+        if args.do and len(wybrane) > 1 and not (args.do.endswith(("/", os.sep)) or Path(args.do).expanduser().is_dir()):
+            print(f"--wszystkie zapisuje {len(wybrane)} pliki — --do ma wskazać katalog (zakończ `/`).", file=sys.stderr)
+            return 2
+    zajete: set[str] = set()
+    wyniki, kod = [], 0
+    for z in wybrane:
+        cel = cel_zalacznika(args.do, mod_poczta.nazwa_pliku(z, zajete), str(z.get("part")))
+        poz = {"part": z.get("part"), "nazwa": z.get("nazwa"), "plik": str(cel)}
+        try:
+            cel.parent.mkdir(parents=True, exist_ok=True)
+            poz["bajty"] = klient.pobierz_zalacznik_maila(wid, str(z.get("part")), cel, limit_bajtow=kontekst.LIMIT_PLIKU)
+        except BladAPI as blad:
+            poz["blad"], kod = mod_poczta.komunikat_odmowy_pliku(blad.szczegoly) or str(blad), 1
+            poz["http"] = blad.kod
+        except OSError as blad:
+            poz["blad"], kod = f"zapis do {cel}: {blad.strerror or blad}", 1
+        wyniki.append(poz)
+        if not args.json:
+            if "blad" in poz:
+                print(f"Nie pobrałem [{z.get('part')}] {z.get('nazwa') or ''}: {poz['blad']}", file=sys.stderr)
+            else:
+                print(f"Zapisano {cel} ({poz['bajty']} B)")
+    if args.json:
+        print(json.dumps({"wiadomosc": wid, "pobrane": wyniki}, ensure_ascii=False, indent=2, default=str))
+    return kod
+
+
 def _haslo_skrzynki(args) -> str:
     """SF-633: hasło z `--haslo-z-pliku PLIK|-`; bez opcji na terminalu — pytanie bez echa. Nigdy z argumentu."""
     import getpass
@@ -10797,6 +10876,19 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                     help="tylko próba formy wobec profilu Do + DW — uwagi, bez szkicu, akceptu i wysyłki; kod 0 = "
                          "przeszłaby, 4 = tryb „odmów” by odmówił (SF-622)")
     pq.set_defaults(funkcja=polecenie_poczta_odpowiedz)
+    pz = po_pod.add_parser("zalacznik", help="załączniki maila: lista, jeden plik (numer) albo --wszystkie; "
+                                             "tylko odczyt, plik na dysk — SF-778",
+                           description="Bez numeru: lista plików wiadomości (numer w nawiasie). Z numerem: pobranie do "
+                                       "pliku. Na terminal idzie tylko nazwa, rozmiar i ścieżka — nigdy treść.")
+    pz.add_argument("wiadomosc", help="id wiadomości (z `poczta wiadomosci <sprawa>`)")
+    pz.add_argument("part", nargs="?", default=None, metavar="NUMER",
+                    help="numer pliku z listy (część MIME, np. 2 albo 1.2); bez tego — lista")
+    pz.add_argument("--wszystkie", action="store_true", help="pobierz wszystkie pliki (bez osadzonych w treści)")
+    pz.add_argument("--osadzone", action="store_true", help="także obrazki osadzone w treści (cid)")
+    pz.add_argument("--do", default=None, metavar="PLIK|KATALOG/",
+                    help="gdzie zapisać; domyślnie bieżący katalog i nazwa z maila")
+    pz.add_argument("--json", action="store_true", help="wynik JSON na stdout")
+    pz.set_defaults(funkcja=polecenie_poczta_zalacznik)
     pk = po_pod.add_parser("konto", help="[admin] podepnij skrzynkę DLA członka Organizacji (--dla); hasło z pliku "
                                          "albo bez echa — SF-633")
     pk.add_argument("adres", help="adres skrzynki, np. jan@firma.pl")

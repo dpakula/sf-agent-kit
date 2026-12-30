@@ -1,5 +1,7 @@
 """Poczta sprawy — logika bez sieci dla `sf-kit poczta wiadomosci|odpowiedz` (SF-491 1b).
 
+v1.3.0 (30.12.2026) - APro Agents / ireneusz · SF-778: załączniki maila — `zalaczniki_do_pokazania`, `rozmiar_ludzki`,
+  `wiersz` z listą plików, `nazwa_pliku`, `komunikat_odmowy_pliku` (pobranie: `sf-kit poczta zalacznik`).
 v1.2.0 (30.12.2026) - APro Agents / ireneusz · SF-777: `serwer_bez_watku` + `BRAK_WATKU` — 422 na `w_odpowiedzi_na`
   (serwer bez SF-748) = czytelna odmowa, bez ponawiania zapisu bez pola wątku.
 v1.1.0 (10.12.2026) - APro Agents / borys-sf · SF-633: `cialo_konta` + `haslo_z_pliku` — `sf-kit poczta konto ADRES --dla`
@@ -133,7 +135,81 @@ def wiersz(p: dict) -> str:
     kiedy = str(p.get("kiedy") or p.get("odebrana_at") or p.get("wyslana_at") or "")[:16].replace("T", " ")
     strzalka = "←" if p.get("kierunek") == "in" else "→"
     kto = p.get("od") if p.get("kierunek") == "in" else ", ".join(p.get("adresaci") or [])
-    return f"{kiedy}  {strzalka} {kto or '?'}  [{p.get('stan')}]  {p.get('temat') or '(bez tematu)'}\n    id: {p.get('id')}"
+    linie = [f"{kiedy}  {strzalka} {kto or '?'}  [{p.get('stan')}]  {p.get('temat') or '(bez tematu)'}",
+             f"    id: {p.get('id')}"]
+    pliki, osadzone = zalaczniki_do_pokazania(p)
+    linie += [f"    plik [{z.get('part')}] {wiersz_pliku(z)}" for z in pliki]
+    if osadzone:
+        linie.append(f"    (+{osadzone} osadzonych w treści — lista: sf-kit poczta zalacznik {p.get('id')} --osadzone)")
+    return "\n".join(linie)
+
+
+# ── SF-778: załączniki maila ──────────────────────────────────────────────────────────────────
+#
+# Karta i lista `GET /poczta/wiadomosci…` niosą `zalaczniki: [{part, nazwa, rozmiar, typ_naglowek, osadzony, cid,
+# stan, typ_wykryty, rozmiar_pobrany, pobrano_at, odrzucenie}]`; plik: `GET /poczta/wiadomosci/{id}/zalaczniki/{part}`.
+# Identyfikatorem pliku w obrębie wiadomości jest `part` (numer części MIME, np. „2” albo „1.2”), nie uuid.
+
+#: Numer części MIME — sprawdzany przed żądaniem, żeby zła wartość dała zdanie, a nie 404 z adresu.
+_PART = re.compile(r"^[0-9]+(\.[0-9]+)*$")
+
+
+def to_part(wartosc: str | None) -> bool:
+    return bool(_PART.match((wartosc or "").strip()))
+
+
+def zalaczniki_do_pokazania(w: dict, *, osadzone: bool = False) -> tuple[list[dict], int]:
+    """(pliki do pokazania, ile osadzonych pominięto). Osadzone (obrazki w treści, `cid`) domyślnie poza listą."""
+    wszystkie = [z for z in (w.get("zalaczniki") or []) if isinstance(z, dict) and z.get("part")]
+    if osadzone:
+        return wszystkie, 0
+    pliki = [z for z in wszystkie if not z.get("osadzony")]
+    return pliki, len(wszystkie) - len(pliki)
+
+
+def rozmiar_ludzki(bajty) -> str:
+    try:
+        n = int(bajty or 0)
+    except (TypeError, ValueError):
+        return "?"
+    if n < 1024:
+        return f"{n} B"
+    if n < 1 << 20:
+        return f"{n / 1024:.0f} KB"
+    return f"{n / (1 << 20):.1f} MB"
+
+
+def wiersz_pliku(z: dict) -> str:
+    stan = z.get("stan")
+    dopisek = f" · odrzucony: {z.get('odrzucenie') or 'typ pliku'}" if stan == "odrzucony" else ""
+    typ = z.get("typ_wykryty") or z.get("typ_naglowek") or ""
+    return f"{z.get('nazwa') or '(bez nazwy)'} · {rozmiar_ludzki(z.get('rozmiar'))}{f' · {typ}' if typ else ''}{dopisek}"
+
+
+def nazwa_pliku(z: dict, zajete: set[str] | None = None) -> str:
+    """Nazwa pliku na dysku: sama końcówka nazwy z maila (`../../x` nie wyjdzie z katalogu), bez znaków sterujących;
+    pusta → `zalacznik-<part>`; zajęta w tym przebiegu → `<part>-<nazwa>` (dwa „scan.pdf” w jednym mailu)."""
+    surowa = str(z.get("nazwa") or "").replace("\\", "/").split("/")[-1]
+    czysta = "".join(c for c in surowa if c.isprintable()).strip().strip(".")
+    nazwa = czysta or f"zalacznik-{z.get('part')}"
+    if zajete is not None:
+        if nazwa in zajete:
+            nazwa = f"{z.get('part')}-{nazwa}"
+        zajete.add(nazwa)
+    return nazwa
+
+
+def komunikat_odmowy_pliku(szczegoly: str | None) -> str:
+    """`detail` odmowy trasy pliku po ludzku: napis albo `{kod, komunikat}` (SF-300); inaczej ""."""
+    import json
+    try:
+        d = json.loads(szczegoly or "")
+    except (TypeError, ValueError):
+        return ""
+    w = d.get("detail") if isinstance(d, dict) else None
+    if isinstance(w, dict):
+        return str(w.get("komunikat") or w.get("kod") or "")[:300]
+    return w.strip()[:300] if isinstance(w, str) else ""
 
 
 # ── SF-633: skrzynka dla wskazanego członka ───────────────────────────────────────────────────
