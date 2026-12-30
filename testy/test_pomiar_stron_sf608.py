@@ -175,7 +175,10 @@ class TestPolecenie(unittest.TestCase):
         self.assertTrue(any("pages:write" in u for u in dane["uwagi"]))
 
     def test_podsumowanie_w_terminalu(self):
-        kod, out, _ = uruchom(["pomiar-stron", "auto-kielce.test", "--od", "2026-11-01"], klient_z(odpowiedzi(), []))
+        # `--do` jawnie: bez niego okno sięga do DZIŚ, a od 6.12.2027 przekroczyłoby MAKS_DNI (400) — kod 2 (bomba czasowa
+        # wykryta przebiegiem testów z zegarem +365 dni, 30.12.2026).
+        kod, out, _ = uruchom(["pomiar-stron", "auto-kielce.test", "--od", "2026-11-01", "--do", "2026-11-30"],
+                              klient_z(odpowiedzi(), []))
         self.assertEqual(kod, 0)
         self.assertIn("wejścia 10", out)
         self.assertIn("kampanie: 2 — zima (7 wejść), (bez kampanii) (1 wejście)", out)
