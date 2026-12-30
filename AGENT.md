@@ -2783,6 +2783,16 @@ sf-kit --org moja-org strony moj-serwis wycofaj --sprawa ABC-77 --potwierdzam   
   strony) zostają.
 - Zmiana trafia od razu do bazy (nie do wersji roboczej treści), a na stronę w sieci przy najbliższym `wydaj`.
   Dlatego `--sprawa` nie jest potrzebne. 409 = ktoś zmienił stronę w międzyczasie, więc nic nie zostaje nadpisane.
+- **Wiele podstron z pliku (wydanie po 0.25.78):** `sf-kit --org <org> strony <serwis> meta --z plik.csv [--sucho]`.
+  - Plik to CSV z nagłówkiem (`strona;tytul;opis`, separator `,` `;` albo tabulator) albo JSON
+    (`[{"strona": "/oferta/", "tytul": "…", "opis": "…"}]`).
+  - `strona` to ścieżka, slug albo id. Zamiast niej może być kolumna `page_id`, `sciezka` albo `slug`.
+  - Pusta komórka CSV = bez zmian. W JSON `"opis": ""` usuwa opis.
+  - Najpierw Kit sprawdza cały plik: czy każda podstrona istnieje, czy tytuł nie jest pusty, czy nie ma powtórzeń.
+    Przy jakimkolwiek błędzie nic nie zapisuje i wypisuje wszystkie błędy naraz.
+  - Potem pokazuje plan „przed → po” dla każdej strony. `--sucho` kończy w tym miejscu.
+  - Na koniec zapisuje strona po stronie z `If-Match`. Odmowa jednej strony (409, 403) nie zatrzymuje reszty.
+    Podsumowanie to „zapisane / bez zmian / nie weszło”, kod 1, jeśli coś nie weszło. Najwyżej 500 wierszy w pliku.
 - Bez `pages:admin` SF nie przyjmie w `meta` kodu wykonywalnego ani pól wstawianych surowo (403
   `kod_sekcji_wymaga_admina`). Zwykły tytuł i opis tego nie dotyczą.
 

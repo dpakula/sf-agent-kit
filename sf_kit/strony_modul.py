@@ -1,5 +1,6 @@
 """Moduł Stron w Kicie — `sf-kit strony …`, etap A: odczyt (ADVERTPR-1435, projekt borysa 36af4dc1).
 
+v1.1.0 (30.12.2026) - APro Agents / ireneusz-localhost · `meta --z plik`: tytuł i opis wielu podstron z pliku (CSV/JSON)
 v1.0.0 (24.12.2026) - APro Agents / ireneusz-localhost
 
 Trasy (PROD c5860555, `modules/strony/router.py`, każda przyjmuje klucz osobisty i sprawdza widoczność serwisu):
@@ -468,3 +469,72 @@ def cialo_meta(strona: dict, *, tytul: str | None, opis: str | None) -> tuple[di
             if len(nowy) > 160:
                 linie.append(f"  uwaga: opis ma {len(nowy)} znaków — wyszukiwarki zwykle pokazują ~155–160.")
     return cialo, linie
+
+
+#: `meta --z`: najwięcej wierszy w jednym pliku — dłuższa lista to kilka plików (każdy zapis = odczyt + PATCH + odczyt).
+MAX_WIERSZY_META = 500
+#: Nazwy kolumn/kluczy wskazujących podstronę (jak argument `<podstrona>`: ścieżka, slug albo id).
+KLUCZE_STRONY = ("strona", "page_id", "id", "sciezka", "slug")
+
+
+def wczytaj_meta_hurtem(tekst: str, nazwa: str = "") -> list[dict]:
+    """`meta --z`: wiersze `{"strona", "tytul", "opis", "wiersz"}` z JSON (lista obiektów) albo CSV (nagłówek; `,` `;`
+    albo tabulator). `tytul`/`opis` = None → bez zmian. JSON: `"opis": ""` usuwa opis; w CSV pusta komórka = bez zmian
+    (CSV nie odróżni pustego od braku). Błędy całego pliku zbiera i podnosi RAZEM (`ZleWejscie`) — nic nie jest
+    zapisywane, dopóki plik nie jest w całości poprawny."""
+    import csv
+    import io as _io
+    tekst = tekst.lstrip("\ufeff")
+    surowe: list[tuple[int, dict, bool]] = []          # (nr wiersza, wartości, czy z JSON)
+    if nazwa.lower().endswith(".json") or tekst.lstrip()[:1] in ("[", "{"):
+        try:
+            dane = json.loads(tekst)
+        except ValueError as blad:
+            raise ZleWejscie(f"Plik nie jest poprawnym JSON-em: {blad}") from None
+        if isinstance(dane, dict):
+            dane = dane.get("strony") if isinstance(dane.get("strony"), list) else [dane]
+        if not isinstance(dane, list) or not all(isinstance(x, dict) for x in dane):
+            raise ZleWejscie("JSON: oczekuję listy obiektów {\"strona\", \"tytul\", \"opis\"} (albo {\"strony\": [...]}).")
+        surowe = [(i, x, True) for i, x in enumerate(dane, 1)]
+    else:
+        probka = tekst[:4096]
+        try:
+            dialekt = csv.Sniffer().sniff(probka, delimiters=",;\t")
+        except csv.Error:
+            dialekt = csv.excel
+        czytnik = csv.DictReader(_io.StringIO(tekst), dialect=dialekt)
+        naglowki = [(n or "").strip().lower() for n in (czytnik.fieldnames or [])]
+        if not any(k in naglowki for k in KLUCZE_STRONY) or not ({"tytul", "opis"} & set(naglowki)):
+            raise ZleWejscie("CSV: pierwsza linia to nagłówek z kolumną strony (strona | page_id | sciezka | slug) "
+                             "i co najmniej jedną z: tytul, opis.")
+        for nr, w in enumerate(czytnik, 2):
+            wiersz = {(k or "").strip().lower(): (v.strip() if isinstance(v, str) else v) for k, v in w.items()}
+            if not any(wiersz.values()):
+                continue                                    # pusta linia
+            surowe.append((nr, {k: (v if v not in ("", None) else None) for k, v in wiersz.items()}, False))
+    if len(surowe) > MAX_WIERSZY_META:
+        raise ZleWejscie(f"Plik ma {len(surowe)} wierszy — najwyżej {MAX_WIERSZY_META} na raz; podziel na kilka plików.")
+    wynik, bledy, widziane = [], [], {}
+    for nr, w, z_json in surowe:
+        strona = next((str(w[k]).strip() for k in KLUCZE_STRONY if w.get(k) not in (None, "")), "")
+        tytul, opis = w.get("tytul"), w.get("opis")
+        if not strona:
+            bledy.append(f"wiersz {nr}: brak strony (kolumna strona | page_id | sciezka | slug)")
+            continue
+        if tytul is None and opis is None:
+            bledy.append(f"wiersz {nr} ({strona}): ani tytułu, ani opisu")
+            continue
+        if not all(v is None or isinstance(v, str) for v in (tytul, opis)):
+            bledy.append(f"wiersz {nr} ({strona}): tytul i opis muszą być tekstem")
+            continue
+        if strona.lower() in widziane:
+            bledy.append(f"wiersz {nr}: strona „{strona}” już była w wierszu {widziane[strona.lower()]}")
+            continue
+        widziane[strona.lower()] = nr
+        wynik.append({"wiersz": nr, "strona": strona, "tytul": tytul, "opis": opis})
+    if bledy:
+        raise ZleWejscie("Plik ma błędy — nic nie zapisałem:\n  " + "\n  ".join(bledy[:30])
+                         + (f"\n  … i {len(bledy) - 30} więcej" if len(bledy) > 30 else ""))
+    if not wynik:
+        raise ZleWejscie("Plik nie ma żadnego wiersza do zapisu.")
+    return wynik

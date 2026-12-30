@@ -7653,6 +7653,81 @@ def _strony_meta(klient, org, slug, sid: str, pid: str, pq: str, p: dict, args) 
     return 0
 
 
+def _strony_meta_hurtem(klient, sid: str, podstrony: list, wiersze: list[dict], args) -> int:
+    """Po 0.25.78 (luka z `sf-kit uwaga` 30.12: tytuły od klienta dla wielu stron): `strony <serwis> meta --z plik`.
+
+    Trzy etapy, żeby plik nie zostawił serwisu w połowie zmian przez własny błąd:
+    1. CAŁY plik sprawdzony przed pierwszym zapisem — podstrona istnieje i jest jednoznaczna, tytuł niepusty ≤ 300,
+       strona ma `meta`; każdy błąd = nic nie zapisane (kod 1), wszystkie błędy wypisane naraz.
+    2. Plan „przed → po” dla każdej strony; `--sucho` kończy tutaj.
+    3. Zapis strona po stronie: odczyt (etag, pełne `meta`) → `PATCH` z `If-Match` (SF zastępuje `meta` w całości,
+       więc idzie pełny słownik z podmienionym `opis`) → odczyt skutku. Odmowa jednej strony (409: ktoś zmienił ją
+       w międzyczasie, 403) nie zatrzymuje reszty; podsumowanie i kod 1, jeśli choć jedna nie weszła.
+    """
+    from . import strony_modul as sm
+    plan, bledy = [], []
+    for w in wiersze:
+        try:
+            p = sm.znajdz_podstrone(podstrony, w["strona"])
+            pq = urllib.parse.quote(str(p["id"]), safe="")
+            strona = klient.odczyt_serwisu(sid, f"pages/{pq}") or p
+            cialo, linie = sm.cialo_meta(strona, tytul=w["tytul"], opis=w["opis"])
+        except sm.ZleWejscie as blad:
+            bledy.append(f"wiersz {w['wiersz']} ({w['strona']}): {blad}")
+            continue
+        plan.append({"wiersz": w["wiersz"], "strona": w["strona"], "id": str(p["id"]), "pq": pq,
+                     "sciezka": strona.get("sciezka") or p.get("sciezka"), "etag": strona.get("etag"),
+                     "cialo": cialo, "linie": linie})
+    if bledy:
+        print("Plik ma błędy — nic nie zapisałem:\n  " + "\n  ".join(bledy), file=sys.stderr)
+        return 1
+    do_zapisu = [x for x in plan if x["cialo"]]
+    print(f"Metadane z {args.z}: stron {len(plan)}, do zmiany {len(do_zapisu)}, bez zmian {len(plan) - len(do_zapisu)}")
+    for x in plan:
+        print(f"{x['sciezka']}:" + ("" if x["cialo"] else " bez zmian"))
+        for linia in x["linie"]:
+            print(linia)
+    wyniki = [{"strona": x["sciezka"], "id": x["id"], "wynik": "bez zmian"} for x in plan if not x["cialo"]]
+    if getattr(args, "sucho", False) or not do_zapisu:
+        print("Na sucho — nic nie zapisałem." if do_zapisu else "Nic do zmiany — nic nie zapisuję.")
+        if getattr(args, "json", False):
+            print(json.dumps({"sucho": bool(getattr(args, "sucho", False)), "plan": [
+                {"strona": x["sciezka"], "id": x["id"], "zmiana": x["cialo"]} for x in plan]}, ensure_ascii=False),
+                file=sys.stdout)
+        return 0
+    nieudane = 0
+    for x in do_zapisu:
+        try:
+            klient.zmien_meta_strony(sid, x["id"], x["cialo"], etag=x["etag"])
+        except BladAPI as blad:
+            nieudane += 1
+            powod = ("ktoś zmienił stronę w międzyczasie (409) — nie nadpisałem; uruchom plik ponownie"
+                     if blad.kod == 409 else
+                     "brak uprawnienia redaktora stron (403)" if blad.kod == 403 else f"SF odmówił ({blad.kod}): {blad}")
+            print(f"✗ {x['sciezka']}: {powod}", file=sys.stderr)
+            wyniki.append({"strona": x["sciezka"], "id": x["id"], "wynik": "blad", "kod": blad.kod, "powod": powod})
+            continue
+        po = klient.odczyt_serwisu(sid, f"pages/{x['pq']}") or {}
+        braki = []
+        if "tytul" in x["cialo"] and po.get("tytul") != x["cialo"]["tytul"]:
+            braki.append("tytuł")
+        if "meta" in x["cialo"] and (po.get("meta") or {}).get(sm.KLUCZ_OPISU) != x["cialo"]["meta"].get(sm.KLUCZ_OPISU):
+            braki.append("opis")
+        if braki:
+            nieudane += 1
+            print(f"✗ {x['sciezka']}: po zapisie SF nie pokazuje nowej wartości: {', '.join(braki)}", file=sys.stderr)
+            wyniki.append({"strona": x["sciezka"], "id": x["id"], "wynik": "rozjazd", "pola": braki})
+        else:
+            print(f"✓ {x['sciezka']}")
+            wyniki.append({"strona": x["sciezka"], "id": x["id"], "wynik": "zapisane"})
+    zapisane = sum(1 for w in wyniki if w["wynik"] == "zapisane")
+    print(f"Zapisane: {zapisane}, bez zmian: {len(plan) - len(do_zapisu)}, nie weszło: {nieudane}. "
+          f"W sieci zmiany wejdą z najbliższym wydaniem serwisu.")
+    if getattr(args, "json", False):
+        print(json.dumps({"wyniki": wyniki}, ensure_ascii=False))
+    return 1 if nieudane else 0
+
+
 def _strony_zle_wejscie_zapisu(akcja: str, args) -> str | None:
     """Sprawdzenia etapu B PRZED jakimkolwiek żądaniem do SF (kod 2)."""
     from . import strony_modul as sm
@@ -7667,8 +7742,16 @@ def _strony_zle_wejscie_zapisu(akcja: str, args) -> str | None:
         return None
     if akcja == "tresc" and not Path(args.z).expanduser().is_file():
         return f"Nie ma pliku {args.z}."
+    if akcja == "meta" and getattr(args, "z", None):
+        # Po 0.25.78: tytuły i opisy wielu podstron z pliku (CSV/JSON) — bez podstrony i bez --tytul/--opis.
+        if args.cel or getattr(args, "tytul", None) is not None or getattr(args, "opis", None) is not None:
+            return "meta --z plik: podstrony, tytuły i opisy są w pliku — bez <podstrona>, --tytul i --opis."
+        if not Path(args.z).expanduser().is_file():
+            return f"Nie ma pliku {args.z}."
+        return None
     if akcja == "meta" and getattr(args, "tytul", None) is None and getattr(args, "opis", None) is None:
-        return "meta: podaj --tytul \"…\" i/lub --opis \"…\" (pusty --opis \"\" usuwa opis)."
+        return ("meta: podaj --tytul \"…\" i/lub --opis \"…\" (pusty --opis \"\" usuwa opis) albo --z plik.csv|json "
+                "dla wielu podstron.")
     if akcja in ("tresc", "zatwierdz", "przywroc", "meta") and not args.cel:
         return f"Akcja {akcja} potrzebuje podstrony: sf-kit strony <serwis> {akcja} <ścieżka|slug|id> …"
     if akcja == "przywroc" and not getattr(args, "wersja", None):
@@ -7704,6 +7787,11 @@ def _strony_zapis(klient, org, s: dict, akcja: str, args) -> int:
 
     if akcja in sm.USTAWIENIA:
         return _strony_ustawienia(klient, org, s, akcja, args, sprawa)
+
+    if akcja == "meta" and getattr(args, "z", None):
+        podstrony = klient.odczyt_serwisu(sid, sm.AKCJE["podstrony"][0]) or []
+        wiersze = sm.wczytaj_meta_hurtem(Path(args.z).expanduser().read_text(encoding="utf-8"), args.z)
+        return _strony_meta_hurtem(klient, sid, podstrony, wiersze, args)
 
     if akcja in ("tresc", "zatwierdz", "przywroc", "meta"):
         podstrony = klient.odczyt_serwisu(sid, sm.AKCJE["podstrony"][0]) or []
@@ -10249,7 +10337,7 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     st.add_argument("serwis", nargs="?", default=None, help="slug, domena, adres, nazwa albo id; bez — lista serwisów")
     st.add_argument("akcja", nargs="?", default=None,
                     help="odczyt: podstrony | tresc | wersje | publikacje | stan | wydanie | manifest | zgody | analityka | "
-                         "nawigacja; zapis: tresc --z | meta --tytul/--opis | zatwierdz | przywroc | wydaj | przywroc-wydanie | "
+                         "nawigacja; zapis: tresc --z | meta --tytul/--opis | meta --z plik | zatwierdz | przywroc | wydaj | przywroc-wydanie | "
                          "wycofaj; "
                          "ustawienia (pages:admin, --sprawa): zgody-ui|zgody-teksty|zgody-kategorie|zgody-narzedzia "
                          "--z, zgody-consent-mode <tryb>, analityka --z, nawigacja --z, manifest-import, "
@@ -10258,6 +10346,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                                                          "— id wydania")
     st.add_argument("--statystyki", action="store_true", help="z akcją zgody: statystyki zgód")
     st.add_argument("--z", default=None, metavar="PLIK", help="[redaktor] tresc: bloki z pliku jako NOWA wersja robocza; "
+                                                             "[redaktor] meta: tytuły/opisy wielu podstron z CSV/JSON "
+                                                             "(strona, tytul, opis); "
                                                              "[admin] zgody-ui|teksty|kategorie|narzedzia, analityka, "
                                                              "nawigacja: obiekt JSON — formaty: sf-kit pomoc strony")
     st.add_argument("--notatka", default=None, help="tresc --z / manifest-import: notatka (≤ 300 znaków)")
