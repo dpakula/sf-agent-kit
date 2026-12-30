@@ -290,6 +290,21 @@ class TestNieznaneKlucze(unittest.TestCase):
         with self.assertRaisesRegex(sm.ZleWejscie, "wiersz 2: wartość w kolumnie bez nagłówka"):
             sm.wczytaj_meta_hurtem("strona;tytul;\n/oferta/;T;coś\n", "a.csv")
 
+    def test_dwie_strony_w_jednym_wierszu_odmowa(self):
+        for tresc, ext in (("page_id;sciezka;tytul\np-1;/kontakt/;T\n", ".csv"),
+                           ('[{"sciezka": "/kontakt/", "page_id": "p-1", "tytul": "T"}]', ".json")):
+            with self.subTest(ext=ext):
+                kod, _, err, sf = _uruchom(["--z", _plik(tresc, ext)])
+                self.assertEqual((kod, sf.zapisy), (1, []))
+                self.assertIn("inna strona: „/kontakt/”", err)
+        kod, _, _, sf = _uruchom(["--z", _plik("page_id;sciezka;tytul\np-1;oferta;T\n")])
+        self.assertEqual((kod, len(sf.zapisy)), (0, 1))
+
+    def test_wartosc_w_ktorejkolwiek_pustej_kolumnie(self):
+        for wiersz in ("/oferta/;T;coś;", "/oferta/;T;;coś"):
+            with self.subTest(wiersz=wiersz), self.assertRaisesRegex(sm.ZleWejscie, "bez nagłówka"):
+                sm.wczytaj_meta_hurtem(f"strona;tytul;;\n{wiersz}\n", "a.csv")
+
     def test_polecenie_zero_zapisow_przy_nieznanym_kluczu(self):
         kod, _, err, sf = _uruchom(["--z", _plik('[{"strona": "p-1", "tytul": "N", "tekst": "x"}]', ".json")])
         self.assertEqual((kod, sf.zapisy), (1, []))

@@ -7671,6 +7671,9 @@ def _strony_meta_hurtem(klient, sid: str, podstrony: list, wiersze: list[dict], 
     for w in wiersze:
         try:
             p = sm.znajdz_podstrone(podstrony, w["strona"])
+            sprzeczne = [x for x in w.get("inne") or [] if not sm.wskazuje(p, x)]
+            if sprzeczne:      # `page_id` jednej strony i `sciezka` drugiej — nie zgadujemy, której dotyczy tytuł
+                raise sm.ZleWejscie("w tym samym wierszu inna strona: " + ", ".join(f"„{x}”" for x in sprzeczne))
             if str(p["id"]) in widziane:      # ta sama strona raz ścieżką, raz slugiem albo id
                 raise sm.ZleWejscie(f"to ta sama strona co w wierszu {widziane[str(p['id'])]}")
             widziane[str(p["id"])] = w["wiersz"]

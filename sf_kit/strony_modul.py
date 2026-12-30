@@ -168,12 +168,16 @@ def znajdz_serwis(serwisy: list[dict], wskazanie: str) -> dict:
     return trafione[0]
 
 
+def wskazuje(p: dict, wskazanie: str) -> bool:
+    """Czy `wskazanie` (id, slug albo ścieżka) pasuje do podstrony `p`."""
+    w = (wskazanie or "").strip()
+    return (str(p.get("id", "")).lower() == w.lower() or str(p.get("slug", "")).lower() == w.lower()
+            or _norm(p.get("sciezka")) == _norm(w))
+
+
 def znajdz_podstrone(podstrony: list[dict], wskazanie: str) -> dict:
     w = (wskazanie or "").strip()
-    pasujace = [p for p in podstrony
-                if str(p.get("id", "")).lower() == w.lower()
-                or str(p.get("slug", "")).lower() == w.lower()
-                or _norm(p.get("sciezka")) == _norm(w)]
+    pasujace = [p for p in podstrony if wskazuje(p, w)]
     if not pasujace:
         raise ZleWejscie(f"Nie znalazłem podstrony „{wskazanie}”. Lista: sf-kit strony <serwis> podstrony")
     if len(pasujace) > 1:
@@ -550,9 +554,10 @@ def wczytaj_meta_hurtem(tekst: str, nazwa: str = "") -> list[dict]:
         separator = max(";\t,", key=naglowek.count)
         czytnik = csv.DictReader(_io.StringIO(tekst.lstrip("\r\n"), newline=""), delimiter=separator)
         oryginalne = list(czytnik.fieldnames or [])
-        czytnik.fieldnames = [_klucz_meta(n) for n in oryginalne]
+        # puste nagłówki osobno (`#1`, `#2`): pod jedną nazwą DictReader zostawiłby tylko ostatnią wartość
+        czytnik.fieldnames = [_klucz_meta(n) or f"#{i}" for i, n in enumerate(oryginalne, 1)]
         naglowki = czytnik.fieldnames
-        nieznane = [str(o).strip() for o, n in zip(oryginalne, naglowki) if n and n not in KLUCZE_META]
+        nieznane = [str(o).strip() for o, n in zip(oryginalne, naglowki) if n[:1] != "#" and n not in KLUCZE_META]
         powtorzone = sorted({n for n in naglowki if n and naglowki.count(n) > 1})
         if nieznane or powtorzone:
             raise ZleWejscie("CSV, nagłówek (wiersz 1): "
@@ -568,7 +573,7 @@ def wczytaj_meta_hurtem(tekst: str, nazwa: str = "") -> list[dict]:
                 # `Opony, felgi` bez cudzysłowu: ucięty tytuł, a reszta w opisie — zapisalibyśmy to na stronie klienta
                 bledy_csv.append(f"wiersz {nr}: więcej kolumn niż w nagłówku — pole z „{separator}” w treści weź w cudzysłów")
                 continue
-            if (w.pop("", None) or "").strip():
+            if any((w.pop(k) or "").strip() for k in [k for k in w if k[:1] == "#"]):
                 bledy_csv.append(f"wiersz {nr}: wartość w kolumnie bez nagłówka")
                 continue
             wiersz = {(k or "").strip().lower(): (v.strip() if isinstance(v, str) else v) for k, v in w.items()}
@@ -579,7 +584,8 @@ def wczytaj_meta_hurtem(tekst: str, nazwa: str = "") -> list[dict]:
         raise ZleWejscie(f"Plik ma {len(surowe)} wierszy — najwyżej {MAX_WIERSZY_META} na raz; podziel na kilka plików.")
     wynik, bledy, widziane = [], bledy_csv, {}
     for nr, w, z_json in surowe:
-        strona = next((str(w[k]).strip() for k in KLUCZE_STRONY if w.get(k) not in (None, "")), "")
+        wskazania = [str(w[k]).strip() for k in KLUCZE_STRONY if w.get(k) not in (None, "")]
+        strona = wskazania[0] if wskazania else ""
         tytul, opis = w.get("tytul"), w.get("opis")
         if not strona:
             bledy.append(f"wiersz {nr}: brak strony (kolumna strona | page_id | sciezka | slug)")
@@ -594,7 +600,7 @@ def wczytaj_meta_hurtem(tekst: str, nazwa: str = "") -> list[dict]:
             bledy.append(f"wiersz {nr}: strona „{strona}” już była w wierszu {widziane[strona.lower()]}")
             continue
         widziane[strona.lower()] = nr
-        wynik.append({"wiersz": nr, "strona": strona, "tytul": tytul, "opis": opis})
+        wynik.append({"wiersz": nr, "strona": strona, "inne": wskazania[1:], "tytul": tytul, "opis": opis})
     if bledy:
         raise ZleWejscie("Plik ma błędy — nic nie zapisałem:\n  " + "\n  ".join(bledy[:30])
                          + (f"\n  … i {len(bledy) - 30} więcej" if len(bledy) > 30 else ""))
