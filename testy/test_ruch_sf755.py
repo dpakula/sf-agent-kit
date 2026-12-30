@@ -205,6 +205,27 @@ class TestKarta(unittest.TestCase):
                 self.assertEqual(wpisy[-1]["id"], "w3061")
                 self.assertEqual(sciezki[1], f"tickets/{TID}/entries?limit=200&offset=1800")
 
+    def test_okno_rosnie_w_trakcie_doczytywania_kolejnych_stron(self):
+        """Bramka 0deb3d6f, 7. mutant (przeżywał): koniec okna z odpowiedzi KAŻDEJ doczytywanej strony, nie tylko
+        z pierwszej. Licznik mówi 2000; strona 1800 — już 2200; strona 2000 — 2201 (wpis dopisany między stronami).
+        Koniec okna z pierwszej strony (2200) zatrzymałby czytanie przed stroną 2200 i zgubił najnowszy wpis."""
+        razem, okno_na_koncu = 3201, 2201
+        start = razem - okno_na_koncu
+        wolania = []
+
+        def dziennik(sciezka):
+            q = urllib.parse.parse_qs(sciezka.split("?", 1)[1])
+            limit, offset = int(q["limit"][0]), int(q["offset"][0])
+            wolania.append(offset)
+            w_oknie = 2000 if limit == 1 else {1800: 2200}.get(offset, okno_na_koncu)
+            ile = max(0, min(limit, okno_na_koncu - offset)) if limit > 1 else 1
+            return {"razem": razem, "w_oknie": w_oknie, "obcieto": True,
+                    "pozycje": _wpisy(ile, od=start + offset)}
+
+        wpisy, sciezki = self._ogon(dziennik, 3)
+        self.assertEqual(wpisy[-1]["id"], f"w{razem - 1}", "najnowszy wpis (dopisany w trakcie) jest w ogonie")
+        self.assertEqual(wolania, [0, 1800, 2000, 2200])
+
     def test_okno_krotsze_przez_ukryte_cofa_sie(self):
         k, siec = _klient([(f"tickets/{TID}/entries", self._dziennik_z_oknem(6417, 1700)),
                            (f"tickets/{TID}", {"id": TID, "entries": [], "wpisy_strona": {
