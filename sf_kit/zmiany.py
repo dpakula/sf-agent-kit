@@ -1,5 +1,7 @@
 """`ZMIANY.md` z tagów wydań — `python3 -m sf_kit.zmiany <wersja> [--zapisz | --sprawdz]` (Kit 0.25.74).
 
+v1.1.0 (30.12.2026) - APro Agents / ireneusz-localhost · `--sprawdz`: wpis wydawanej wersji bez zakresu = błąd (bramka
+  082afe13: nowy wpis powstawał bez linii „zakres”, a sprawdzenie mówiło „zgodny”); `--zapisz --zakres TEKST`
 v1.0.0 (29.12.2026) - APro Agents / ireneusz-localhost · propozycja z pustej kolejki, akcept koordynatora 29.12
 
 PO CO
@@ -55,7 +57,7 @@ def wpis_tekst(r: dict) -> str:
     return "\n".join(linie) + "\n"
 
 
-def uloz(tekst: str, wersja: str, wydane: dict[str, dict]) -> tuple[str, list[str]]:
+def uloz(tekst: str, wersja: str, wydane: dict[str, dict], nowy_zakres: str | None = None) -> tuple[str, list[str]]:
     """(nowy tekst, braki). `wydane` = {wersja: {"data": "RRRR-MM-DD"|None, "wpis": rekord z ZMIANY.md tagu|None}}.
     Braki = wydane wersje bez wpisu w pliku i w tagu (do dopisania ręcznie)."""
     rekordy = {r["wersja"]: r for r in wydania.czytaj(tekst)}
@@ -79,6 +81,8 @@ def uloz(tekst: str, wersja: str, wydane: dict[str, dict]) -> tuple[str, list[st
         zakres = biezacy.get("zakres") or ""
         if poprzedni and zakres.startswith(poprzedni) and len(zakres) > len(poprzedni):
             biezacy["zakres"] = zakres[len(poprzedni):].lstrip(" ;,").strip()
+    if nowy_zakres is not None and nowy_zakres.strip():
+        biezacy["zakres"] = " ".join(nowy_zakres.split())       # jawny zakres autora wydania zastępuje przejęty
     najstarszy_wpis = min((klucz(w) for w in rekordy), default=klucz(wersja))
     wynik, braki = [biezacy], []
     for w in starsze_wydane:
@@ -104,6 +108,9 @@ def sprawdz(tekst: str, wersja: str, wydane: dict[str, dict]) -> list[str]:
     if not rekordy or rekordy[0]["wersja"] != wersja:
         problemy.append(f"pierwszy wpis to {rekordy[0]['wersja'] if rekordy else 'brak'}, a wydawana wersja to {wersja}")
     starsze_wydane = sorted((w for w in wydane if klucz(w) < klucz(wersja)), key=klucz, reverse=True)
+    if rekordy and rekordy[0]["wersja"] == wersja and not (wpisy[wersja].get("zakres") or "").strip():
+        problemy.append(f"{wersja}: brak zakresu — dopisz „- zakres: …” (co weszło), np. "
+                        f"`python3 -m sf_kit.zmiany {wersja} --zapisz --zakres \"…\"`")
     m = _CEL.search((wpisy.get(wersja) or {}).get("jak cofnąć", ""))
     if starsze_wydane and (not m or m.group(1) != starsze_wydane[0]):
         problemy.append(f"{wersja}: cofnięcie powinno iść do {starsze_wydane[0]} (najnowszy wydany tag), "
@@ -159,7 +166,12 @@ def main(argv: list[str] | None = None) -> int:
     tryb = p.add_mutually_exclusive_group(required=True)
     tryb.add_argument("--zapisz", action="store_true", help="ułóż plik według tagów i zapisz")
     tryb.add_argument("--sprawdz", action="store_true", help="tylko sprawdź (kod 1 = rozjazd)")
+    p.add_argument("--zakres", default=None, metavar="TEKST", help="przy --zapisz: zakres wydawanej wersji (zastępuje "
+                                                                   "przejęty z linii); bez niego --sprawdz da błąd")
     a = p.parse_args(argv)
+    if a.zakres is not None and not a.zapisz:
+        print("--zakres tylko z --zapisz", file=sys.stderr)
+        return 2
     if not _WERSJA.match(a.wersja):
         print(f"wersja ma postać X.Y.Z, nie „{a.wersja}”", file=sys.stderr)
         return 2
@@ -178,7 +190,10 @@ def main(argv: list[str] | None = None) -> int:
         if not problemy:
             print(f"ZMIANY.md zgodny z tagami (wydane: {', '.join(sorted(wydane, key=klucz)[-3:]) or 'brak'})")
         return 1 if problemy else 0
-    nowy, braki = uloz(tekst, a.wersja, wydane)
+    nowy, braki = uloz(tekst, a.wersja, wydane, nowy_zakres=a.zakres)
+    if not (next((r for r in wydania.czytaj(nowy) if r["wersja"] == a.wersja), {}).get("zakres") or "").strip():
+        print(f"UWAGA: wpis {a.wersja} nie ma zakresu — dopisz go (--zakres \"…\"), inaczej --sprawdz da błąd",
+              file=sys.stderr)
     for w in braki:
         print(f"UWAGA: wydana {w} nie ma wpisu ani w pliku, ani w swoim tagu — dopisz ręcznie", file=sys.stderr)
     if nowy != tekst:
