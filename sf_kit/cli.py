@@ -2556,8 +2556,12 @@ def polecenie_kolejka(args) -> int:
         karty_: dict = {}
         brac = []
         powody_: list[str] = []
-        for z in zadania:
-            powod = kolejka.czy_biore_klientem(klient, z, pamiec, karty=karty_, progi=kolejka.progi_martwych(konf))
+        progi_ = kolejka.progi_martwych(konf)
+        # Po 0.25.77 (czujka szarży floty): kontrole zadań (relacje, komentarze, karta sprawy) to wyłącznie czekanie na
+        # SF — sprawdzamy kilka zadań naraz (`SF_KIT_ROWNOLEGLE`, domyślnie 3; 1 = po kolei). Wynik i kolejność wypisu
+        # jak przy sprawdzaniu po kolei (wyniki zbierane po indeksie); wspólne pamięci kart i zależności = mniej żądań.
+        powody_zadan = kolejka.czy_biore_wiele(klient, zadania, pamiec, karty=karty_, progi=progi_)
+        for z, powod in zip(zadania, powody_zadan):
             if powod:
                 powody_.append(powod)
                 print(f"  pomijam {z.get('external_id')} ({z.get('assigned_agent_slug') or '—'}): {powod}",

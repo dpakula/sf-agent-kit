@@ -666,7 +666,7 @@ def rodzaj_powodu(powod: str | None) -> str | None:
         return "oddane"
     if powod.startswith("notka:"):
         return "wstrzymane"
-    if "nie odczytałem" in powod or "niekompletna" in powod:
+    if "nie odczytałem" in powod or "niekompletna" in powod or powod.startswith("nie sprawdziłem"):
         return "nieczytelne"
     return "czeka"
 
@@ -802,6 +802,38 @@ def czy_biore_klientem(klient, zadanie: dict, pamiec: dict | None = None, *, pro
                      komentarze=lambda z: komentarze_z_odpowiedzi(klient.zadanie(str(z["id"]))),
                      pamiec=pamiec, blokery=blokery_klientem(klient),
                      martwe=martwe_klientem(klient, karty=karty, **(progi or {})))
+
+
+def rownoleglosc() -> int:
+    """`SF_KIT_ROWNOLEGLE` (1–16), domyślnie 3 (pomiar 30.12: SF przy większej równoległości sam zwalnia); zła wartość = 3."""
+    try:
+        n = int(os.environ.get("SF_KIT_ROWNOLEGLE") or 3)
+    except ValueError:
+        return 3
+    return max(1, min(16, n))
+
+
+def czy_biore_wiele(klient, zadania: list[dict], pamiec: dict | None = None, *, karty: dict | None = None,
+                    progi: dict | None = None, watki: int | None = None) -> list[str | None]:
+    """`czy_biore_klientem` dla wielu zadań naraz (pula wątków) → powody w KOLEJNOŚCI `zadania`.
+    Kontrole czekają tylko na SF, więc równoległość skraca przebieg (pomiar 30.12: 79 żądań po ~230 ms = 18 s po kolei).
+    Wspólne `pamiec`/`karty`: wyścig najwyżej powtórzy odczyt (zapis do słownika jest atomowy) — wynik ten sam.
+    Błąd jednej kontroli nie wywraca reszty: dla tego zadania powód „nie sprawdziłem (…)” — ostrożnie nie biorę."""
+    pamiec = {} if pamiec is None else pamiec
+    karty = {} if karty is None else karty
+    n = watki or rownoleglosc()
+
+    def _jedno(z: dict) -> str | None:
+        try:
+            return czy_biore_klientem(klient, z, pamiec, progi=progi, karty=karty)
+        except Exception as blad:                  # noqa: BLE001 — jedna kontrola nie zatrzymuje całej kolejki
+            return f"nie sprawdziłem ({type(blad).__name__}: {blad}) — ostrożnie nie biorę"
+
+    if n <= 1 or len(zadania) <= 1:
+        return [_jedno(z) for z in zadania]
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=min(n, len(zadania))) as pula:
+        return list(pula.map(_jedno, zadania))
 
 
 def pierwsze_do_wziecia(zadania: Iterable[dict], zadania_sprawy,
