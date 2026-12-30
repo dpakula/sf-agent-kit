@@ -58,6 +58,13 @@ class TestRegresja(unittest.TestCase):
                                ("DB_PASSWORD=Tajne5", "Tajne5"), ("hasło do panelu klienta: Tajne10", "Tajne10")):
             self.assertNotIn(wartosc, sekrety.maskuj(tekst), tekst)
 
+    def test_haslo_zaczynajace_sie_od_zwyklego_slowa(self):
+        """Bramka 30.12: „Nowe!23x” zaczyna się od słowa z NIE_WARTOSC, ale jest hasłem (0.25.77 je ukrywała)."""
+        for tekst, wartosc in (("hasło to Nowe!23x", "23x"), ("hasło to stare.Zima24", "Zima24"), ("Hasło jest ok.Kot77", "Kot77"),
+                               ("hasłem Dobre!2026 zalogujesz się", "2026"), ("hasło to Bez?Sensu8", "Sensu8"),
+                               ("password is the.Cat99", "Cat99")):
+            self.assertNotIn(wartosc, sekrety.maskuj(tekst), tekst)
+
     def test_bramka_uzywa_tych_samych_regul(self):
         self.assertIs(bramka.maskuj, sekrety.maskuj)
 

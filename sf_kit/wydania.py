@@ -77,7 +77,10 @@ def czytaj(tekst: str) -> list[dict]:
         if biezacy is not None:
             p = _POLE.match(linia.strip())
             if p:
-                biezacy[p.group(1).strip()] = p.group(2).strip()
+                pole = p.group(1).strip()
+                if pole.strip("* ").lower() == POLE_NOWE_UPRAWNIENIA.lower():   # „Nowe …”, „**nowe …**”: pole decyduje, nie ginie po cichu
+                    pole = POLE_NOWE_UPRAWNIENIA
+                biezacy[pole] = p.group(2).strip()
     return rekordy
 
 
@@ -145,7 +148,8 @@ POLE_NOWE_UPRAWNIENIA = "nowe uprawnienia agentów w SF"
 #: Starsze pole (do 0.25.77): opis, liczony szerzej (także polecenia zapisu członkostw = „tak”). Gdy rekord nie ma pola
 #: POLE_NOWE_UPRAWNIENIA, decyduje ono — rekordy sprzed zmiany zachowują się jak dotąd.
 POLE_UPRAWNIENIA = "uprawnienia agentów w SF"
-_NIE = re.compile(r"^nie\s*(?:$|[(,;.—–-])")
+#: Myślnik tylko oddzielony spacjami („nie — opis”): „nie-wiadomo” to nie jest wyraźne „nie”.
+_NIE = re.compile(r"^nie(?:\s*(?:$|[(,;.])|\s+[—–-]\s)")
 
 
 def wymaga_uprawnien(rekord: dict) -> bool:

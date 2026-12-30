@@ -26,8 +26,8 @@ NIE_WARTOSC = (
     "in", "on", "at", "the", "a", "an", "not", "now", "still", "set", "changed", "required", "wrong", "correct",
     "invalid", "valid", "expired", "missing", "empty", "stored", "saved", "same", "different", "weak", "strong",
 )
-_NIE_WARTOSC = r"(?!(?:" + "|".join(sorted({re.escape(s) for s in NIE_WARTOSC}, key=len, reverse=True)) + r")\b[\s.,;:!?)]|" \
-               r"(?:" + "|".join(sorted({re.escape(s) for s in NIE_WARTOSC}, key=len, reverse=True)) + r")$)"
+#: Słowo z listy zwalnia tylko jako CAŁA wartość (za nim najwyżej interpunkcja, potem odstęp albo koniec): „Nowe!23x” to hasło.
+_NIE_WARTOSC = r"(?!(?:" + "|".join(sorted({re.escape(s) for s in NIE_WARTOSC}, key=len, reverse=True)) + r")[.,;:!?)”\"']*(?:\s|$))"
 #: Numer sprawy („ADVERTPR-1601”) i UUID jako wartość — to identyfikator w zdaniu, nie sekret.
 _NIE_ID = r"(?![A-Za-z]{2,12}-\d+\b)(?![0-9a-fA-F]{8}-[0-9a-fA-F]{4}-)"
 

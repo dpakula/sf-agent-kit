@@ -28,13 +28,18 @@ class TestPole(unittest.TestCase):
     def test_nowe_pole_ma_pierwszenstwo(self):
         for wartosc, wymaga in (("nie — tylko polecenia z kluczem superadmina", False), ("nie", False),
                                 ("Nie (decyzja z 30.12)", False), ("tak — nowy zakres kluczy", True),
-                                ("nie sprawdzono", True), ("brak danych", True), ("", True)):
+                                ("nie sprawdzono", True), ("nie-wiadomo", True), ("brak danych", True), ("", True)):
             self.assertEqual(wydania.wymaga_uprawnien({**REKORD, "nowe uprawnienia agentów w SF": wartosc}), wymaga, wartosc)
 
     def test_bez_nowego_pola_jak_dotad(self):
         self.assertTrue(wydania.wymaga_uprawnien(REKORD))
         self.assertFalse(wydania.wymaga_uprawnien({**REKORD, "uprawnienia agentów w SF": "nie"}))
         self.assertEqual(wydania.pole_uprawnien(REKORD), "uprawnienia agentów w SF")
+
+    def test_nazwa_pola_wielka_litera_albo_pogrubiona_tez_decyduje(self):
+        for nazwa in ("Nowe uprawnienia agentów w SF", "**nowe uprawnienia agentów w SF**"):
+            r = wydania.czytaj(f"## 9.9.9\n- commit: {SHA}\n- uprawnienia agentów w SF: nie\n- {nazwa}: tak — nowy zakres\n")[0]
+            self.assertTrue(wydania.wymaga_uprawnien(r), nazwa)
 
     def test_z_tekstu_dziennika(self):
         tekst = ("## 9.9.9\n- status: x\n- commit: " + SHA + "\n- uprawnienia agentów w SF: tak (opis)\n"
