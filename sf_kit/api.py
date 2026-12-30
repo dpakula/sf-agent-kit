@@ -694,6 +694,16 @@ class Klient:
     def zadanie(self, task_id: str) -> dict:
         return self._wywolaj("GET", f"tasks/{task_id}")
 
+    def dodaj_podzadanie(self, task_id: str, tytul: str) -> dict:
+        """`POST /tasks/{id}/subtasks {title}` — nowe podzadanie na końcu listy."""
+        odp = self._wywolaj("POST", f"tasks/{task_id}/subtasks", cialo={"title": tytul})
+        return odp if isinstance(odp, dict) else {}
+
+    def zmien_podzadanie(self, task_id: str, subtask_id: str, **pola) -> dict:
+        """`PATCH /tasks/{id}/subtasks/{sid}` — tylko podane pola (`title`, `completed`)."""
+        odp = self._wywolaj("PATCH", f"tasks/{task_id}/subtasks/{subtask_id}", cialo=dict(pola))
+        return odp if isinstance(odp, dict) else {}
+
     def zegar_start(self, task_id: str) -> dict:
         """`POST /tasks/{id}/time-entries/start` — otwarty wpis czasu (drugi start tej samej osoby = 409)."""
         odp = self._wywolaj("POST", f"tasks/{task_id}/time-entries/start", cialo={})

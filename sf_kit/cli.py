@@ -1283,6 +1283,13 @@ def _zadanie_tekst(args, zbior: dict) -> int:
     elif getattr(args, "wersja", None) is not None:
         print("--wersja działa tylko z --tytul.", file=sys.stderr)
         return 2
+    nowe_pod = list(getattr(args, "podzadanie", None) or [])
+    zrob, odrob = list(getattr(args, "zrobione", None) or []), list(getattr(args, "niezrobione", None) or [])
+    if (nowe_pod or zrob or odrob) and (nowy_tytul is not None or getattr(args, "status", None)
+                                         or getattr(args, "start", False) or getattr(args, "stop", False)):
+        print("--podzadanie/--zrobione/--niezrobione osobno od --status, --tytul i zegara (każde to osobna zmiana).",
+              file=sys.stderr)
+        return 2
     start, stop = bool(getattr(args, "start", False)), bool(getattr(args, "stop", False))
     if (start or stop) and nowy_tytul is not None:
         print("--start/--stop i --tytul osobno.", file=sys.stderr)
@@ -1384,6 +1391,8 @@ def _zadanie_tekst(args, zbior: dict) -> int:
               f"z `sf-kit tasks` (kolumna id).", file=sys.stderr)
         return 1
     zbior["zadanie"] = z
+    if nowe_pod or zrob or odrob:
+        return _podzadania_zadania(klient, z, nowe=nowe_pod, zrob=zrob, odrob=odrob, zbior=zbior)
     if (start or stop) and not getattr(args, "status", None):
         return _zegar_zadania(klient, z, start=start, zbior=zbior)
     if stop or (getattr(args, "status", None) == "completed" and not getattr(args, "godziny", None)):
@@ -1470,8 +1479,55 @@ def _zadanie_tekst(args, zbior: dict) -> int:
     stan_zegara = mod_zegar.linia_stanu(z)
     if stan_zegara:
         print(stan_zegara + f" — zatrzymasz: {_jak_wolac()} zadanie {z.get('id')} --stop")
+    from . import podzadania as mod_pod
+    for linia in mod_pod.linie(z):
+        print(linia)
     print(f"id: {z.get('id')}\n")
     _drukuj_tresc_zadania(z)
+    return 0
+
+
+def _podzadania_zadania(klient: Klient, z: dict, *, nowe: list[str], zrob: list[str], odrob: list[str],
+                        zbior: dict | None = None) -> int:
+    """`zadanie <id> --podzadanie T… | --zrobione N… | --niezrobione N…` (ADVERTPR-1777 #6). Najpierw kontrola
+    wszystkich wskazań i tytułów (zły = nic nie zapisane), potem zapisy; na końcu lista po zmianach z karty."""
+    from . import podzadania as mod_pod
+    nazwa = z.get("external_id") or z.get("id")
+    try:
+        karta = z if mod_pod.ma_liste(z) else (klient.zadanie(str(z["id"])) or z)
+        tytuly = [mod_pod.tytul(t) for t in nowe]
+        zmiany = [(mod_pod.znajdz(karta, w), True) for w in zrob] + [(mod_pod.znajdz(karta, w), False) for w in odrob]
+    except mod_pod.ZleWskazanie as blad:
+        print(f"{blad} Nic nie zapisałem.", file=sys.stderr)
+        return 2
+    except BladAPI as blad:
+        print(f"Nie odczytałem zadania {nazwa}: {_powod_serwera(blad) or blad}", file=sys.stderr)
+        return 1
+    wykonane: list[str] = []
+    try:
+        for t in tytuly:
+            klient.dodaj_podzadanie(str(z["id"]), t)
+            wykonane.append(f"+ {t}")
+        for pod, stan in zmiany:
+            if bool(pod.get("completed")) == stan:
+                wykonane.append(f"= {pod.get('title')} (już {'zrobione' if stan else 'niezrobione'})")
+                continue
+            klient.zmien_podzadanie(str(z["id"]), str(pod["id"]), completed=stan)
+            wykonane.append(f"{'x' if stan else ' '} {pod.get('title')}")
+    except BladAPI as blad:
+        print(f"Przerwane po {len(wykonane)} zmianach ({_powod_serwera(blad) or blad}). Zapisane: "
+              + ("; ".join(wykonane) or "nic"), file=sys.stderr)
+        return 1
+    for w in wykonane:
+        print(f"✓ {nazwa}: {w}")
+    try:
+        po = klient.zadanie(str(z["id"])) or karta
+    except BladAPI:
+        po = None
+    for linia in mod_pod.linie(po) if po else []:
+        print(linia)
+    if zbior is not None:
+        zbior["zmiana"] = {"podzadania": wykonane}
     return 0
 
 
@@ -10242,6 +10298,12 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                          "albo --bez-godzin, chyba że czas już jest w SF (ADVERTPR-1436)")
     zd.add_argument("--bez-godzin", dest="bez_godzin", default=None, metavar="POWÓD",
                     help="przy --status completed: świadomy wyjątek, dlaczego bez czasu (komentarz „BEZ GODZIN: …”)")
+    zd.add_argument("--podzadanie", action="append", default=None, metavar="TYTUŁ",
+                    help="dodaj podzadanie (punkt listy kontrolnej) na końcu listy; można powtórzyć")
+    zd.add_argument("--zrobione", action="append", default=None, metavar="N|ID",
+                    help="oznacz podzadanie jako zrobione: numer z listy (`zadanie <id>`) albo początek id; można powtórzyć")
+    zd.add_argument("--niezrobione", action="append", default=None, metavar="N|ID",
+                    help="cofnij „zrobione” podzadania; można powtórzyć")
     zd.add_argument("--start", action="store_true",
                     help="uruchom zegar czasu pracy w SF (sam albo z --status in_progress)")
     zd.add_argument("--stop", action="store_true",

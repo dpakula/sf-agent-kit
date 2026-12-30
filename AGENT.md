@@ -321,6 +321,24 @@ sf-kit --org moja-org zadanie E14 --status completed
 - `--godziny H` przy zamknięciu = Twoja wartość, zegara Kit wtedy nie dotyka. Nie łącz obu, bo czas policzy się dwa razy.
 - `sf-kit zadanie E14` pokazuje, że zegar biegnie, od kiedy i u kogo.
 
+#### Podzadania (lista kontrolna): `zadanie --podzadanie / --zrobione` (wydanie po 0.25.78)
+
+Punkty do odhaczenia w obrębie JEDNEGO zadania (np. kroki wdrożenia). Osobną pracę dla kogoś innego zlecaj osobnym
+zadaniem (`zlec`), nie podzadaniem.
+
+```bash
+sf-kit --org moja-org zadanie E14 --podzadanie "Migracja na stagingu" --podzadanie "Test dymny"
+sf-kit --org moja-org zadanie E14 --zrobione 1
+sf-kit --org moja-org zadanie E14
+```
+
+- `--podzadanie TYTUŁ` dodaje punkt na końcu listy (można powtórzyć). `--zrobione N` / `--niezrobione N` zmienia stan:
+  N to numer z listy w `sf-kit zadanie <id>` albo początek id podzadania (≥ 8 znaków). Też można powtórzyć.
+- Kit najpierw sprawdza wszystkie wskazania i tytuły. Zły numer albo pusty tytuł = kod 2, nic nie zapisane. Po zapisie
+  pokazuje listę z SF (`[x] 1. …`). Gdy SF przerwie w połowie, Kit mówi, co zdążył zapisać.
+- Podzadania zmieniasz osobno od `--status`, `--tytul` i zegara (każde to osobna zmiana).
+- Usuwania podzadań Kit nie ma (zapis usuwający) — punkt niepotrzebny oznacz w tytule albo poproś w panelu.
+
 #### Historia sprawy: `sprawa --historia` (wydanie po 0.25.78)
 
 Kto i kiedy zmieniał status sprawy i jej wykonawców, ile sprawa stała w każdym statusie — bez czytania całej osi.
