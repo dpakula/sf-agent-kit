@@ -3125,7 +3125,8 @@ def _org_zapasowa_alertu(klient: Klient, wskazanie: str):
         return None
 
 
-def _alert_w_org_zapasowej(konf, klient: Klient, org, cialo: dict, sprawa: dict | None):
+def _alert_w_org_zapasowej(konf, klient: Klient, org, cialo: dict, sprawa: dict | None, *,
+                           wpis_na_sprawie: bool = True):
     """ADVERTPR-1601: Organizacja sprawy nie ma adresatów eskalacji → jedno ponowienie w Organizacji zapasowej.
 
     → `(odpowiedź, slug zapasowej, None, 0)` albo `(None, slug, komunikat błędu, kod wyjścia)`. Bez obchodzenia SF:
@@ -3142,7 +3143,8 @@ def _alert_w_org_zapasowej(konf, klient: Klient, org, cialo: dict, sprawa: dict 
                                 f"{zapasowa} (ustawienie alert_org_zapasowa). {podpowiedz}"), 1
     zastepcze = alerty.cialo_zastepcze(
         cialo, org_klienta=org_slug, sprawa=asystent.numer_sprawy(sprawa) if sprawa else None,
-        link=asystent.adres_sprawy(str(sprawa["id"]), baza=konf.adres, org=org_slug) if sprawa else None)
+        link=asystent.adres_sprawy(str(sprawa["id"]), baza=konf.adres, org=org_slug) if sprawa else None,
+        wpis_na_sprawie=wpis_na_sprawie)
     try:
         return klient.w_organizacji(org_z.uuid).alert(zastepcze), org_z.slug, None, 0
     except BladAPI as blad:
@@ -3190,7 +3192,8 @@ def polecenie_alert(args) -> int:
                                      "Sprawdź Konsolę adresata, zanim wyślesz ponownie.", 3)
         if not (alerty.brak_adresatow(blad) and not cialo["adresaci"]):
             return nawyki.blad(args, f"alert nie wysłany: {blad}", 1)
-        odp, zapasowa, tekst, kod = _alert_w_org_zapasowej(konf, klient, org, cialo, sprawa)
+        odp, zapasowa, tekst, kod = _alert_w_org_zapasowej(konf, klient, org, cialo, sprawa,
+                                                           wpis_na_sprawie=not args.bez_wpisu)
         if tekst:
             return nawyki.blad(args, tekst, kod)
     ok, zdanie = alerty.podsumowanie(odp, len(cialo["adresaci"]))

@@ -2240,7 +2240,9 @@ Organizacja ich nie ustawiła, SF odrzuca alert (422 „adresaci: wskaż adresat
 Dlatego Kit ponawia taki alert **raz** w Organizacji zapasowej, do jej adresatów eskalacji. Organizację zapasową
 wskazuje ustawienie `alert_org_zapasowa` (domyślnie `advertpro-co`); klucz musi mieć w niej członkostwo z prawem
 do alertów, inaczej SF odmówi. Tytuł dostaje `[slug]` Organizacji klienta, żeby SMS mówił, czyj to alert. Na
-początku treści są numer i link sprawy. Blok nie kotwiczy na sprawie innej Organizacji, a wpis wewnętrzny zostaje
+początku treści są numer i link sprawy; gdy z nimi treść przekroczy limit SF (7000 znaków), Kit skraca treść
+(nie nagłówek) i kończy ją znacznikiem „… (skrócone — całość we wpisie na sprawie ABC-123)”, a bez sprawy albo z
+`--bez-wpisu` samym „… (skrócone)”. Blok nie kotwiczy na sprawie innej Organizacji, a wpis wewnętrzny zostaje
 na sprawie u klienta i mówi, dokąd alert poszedł. Wynik mówi to wprost: `UWAGA Organizacja X nie ma adresatów
 eskalacji — wysłane do adresatów advertpro-co` na stderr, w `--json` pole `organizacja_zapasowa`. Kod wyjścia 0.
 

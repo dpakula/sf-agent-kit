@@ -1,5 +1,6 @@
 """Alert z eskalacją jednym poleceniem: `sf-kit alert` (SF-607 etap 1).
 
+v1.1.1 (30.12.2026) - APro Agents / ireneusz-localhost · bramka 6c958356: skrócenie treści jawne, nie po cichu
 v1.1.0 (30.12.2026) - APro Agents / ireneusz-localhost · ADVERTPR-1601 (alert urgent klienta 30.12 13:02 przepadł: 422)
 v1.0.0 (11.12.2026) - APro Agents / borys-sf · kickoff Agaty 11.12 12:18 (zadanie 554911f2), odprawa 1608
 
@@ -147,17 +148,37 @@ def brak_adresatow(blad) -> bool:
     return kod == "alert_odrzucony" and komunikat.strip().startswith("adresaci:")
 
 
-def cialo_zastepcze(c: dict, *, org_klienta: str, sprawa: str | None = None, link: str | None = None) -> dict:
+def znacznik_skrocenia(sprawa: str | None, *, wpis_na_sprawie: bool) -> str:
+    """Koniec skróconej treści: odsyła do wpisu na sprawie tylko wtedy, gdy Kit ten wpis pisze (sprawa, bez --bez-wpisu)."""
+    if sprawa and wpis_na_sprawie:
+        return f"… (skrócone — całość we wpisie na sprawie {sprawa})"
+    return "… (skrócone)"
+
+
+def cialo_zastepcze(c: dict, *, org_klienta: str, sprawa: str | None = None, link: str | None = None,
+                    wpis_na_sprawie: bool = True) -> dict:
     """Ciało alertu dla Organizacji zapasowej: bez adresatów (= jej ustawienia eskalacji) i bez `ticket_id`,
-    tytuł z `[org_klienta]` (SMS mówi, czyj to alert), skąd i jaka sprawa — na początku treści."""
+    tytuł z `[org_klienta]` (SMS mówi, czyj to alert), skąd i jaka sprawa — na początku treści.
+
+    Bramka 6c958356: nagłówek + treść ponad `TRESC_MAX` ucinały koniec treści po cichu. Teraz skracamy TREŚĆ (nagłówek
+    zostaje cały) i kończymy ją jawnym znacznikiem; pełna treść jest we wpisie na sprawie (gdy Kit go pisze)."""
     z = {k: v for k, v in c.items() if k not in ("ticket_id", "adresaci")}
     z["adresaci"] = []
     z["tytul"] = f"[{org_klienta}] {c['tytul']}"[:TYTUL_MAX]
     skad = f"Organizacja {org_klienta} nie ma adresatów eskalacji — alert przekierowany."
     if sprawa or link:
         skad += f"\nSprawa: {' '.join(x for x in (sprawa, link) if x)}"
-    tresc = skad + ("\n\n" + c["tresc"] if c.get("tresc") else "")
-    z["tresc"] = tresc[:TRESC_MAX]
+    skad = skad[:TRESC_MAX]
+    oryginal = c.get("tresc") or ""
+    if not oryginal:
+        z["tresc"] = skad
+        return z
+    tresc = skad + "\n\n" + oryginal
+    if len(tresc) > TRESC_MAX:
+        znacznik = znacznik_skrocenia(sprawa or link, wpis_na_sprawie=wpis_na_sprawie)
+        miejsce = max(0, TRESC_MAX - len(skad) - 2 - len(znacznik))
+        tresc = (skad + "\n\n" + oryginal[:miejsce].rstrip() + znacznik)[:TRESC_MAX]
+    z["tresc"] = tresc
     return z
 
 

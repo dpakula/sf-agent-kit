@@ -345,6 +345,58 @@ class AlertUstawienia(unittest.TestCase):
         self.assertIn("ustawienia eskalacji", bl)
 
 
+class Skrocenie(unittest.TestCase):
+    """Bramka 6c958356: nagłówek + treść ponad TRESC_MAX — skraca się TREŚĆ, jawnie, nagłówek zostaje cały."""
+    LINK = "https://x/tickets/1?org=klient-a"
+
+    def _c(self, n):
+        return alerty.cialo(tytul="T", tresc="y" * n, priorytet=None, autor_="a@M1", zrodlo=None, adresaci=[],
+                            ticket_id=TICKET)
+
+    def _naglowek(self, **kw):
+        return alerty.cialo_zastepcze(self._c(1), org_klienta="klient-a", **kw)["tresc"][:-3]   # bez "\n\ny"
+
+    def test_granica_plus_minus_jeden(self):
+        kw = dict(sprawa="ABC-348", link=self.LINK)
+        miejsce = alerty.TRESC_MAX - len(self._naglowek(**kw)) - 2
+        for n, skrocona in ((miejsce - 1, False), (miejsce, False), (miejsce + 1, True)):
+            with self.subTest(n=n):
+                t = alerty.cialo_zastepcze(self._c(n), org_klienta="klient-a", **kw)["tresc"]
+                self.assertLessEqual(len(t), alerty.TRESC_MAX)
+                self.assertTrue(t.startswith(self._naglowek(**kw)))           # nagłówek zawsze cały
+                if skrocona:
+                    self.assertEqual(len(t), alerty.TRESC_MAX)
+                    self.assertTrue(t.endswith("… (skrócone — całość we wpisie na sprawie ABC-348)"), t[-80:])
+                else:
+                    self.assertTrue(t.endswith("y" * n))
+                    self.assertNotIn("skrócone", t)
+
+    def test_bez_sprawy_albo_bez_wpisu_sam_znacznik(self):
+        for kw in ({}, dict(sprawa="ABC-348", link=self.LINK, wpis_na_sprawie=False)):
+            with self.subTest(kw=kw):
+                t = alerty.cialo_zastepcze(self._c(alerty.TRESC_MAX), org_klienta="klient-a", **kw)["tresc"]
+                self.assertEqual(len(t), alerty.TRESC_MAX)
+                self.assertTrue(t.endswith("y… (skrócone)"), t[-40:])
+                self.assertNotIn("we wpisie", t)
+
+    def test_cli_bez_wpisu_i_ze_sprawa(self):
+        for argv, koniec in ((["--bez-wpisu"], "… (skrócone)"), ([], "całość we wpisie na sprawie ABC-348)")):
+            with self.subTest(argv=argv):
+                zap = _Klient()
+                k = _Klient(blad_alertu=_blad_422(), w_org={ORG_ZAP: zap})
+                with mock.patch.object(sys, "stdin", io.StringIO("z" * alerty.TRESC_MAX)):
+                    kod, _, bl = _uruchom(["alert", "ABC-348", "--tytul", "T", "--tresc", "-", *argv], k)
+                self.assertEqual(kod, 0, bl)
+                t = zap.ciala()[0]["tresc"]
+                self.assertEqual(len(t), alerty.TRESC_MAX)
+                self.assertTrue(t.endswith(koniec), t[-60:])
+                wpisy = [w for w in k.wolania if w[0] == "wpis"]
+                if not argv:                                                # całość naprawdę jest we wpisie
+                    self.assertIn("z" * alerty.TRESC_MAX, wpisy[0][2])
+                else:
+                    self.assertEqual(wpisy, [])
+
+
 class PomocSekcje(unittest.TestCase):
     """`pomoc alert`: rozdział z własnymi przykładami zostaje, choć podsekcja też wspomina polecenie."""
     def test_rozdzial_i_podsekcja(self):
