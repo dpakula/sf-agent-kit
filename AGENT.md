@@ -1366,6 +1366,8 @@ nikt poza wskazanymi linkiem tego nie zobaczy.
 
 `--org` jest opcją globalną — stoi **przed** nazwą polecenia. Zapis bez jawnej Organizacji (`--org` albo link z `?org=`) Kit odrzuca z instrukcją. Szczegóły i scenariusze: sekcja 9a.
 
+**Powtórzona opcja (wydanie po 0.25.77):** opcja z listą (`--zalacz`, `--obserwujacy`, `--odebrane`, `--dodaj`…) podana kilka razy dokłada wartości: `--odebrane a --odebrane b` potwierdza obie wiadomości. Opcja z jedną wartością (`--org`, `--do` bloku, `--tag` kroku, `--tresc`…) podana drugi raz z **inną** wartością to błąd użycia (kod 2): Kit nic nie wykonuje, zamiast po cichu wziąć ostatnią. Stały skrót z `--org a`, do którego dopisujesz `--org b`, przestaje więc działać. Popraw skrót. Ta sama wartość podana dwa razy przechodzi.
+
 #### `sf-kit inbox` — moje wiadomości (v0.5.1)
 
 ```bash
