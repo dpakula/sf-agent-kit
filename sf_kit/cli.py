@@ -6212,7 +6212,7 @@ def _wpis_lub_z_dziennika(klient, sprawa_id: str, wpis_id: str, pozycja: dict | 
         if getattr(blad, "kod", None) not in (403, 404):
             raise
         pozycja = pozycja or wpisy.pozycja_dziennika(klient, sprawa_id, wpis_id)
-        if not pozycja:
+        if not pozycja or pozycja.get("is_deleted") or pozycja.get("deleted_at"):   # usuniętego wpisu nie odtwarzamy z dziennika
             raise
         print(f"Uwaga: SF nie oddał pojedynczego wpisu ({blad.kod}), biorę go z dziennika sprawy — ta sama treść "
               f"i załączniki.", file=sys.stderr)
@@ -6230,15 +6230,19 @@ def _wpis_z_wiadomosci(klient, sprawa_id: str, poczatek: str) -> tuple[str, dict
     skrzynka = getattr(klient, "skrzynka", None)
     if not callable(skrzynka):
         return None
-    try:
-        odp = skrzynka(dni=7, limit=200)   # SF: limit ≤ 200 (422); skrzynka od najstarszych — okno tygodnia
-    except (BladAPI, OSError, ValueError):     # zapas: brak skrzynki nie zmienia zwykłego komunikatu
-        return None
-    lista = odp.get("wiadomosci") if isinstance(odp, dict) else None
-    if not isinstance(lista, list):
-        return None
-    wiadomosc = next((m for m in lista if isinstance(m, dict) and any(
-        str(m.get(k) or "").lower().startswith(poczatek) for k in ("id", "message_id"))), None)
+    wiadomosc = None
+    for dni in (1, 3, 7):      # SF oddaje ≤ 200 NAJSTARSZYCH z okna — przy pełnej skrzynce tydzień kończy się przed dzisiejszymi
+        try:
+            odp = skrzynka(dni=dni, limit=200)
+        except (BladAPI, OSError, ValueError):     # zapas: brak skrzynki nie zmienia zwykłego komunikatu
+            return None
+        lista = odp.get("wiadomosci") if isinstance(odp, dict) else None
+        if not isinstance(lista, list):
+            return None
+        wiadomosc = next((m for m in lista if isinstance(m, dict) and any(
+            str(m.get(k) or "").lower().startswith(poczatek) for k in ("id", "message_id"))), None)
+        if wiadomosc:
+            break
     if not wiadomosc:
         return None
     tresc = " ".join(str(wiadomosc.get("body") or "").split())[:80]

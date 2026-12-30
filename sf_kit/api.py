@@ -1462,7 +1462,8 @@ class Klient:
         from collections import Counter
 
         nfc = lambda n: unicodedata.normalize("NFC", str(n))  # noqa: E731
-        wyslane = [nfc(os.path.basename(str(p))) for p in pliki]
+        from .multipart import bezpieczna_nazwa
+        wyslane = [nfc(bezpieczna_nazwa(os.path.basename(str(p)))) for p in pliki]     # nazwa, pod którą plik naprawdę poszedł
         doszly = wynik.get("dolaczone") if isinstance(wynik, dict) else None
         if doszly is None:
             return f"pliki wysłane ({len(wyslane)}): {', '.join(wyslane)} — SF nie podał listy przyjętych", []
