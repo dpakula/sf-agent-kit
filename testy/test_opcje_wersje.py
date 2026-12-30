@@ -263,6 +263,8 @@ class TestWydajSucho(unittest.TestCase):
             if modul is not None:
                 (klon / "sf_kit" / "opcje_wersje.py").write_text(modul)
             (klon / "install.sh").write_text('REF="${SF_KIT_REF:-v9.9.9}"\n')
+            (klon / "uruchamianie").mkdir()                   # wydaj.sh 1.6.0: kontrola zegara (atrapa zielona)
+            (klon / "uruchamianie" / "testy-zegar.sh").write_text("exit 0\n")
             (klon / "ZMIANY.md").write_text(GLOWA + wpis("9.9.9", "dzień tagu v9.9.9", "9.9.1") + "\n" +
                                             wpis("9.9.1", "2026-02-02", "9.9.0"), encoding="utf-8")
             git("add", "-A", cwd=klon); git("commit", "-q", "-m", "wydanie", cwd=klon)

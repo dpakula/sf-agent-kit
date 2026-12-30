@@ -43,6 +43,8 @@ class TestSucho(unittest.TestCase):
         (klon / "sf_kit").mkdir()
         (klon / "sf_kit" / "__init__.py").write_text(f'WERSJA = "{wersja}"\n')
         (klon / "install.sh").write_text(f'REF="${{SF_KIT_REF:-v{install}}}"\n')
+        (klon / "uruchamianie").mkdir()                       # v1.6.0 wydaj.sh: kontrola zegara (atrapa zielona)
+        (klon / "uruchamianie" / "testy-zegar.sh").write_text("exit 0\n")
         (klon / "ZMIANY.md").write_text(zmiany if zmiany is not None else
                                         GLOWA + wpis("9.9.9", "dzień tagu v9.9.9", "9.9.1") + "\n" +
                                         wpis("9.9.1", "2026-02-02", "9.9.0"), encoding="utf-8")

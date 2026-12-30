@@ -3934,6 +3934,12 @@ sf-kit wydania --sprawdz-go <SHA> --autor <e-mail autora>   # 0 = zgoda, 2 = bra
   w `uruchamianie/zegar/znane-artefakty.txt` i bombami nie są. Interpreter jak w `testy.sh`: `SF_KIT_TESTY_PY`
   (np. `/usr/bin/python3` dla Pythona 3.9). Wynik obu kroków (liczba testów i kod `testy-zegar.sh`) wpisz w pole
   „testy” rekordu wydania. Kandydata, który czekał na zgodę dłużej niż dobę, przed wydaniem sprawdź ponownie.
+- **`wydaj.sh` sam pilnuje zegara (wydanie po 0.25.78):** po zgodzie puszcza `uruchamianie/testy-zegar.sh` z wydawanego
+  commitu, na świeżym drzewie tego commitu (kilka minut). Kod inny niż 0 albo brak skryptu w commicie = STOP, bez tagu
+  i bez wypchnięcia; w `--sucho` = „NIE:”. Pominięcie tylko jawnie: `--bez-zegara "powód"` (co najmniej 15 znaków).
+  Wtedy `wydaj.sh` dopisuje do rekordu `## X.Y.Z` w dzienniku `SF_KIT_WYDANIA` linię `- testy-zegar: POMINIĘTE (data,
+  kto): powód`, zanim postawi tag. Bez dziennika, bez rekordu tej wersji albo gdy rekord wskazuje inny commit, nie wydaje.
+  Z `--sucho` tylko pokazuje, co by zapisał.
 - **`wydaj.sh --sucho` (0.25.77):** `bash uruchamianie/wydaj.sh --sucho X.Y.Z <SHA> <klon>` robi wszystkie kontrole
   (przewinięcie, WERSJA, install.sh, tag jeszcze niewydany, `ZMIANY.md`, zgoda w SF) bez tagu i bez wypchnięcia i nie
   przerywa na pierwszym problemie. Kończy werdyktem „GOTOWY DO WYDANIA: TAK/NIE”. Kody: 0 = gotowy, 1 = kontrola nie
