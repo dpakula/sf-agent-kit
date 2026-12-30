@@ -42,6 +42,11 @@ for d in "${DNI[@]}"; do
     echo "+$d dni: nie mam logu testów (kod testy.sh $RC)" >&2
     exit 2
   fi
+  # Bez „Ran … tests” zestaw nie dobiegł (zabity, brak pamięci, awaria importu) — cisza w logu to nie „brak bomb”.
+  if ! grep -E '^Ran [0-9]+ tests? in ' "$LOG" > /dev/null; then
+    echo "+$d dni: zestaw NIE DOBIEGŁ do końca (kod testy.sh $RC) — wynik nieważny. Log: $LOG" >&2
+    exit 2
+  fi
   if [ "$d" = 0 ]; then
     if [ "$RC" -ne 0 ]; then
       echo "+0 dni (kontrola): CZERWONE — najpierw zwykłe testy.sh; shim albo zestaw jest zepsuty. Log: $LOG" >&2

@@ -13,8 +13,9 @@ import re
 import sys
 
 #: `FAIL: test_x (test_mod.Klasa.test_x)` — format unittest od Pythona 3.11; starszy: `FAIL: test_x (test_mod.Klasa)`.
-#: Podtest dokłada sufiks: `FAIL: test_x (test_mod.Klasa.test_x) (dni=33)` — v1.1.0: dopuszczony (v1.0.0 go gubił).
-_WZOR = re.compile(r"^(?:FAIL|ERROR): (\S+) \(([^)\s]+)\)(?: \(.*\))?\s*$")
+#: Podtest dokłada sufiks: ` (dni=33)`, ` (opcja='x')` albo ` [opis]` — v1.1.0: dopuszczony (v1.0.0 go gubił; bramka 8744591b
+#: i bieg 30.12 na eb41f39b). Wzorzec sufiksu z łatki bramki (szerszy: dowolny tekst po spacji).
+_WZOR = re.compile(r"^(?:FAIL|ERROR): (\S+) \(([^)\s]+)\)(?: .*)?$")
 _CZERWONA = re.compile(r"^(?:FAIL|ERROR):")
 
 

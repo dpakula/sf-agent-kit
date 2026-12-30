@@ -48,7 +48,7 @@ SHA="$(git rev-parse --short HEAD 2>/dev/null || echo '?')"
 KATALOG_TMP="${TMPDIR:-/tmp}"
 KATALOG_TMP="${KATALOG_TMP%/}"
 TMP="$(mktemp -d "$KATALOG_TMP/sf-kit-testy.XXXXXX")"
-LOG="$KATALOG_TMP/sf-kit-testy-${SHA}-$(date +%Y%m%dT%H%M%S).log"
+LOG="$KATALOG_TMP/sf-kit-testy-${SHA}-$(date +%Y%m%dT%H%M%S)-$$.log"
 trap 'rm -rf "$TMP"' EXIT
 
 find sf_kit testy -name "__pycache__" -type d -prune -exec rm -rf {} +
