@@ -81,8 +81,11 @@ class TestCzujkaIWorker(unittest.TestCase):
     Z = {"id": "z1", "external_id": "oddane", "title": "E14 · coś", "ticket_id": None}
 
     def test_czy_biore_czujka(self):
-        powod = kolejka.czy_biore(self.Z, zadania_sprawy=lambda z: ([], None),
-                                  komentarze=lambda z: [kom("ODDANE: wraca po P4", 0.1)])
+        # czy_biore liczy karencję od ZEGARA (bez `teraz`), więc komentarz też od zegara — `kom` (od TERAZ = 29.12 18:00)
+        # wybuchał po 30.12 18:00 UTC, gdy karencja „minęła” (bomba czasowa wykryta przy bramce w_oknie, 30.12).
+        swiezy = {"content": "ODDANE: wraca po P4",
+                  "created_at": (datetime.now(timezone.utc) - timedelta(minutes=6)).isoformat()}
+        powod = kolejka.czy_biore(self.Z, zadania_sprawy=lambda z: ([], None), komentarze=lambda z: [swiezy])
         self.assertIn("oddane do kolejki", powod)
 
     def test_worker_pomija_oddane(self):
