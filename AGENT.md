@@ -302,6 +302,25 @@ sf-kit --org moja-org sprawa ABC-12 --tytul "Oferta dla klienta — wersja 2" --
 sf-kit --org moja-org sprawa ABC-12 --prio urgent --json
 ```
 
+#### Zegar czasu pracy: `zadanie --start / --stop` (wydanie po 0.25.78)
+
+Zamiast liczyć godziny na koniec, możesz włączyć zegar w SF, kiedy zaczynasz pracę, i wyłączyć go, kiedy kończysz.
+
+```bash
+sf-kit --org moja-org zadanie E14 --status in_progress --start
+sf-kit --org moja-org zadanie E14 --stop
+sf-kit --org moja-org zadanie E14 --status completed
+```
+
+- `--start` (sam albo z `--status in_progress`) otwiera wpis czasu w SF. Drugi start tej samej osoby = kod 1 („już biegnie”).
+- `--stop` zamyka Twój wpis, a SF dolicza go do czasu zadania (`actual_hours`). Bez biegnącego zegara = kod 1.
+- **`--status completed` zatrzymuje Twój biegnący zegar sam, zanim zamknie zadanie.** Czas trafia wtedy do SF, więc
+  `--godziny` nie jest potrzebne i nie powstaje drugi wpis. Zegar biegnący u innej osoby zostaje (Kit to mówi). Gdy
+  zatrzymanie się nie uda, Kit nie zmienia statusu, żeby czas nie przepadł.
+- Przy `on_hold` i `queued` zegar biegnie dalej. Zatrzymaj go jawnie `--stop`, jeśli przerywasz pracę.
+- `--godziny H` przy zamknięciu = Twoja wartość, zegara Kit wtedy nie dotyka. Nie łącz obu, bo czas policzy się dwa razy.
+- `sf-kit zadanie E14` pokazuje, że zegar biegnie, od kiedy i u kogo.
+
 #### Historia sprawy: `sprawa --historia` (wydanie po 0.25.78)
 
 Kto i kiedy zmieniał status sprawy i jej wykonawców, ile sprawa stała w każdym statusie — bez czytania całej osi.

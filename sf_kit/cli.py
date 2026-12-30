@@ -1283,6 +1283,17 @@ def _zadanie_tekst(args, zbior: dict) -> int:
     elif getattr(args, "wersja", None) is not None:
         print("--wersja działa tylko z --tytul.", file=sys.stderr)
         return 2
+    start, stop = bool(getattr(args, "start", False)), bool(getattr(args, "stop", False))
+    if (start or stop) and nowy_tytul is not None:
+        print("--start/--stop i --tytul osobno.", file=sys.stderr)
+        return 2
+    if start and getattr(args, "status", None) not in (None, "in_progress"):
+        print("--start działa sam albo z --status in_progress (zegar liczy pracę, która trwa).", file=sys.stderr)
+        return 2
+    if stop and getattr(args, "status", None) == "in_progress":
+        print("--stop z --status in_progress nie ma sensu — zatrzymaj zegar sam albo przy completed/on_hold/queued.",
+              file=sys.stderr)
+        return 2
     if getattr(args, "status", None) == "queued" and not (getattr(args, "notka", None) or "").strip():
         # ADVERTPR-1602 / SF-637: oddanie do kolejki bez powodu to zadanie, które „samo wróciło” — nikt nie wie czemu.
         print("--status queued wymaga --notka \"powód\" (np. „czeka na P4 — nie zaczęte”); notka trafia pod zadanie.",
@@ -1373,6 +1384,16 @@ def _zadanie_tekst(args, zbior: dict) -> int:
               f"z `sf-kit tasks` (kolumna id).", file=sys.stderr)
         return 1
     zbior["zadanie"] = z
+    if (start or stop) and not getattr(args, "status", None):
+        return _zegar_zadania(klient, z, start=start, zbior=zbior)
+    if stop or (getattr(args, "status", None) == "completed" and not getattr(args, "godziny", None)):
+        # ADVERTPR-1777 #5: przy completed biegnący zegar zatrzymujemy sami — inaczej jego czas przepada (otwarty wpis
+        # nie liczy się do actual_hours), completed żądałby --godziny (drugi wpis), a zegar zostałby otwarty na zawsze.
+        # Przy on_hold/queued zegar zostaje (da się go jeszcze zatrzymać), chyba że jawne --stop.
+        z, kod_zegara = _zatrzymaj_zegar_przed(klient, z, jawnie=stop)
+        if kod_zegara:
+            return kod_zegara
+        zbior["zadanie"] = z
     if nowy_tytul is not None:
         return _zmien_tytul_zadania(klient, z, nowy_tytul, getattr(args, "wersja", None), getattr(args, "notka", None),
                                     zbior=zbior)
@@ -1422,6 +1443,10 @@ def _zadanie_tekst(args, zbior: dict) -> int:
         zbior["zmiana"] = {"status_przed": z.get("status"), "status": args.status, "notka": bool(args.notka)}
         print(f"✓ {z.get('external_id') or z.get('id')}: {z.get('status')} → {args.status}"
               + (" (notka pod zadaniem)" if args.notka else "") + (f" · {linia_czasu}" if linia_czasu else ""))
+        if start:
+            kod_startu = _zegar_zadania(klient, z, start=True, zbior=zbior)
+            if kod_startu:
+                return kod_startu
         if args.status == "queued" and notka_ and notka_.upper().startswith("ODDAN"):
             if kolejka.czy_wstrzymane(notka_):       # SF-786 (bramka 29.12): czeka bez terminu, karencja 24 h go nie zwolni
                 print("  `nastepne` nie poda go, dopóki nowszy komentarz (np. `WZNOWIONE: …`) nie zdejmie czekania. "
@@ -1441,9 +1466,71 @@ def _zadanie_tekst(args, zbior: dict) -> int:
           f"{f' · wersja: {wersja_z}' if wersja_z is not None else ''}")
     sprawa = z.get("ticket_ref") or z.get("ticket_id")
     print(f"sprawa: {sprawa}" if sprawa else "sprawa: brak — wynik trafi tylko do komentarza zadania")
+    from . import zegar as mod_zegar
+    stan_zegara = mod_zegar.linia_stanu(z)
+    if stan_zegara:
+        print(stan_zegara + f" — zatrzymasz: {_jak_wolac()} zadanie {z.get('id')} --stop")
     print(f"id: {z.get('id')}\n")
     _drukuj_tresc_zadania(z)
     return 0
+
+
+def _zegar_zadania(klient: Klient, z: dict, *, start: bool, zbior: dict | None = None) -> int:
+    """`zadanie <id> --start | --stop` (ADVERTPR-1777 #5): zegar czasu pracy w SF. 409 przy starcie = już biegnie,
+    404 przy stopie = nie masz biegnącego zegara — oba kod 1 ze zdaniem, nic nie zmienione."""
+    from . import zegar as mod_zegar
+    nazwa = z.get("external_id") or z.get("id")
+    try:
+        wpis = klient.zegar_start(str(z["id"])) if start else klient.zegar_stop(str(z["id"]))
+    except BladAPI as blad:
+        if start and blad.kod == 409:
+            print(f"Zegar {nazwa} już biegnie (Twój otwarty wpis) — nic nie zmieniłem. Zatrzymasz: --stop.", file=sys.stderr)
+        elif not start and blad.kod == 404:
+            print(f"Nie masz biegnącego zegara przy {nazwa} — nic nie zmieniłem.", file=sys.stderr)
+        else:
+            print(f"Nie {'uruchomiłem' if start else 'zatrzymałem'} zegara: {_powod_serwera(blad) or blad}", file=sys.stderr)
+        return 1
+    if zbior is not None:
+        zbior["zegar"] = {"akcja": "start" if start else "stop", "wpis": wpis}
+    if start:
+        print(f"✓ zegar {nazwa}: biegnie (zatrzymasz: --stop albo przy --status completed)")
+    else:
+        print(f"✓ zegar {nazwa}: zatrzymany · {mod_zegar.minuty_wpisu(wpis)} (czas zadania w SF przeliczony)")
+    return 0
+
+
+def _zatrzymaj_zegar_przed(klient: Klient, z: dict, *, jawnie: bool) -> tuple[dict, int]:
+    """Przed completed (albo z jawnym `--stop`): zatrzymaj biegnący zegar wołającego i oddaj ŚWIEŻĄ kartę (nowe `actual_hours`
+    i wersja). Karta bez `time_entries` (pozycja z listy) = dociągnięcie karty. Zegar innej osoby (404 na stopie)
+    zostaje — mówimy to. `jawnie` (`--stop`) bez biegnącego zegara = kod 1, nic nie zmienione."""
+    from . import zegar as mod_zegar
+    karta = z
+    if not mod_zegar.ma_wpisy(z):
+        try:
+            karta = klient.zadanie(str(z["id"])) or z
+        except BladAPI:
+            karta = z                             # bez karty nie wiemy — zostaje dotychczasowe zachowanie
+    if not mod_zegar.otwarte(karta) and not jawnie:
+        return z, 0
+    try:
+        wpis = klient.zegar_stop(str(z["id"]))
+    except BladAPI as blad:
+        if blad.kod == 404:
+            if jawnie:
+                print(f"Nie masz biegnącego zegara przy {z.get('external_id') or z.get('id')} — nic nie zmieniłem.",
+                      file=sys.stderr)
+                return z, 1
+            print(f"(zegar przy tym zadaniu biegnie u innej osoby — zostawiam go: {mod_zegar.linia_stanu(karta)})",
+                  file=sys.stderr)
+            return z, 0
+        print(f"Nie zatrzymałem zegara ({_powod_serwera(blad) or blad}) — statusu nie zmieniam, żeby czas nie przepadł.",
+              file=sys.stderr)
+        return z, 1
+    print(f"✓ zegar zatrzymany · {mod_zegar.minuty_wpisu(wpis)} (wliczony do czasu zadania w SF)")
+    try:
+        return klient.zadanie(str(z["id"])) or z, 0
+    except BladAPI:
+        return z, 0
 
 
 def _zmien_tytul_zadania(klient: Klient, z: dict, tytul: str, wersja: int | None, notka: str | None = None,
@@ -10111,6 +10198,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                          "albo --bez-godzin, chyba że czas już jest w SF (ADVERTPR-1436)")
     zd.add_argument("--bez-godzin", dest="bez_godzin", default=None, metavar="POWÓD",
                     help="przy --status completed: świadomy wyjątek, dlaczego bez czasu (komentarz „BEZ GODZIN: …”)")
+    zd.add_argument("--start", action="store_true",
+                    help="uruchom zegar czasu pracy w SF (sam albo z --status in_progress)")
+    zd.add_argument("--stop", action="store_true",
+                    help="zatrzymaj swój zegar; czas trafia do zadania (--status completed zatrzymuje go sam)")
     zd.add_argument("--json", action="store_true", help="wynik jako JSON (tekst dla człowieka na stderr)")
     zd.set_defaults(funkcja=polecenie_zadanie)
     bl = pod.add_parser("blok", help="[agent] jeden blok osi albo katalog rodzajów (SF-7)")

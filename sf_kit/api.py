@@ -694,6 +694,16 @@ class Klient:
     def zadanie(self, task_id: str) -> dict:
         return self._wywolaj("GET", f"tasks/{task_id}")
 
+    def zegar_start(self, task_id: str) -> dict:
+        """`POST /tasks/{id}/time-entries/start` — otwarty wpis czasu (drugi start tej samej osoby = 409)."""
+        odp = self._wywolaj("POST", f"tasks/{task_id}/time-entries/start", cialo={})
+        return odp if isinstance(odp, dict) else {}
+
+    def zegar_stop(self, task_id: str) -> dict:
+        """`POST /tasks/{id}/time-entries/stop` — domyka otwarty wpis wołającego, SF przelicza `actual_hours` (brak = 404)."""
+        odp = self._wywolaj("POST", f"tasks/{task_id}/time-entries/stop", cialo={})
+        return odp if isinstance(odp, dict) else {}
+
     def ustaw_status(self, task_id: str, status: str, *, wersja: int | None = None) -> dict:
         """Zmiana statusu zadania. **Wymaga `tasks:own`** (ADVERTPR-778) — bez niego 403.
 
