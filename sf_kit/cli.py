@@ -356,6 +356,15 @@ def _nazwy_nieznanych_nadan(konf, kl, org) -> dict[str, str]:
 
 
 def polecenie_whoami(args) -> int:
+    """`whoami`; z `--json` (po 0.25.77) jeden obiekt na stdout, tekst na stderr."""
+    def _ulozenie(zb: dict) -> dict:
+        return {k: zb.get(k) for k in ("agent", "profil", "klucz", "adres", "konto", "podpis", "klucz_w_sf",
+                                       "organizacje", "pracuje_w", "odczyt_zadan", "moje_zadania", "wazny_do",
+                                       "tryb", "tempo")}
+    return _tekst_albo_json(args, _whoami_tekst, _ulozenie)
+
+
+def _whoami_tekst(args, zbior: dict) -> int:
     """Kim jestem — Z SALESFORGE, nie z pliku ustawień.
 
     Do v0.3 `whoami` wypisywał to, co stało w konfiguracji, i sondował klucz próbą odczytu
@@ -369,6 +378,7 @@ def polecenie_whoami(args) -> int:
         raise SystemExit(magazyn_klucza.powod_braku_klucza())
 
     lokalna = magazyn_klucza.nazwa_lokalna(konf.slug)
+    zbior.update(agent=konf.slug or None, profil=konf.profil, klucz=magazyn_klucza.skrot(kl), adres=konf.adres)
     print(f"agent:        {konf.slug or '(nie ustawiony)'}"
           f"{f'   (na tej maszynie: {lokalna})' if lokalna != konf.slug else ''}"
           f"   profil: {konf.profil}")
@@ -377,6 +387,10 @@ def polecenie_whoami(args) -> int:
     print(f"adres:        {konf.adres}")
 
     toz = _tozsamosc(Klient(baza=konf.adres, klucz=kl))
+    zbior.update(konto={"nazwa": toz.konto_nazwa, "rodzaj": toz.konto_kind}, podpis=tozsamosc.kim_pisze(toz),
+                 klucz_w_sf={"prefiks": toz.klucz_prefiks, "scope": toz.klucz_scope, "zawezony": toz.klucz_zawezony},
+                 organizacje=[{"slug": o.slug, "nazwa": o.nazwa, "uuid": o.uuid, "uprawnienia": list(o.uprawnienia)}
+                              for o in toz.organizacje])
     print(f"konto:        {toz.konto_nazwa or '(bez nazwy)'}"
           f"{' · agent' if toz.konto_kind == 'agent' else ''}")
     print(f"podpis:       {tozsamosc.kim_pisze(toz)}")
@@ -401,6 +415,8 @@ def polecenie_whoami(args) -> int:
         print(f"\n{brak}")
         return 1
 
+    zbior["pracuje_w"] = {"slug": org.slug, "nazwa": org.nazwa, "uuid": org.uuid, "uprawnienia": list(org.uprawnienia),
+                          "agent_slug": org.agent_slug}
     print(f"\npracuję w:    {org.slug} ({org.nazwa})"
           f"{'  ← z --org' if getattr(args, 'org', None) else ''}")
     print(f"uprawnienia:  {', '.join(org.uprawnienia) or '(brak)'}")
@@ -415,6 +431,7 @@ def polecenie_whoami(args) -> int:
 
     klient = Klient(baza=konf.adres, klucz=kl, organizacja=org.uuid)
     wynik = klient.sprawdz_klucz()
+    zbior["odczyt_zadan"] = wynik.get("odczyt_zadan")
     print(f"\nodczyt zadań: {wynik.get('odczyt_zadan')}")
     # „zadania: 524" znaczyło CAŁĄ kolejkę Organizacji i myliło: Codex musiał tłumaczyć
     # człowiekowi, że to nie są jego zadania. Obie liczby naraz, z nazwami — i ta sama
@@ -422,17 +439,21 @@ def polecenie_whoami(args) -> int:
     if "NIE DZIAŁA" not in str(wynik.get("odczyt_zadan")):
         try:
             moje = klient.moje_zadania(slug=konf.slug)
+            zbior["moje_zadania"] = len(list(moje))
             print(f"zadania:      {_licznik(moje)}")
         except BladAPI as blad:
             print(f"zadania:      nie udało się policzyć — {blad}")
 
     # Data ważności klucza — od v0.4 czytana z `GET /me`. Do v0.3 była tu „luka SF"; okazała
     # się nią przez cztery dni, bo trasa, która ją oddaje, powstała 15.09.
+    zbior["wazny_do"] = _waznosc_klucza(toz)
     print(f"ważny do:     {_waznosc_klucza(toz)}")
     # 0.23 (ADVERTPR-1488): czy agent sam bierze następne zadanie i czy czujka tempa pozwala.
     tr = kolejka.ustal_tryb(konf.slug, z_ustawien=konf.tryb, rejestr=konf.rejestr_floty)
     print(f"tryb:         {tr.tryb} ({tr.zrodlo})" + (f"\n  UWAGA: {tr.uwaga}" if tr.uwaga else ""))
     tp = kolejka.tempo(konf.slug, konf.tempo_katalog)
+    zbior.update(tryb={"tryb": tr.tryb, "zrodlo": tr.zrodlo, "uwaga": tr.uwaga or None},
+                 tempo={"wolno": tp.wolno, "powod": tp.powod or None, "zrodlo": tp.zrodlo})
     print(f"tempo:        {'wolno' if tp.wolno else 'HAMULEC'}" + (f" — {tp.powod}" if tp.powod else "")
           + ("" if tp.zrodlo != "brak pliku" else " (brak pliku czujki)"))
     print("\nZmian statusu nie sonduję — README, sekcja „Kiedy coś nie działa”.")
@@ -1234,6 +1255,14 @@ def _straznik_szukania(wskazanie: str, po_s: float):
 
 
 def polecenie_zadanie(args) -> int:
+    """`zadanie`; z `--json` (po 0.25.77) `{"ok": true, "zadanie": {…}, "organizacja", "zmiana"}` na stdout."""
+    def _ulozenie(zb: dict) -> dict:
+        return {"zadanie": _zadanie_json(zb.get("zadanie") or {}, tresc=True), "organizacja": zb.get("organizacja"),
+                "zmiana": zb.get("zmiana")}
+    return _tekst_albo_json(args, _zadanie_tekst, _ulozenie)
+
+
+def _zadanie_tekst(args, zbior: dict) -> int:
     """`sf-kit zadanie <id|external_id>` — pełna treść jednego zadania (0.15.4, SKLEPIK-13).
 
     ADVERTPR-1561 (0.24.2): `nastepne` bierze zadania ze WSZYSTKICH Organizacji klucza, a `zadanie` pytało tylko
@@ -1316,6 +1345,7 @@ def polecenie_zadanie(args) -> int:
                         continue
                     print(f"(zadanie jest w Organizacji {o.slug} — działam tam; następnym razem: --org {o.slug})",
                           file=sys.stderr)
+                    zbior["organizacja"] = o.slug
                     klient = kl
                     break
     except PrzekroczonyCzas:
@@ -1340,8 +1370,10 @@ def polecenie_zadanie(args) -> int:
         print(f"Nie znalazłem zadania „{wskazanie}”{gdzie}. Podaj identyfikator "
               f"z `sf-kit tasks` (kolumna id).", file=sys.stderr)
         return 1
+    zbior["zadanie"] = z
     if nowy_tytul is not None:
-        return _zmien_tytul_zadania(klient, z, nowy_tytul, getattr(args, "wersja", None), getattr(args, "notka", None))
+        return _zmien_tytul_zadania(klient, z, nowy_tytul, getattr(args, "wersja", None), getattr(args, "notka", None),
+                                    zbior=zbior)
     if getattr(args, "status", None):
         # 0.20 (SF-486, test czystym agentem): agent zmienia status WŁASNEGO zadania bez demona workera —
         # in_progress przy podjęciu, completed po wyniku na sprawie, on_hold z powodem w notce.
@@ -1385,6 +1417,7 @@ def polecenie_zadanie(args) -> int:
                 print(f"✓ {z.get('external_id') or z.get('id')}: {z.get('status')} → {args.status}, ale notki NIE "
                       f"dodałem ({blad}). Dopisz ją w panelu albo `{_jak_wolac()} wpis` na sprawie.", file=sys.stderr)
                 return 1
+        zbior["zmiana"] = {"status_przed": z.get("status"), "status": args.status, "notka": bool(args.notka)}
         print(f"✓ {z.get('external_id') or z.get('id')}: {z.get('status')} → {args.status}"
               + (" (notka pod zadaniem)" if args.notka else "") + (f" · {linia_czasu}" if linia_czasu else ""))
         if args.status == "queued" and notka_ and notka_.upper().startswith("ODDAN"):
@@ -1411,7 +1444,8 @@ def polecenie_zadanie(args) -> int:
     return 0
 
 
-def _zmien_tytul_zadania(klient: Klient, z: dict, tytul: str, wersja: int | None, notka: str | None = None) -> int:
+def _zmien_tytul_zadania(klient: Klient, z: dict, tytul: str, wersja: int | None, notka: str | None = None,
+                         zbior: dict | None = None) -> int:
     """`zadanie <id> --tytul "…"` (SF-779): np. zdjęcie `[czeka: …]` po spełnieniu zależności albo poprawka kodu etapu.
 
     OCC zawsze: `version` z `--wersja` (gdy decyzja zapadła na wcześniej odczytanym stanie) albo z odczytu przed chwilą.
@@ -1427,6 +1461,8 @@ def _zmien_tytul_zadania(klient: Klient, z: dict, tytul: str, wersja: int | None
         return 1
     if tytul == stary:
         print(f"Tytuł {nazwa} już jest taki — nic nie zmieniam.")
+        if zbior is not None:
+            zbior["zmiana"] = {"tytul_przed": stary, "tytul": stary, "bez_zmian": True}
         return 0
     try:
         wynik = klient.zmien_tytul(str(z["id"]), tytul, wersja=int(v))
@@ -1450,6 +1486,9 @@ def _zmien_tytul_zadania(klient: Klient, z: dict, tytul: str, wersja: int | None
                   f"`{_jak_wolac()} wpis` na sprawie.", file=sys.stderr)
             print(f"  było: {stary}\n  jest: {(wynik or {}).get('title') or tytul}")
             return 1
+    if zbior is not None:
+        zbior["zmiana"] = {"tytul_przed": stary, "tytul": (wynik or {}).get("title") or tytul, "wersja": nowa_v,
+                           "notka": bool(notka)}
     print(f"✓ {nazwa}: tytuł zmieniony" + (f" (v{v} → v{nowa_v})" if nowa_v else "") + (" (notka pod zadaniem)" if notka else ""))
     print(f"  było: {stary}\n  jest: {(wynik or {}).get('title') or tytul}")
     return 0
@@ -1468,6 +1507,18 @@ _STATUS_HURT_ZAMIENNIK = {"cancelled": "failed"}
 
 
 def polecenie_tasks(args) -> int:
+    """`tasks`; z `--json` (po 0.25.77) `{"ok": true, "agent", "statusy", "zadania": […], …}` na stdout."""
+    def _ulozenie(zb: dict) -> dict:
+        w = zb.get("wynik")
+        pelne = bool(getattr(args, "pelne", False))
+        return {"agent": zb.get("agent"), "statusy": zb.get("statusy"),
+                "zadania": [_zadanie_json(z, tresc=pelne) for z in (w or [])],
+                "przejrzano": getattr(w, "przejrzano", None), "wszystkich": getattr(w, "wszystkich", None),
+                "urwane": bool(getattr(w, "urwane", False))}
+    return _tekst_albo_json(args, _tasks_tekst, _ulozenie)
+
+
+def _tasks_tekst(args, zbior: dict) -> int:
     """Moje zadania: w kolejce, w toku i wstrzymane (`--status` = jeden z nich)."""
     konf = konfiguracja.wczytaj()
     klient = _klient(konf, args)
@@ -1486,6 +1537,7 @@ def polecenie_tasks(args) -> int:
     except BladAPI as blad:
         print(f"Nie udało się pobrać zadań: {blad}", file=sys.stderr)
         return 1
+    zbior.update(agent=konf.slug, statusy=list(statusy), wynik=wynik)
 
     if not wynik:
         print(f'Brak zadań dla agenta „{konf.slug}” ({", ".join(statusy)}). {_licznik(wynik, "Twoje zadania")}')
@@ -2527,6 +2579,16 @@ def polecenie_zadania(args) -> int:
 
 
 def polecenie_kolejka(args) -> int:
+    """`kolejka`; z `--json` (po 0.25.77) `{"ok": true, "organizacja", "zadania": […], "pominiete", "urwane"}`."""
+    def _ulozenie(zb: dict) -> dict:
+        return {"organizacja": zb.get("organizacja"), "do_wziecia": bool(getattr(args, "do_wziecia", False)),
+                "zadania": [_zadanie_json(z) for z in zb.get("zadania") or []],
+                "pominiete": zb.get("pominiete") or [], "podsumowanie_pominietych": zb.get("podsumowanie") or None,
+                "urwane": zb.get("urwane") or []}
+    return _tekst_albo_json(args, _kolejka_tekst, _ulozenie)
+
+
+def _kolejka_tekst(args, zbior: dict) -> int:
     """Co flota ma na głowie — zadania w toku, per agent.
 
     ADVERTPR-1623 (Agata, 14.12): to ODCZYT — wystarcza członkostwo z nadaniami, jak `flota` (ADVERTPR-1574). SF
@@ -2550,12 +2612,12 @@ def polecenie_kolejka(args) -> int:
         zadania = [z for z in zadania
                    if (z.get("assigned_agent_slug") or "") == args.agent_slug]
     podsumowanie_ = ""
+    powody_: list[str] = []
     if getattr(args, "do_wziecia", False):
         # ADVERTPR-1782: czujka szarży liczy tylko to, co `nastepne` by wzięło — ta sama funkcja (`kolejka.czy_biore`).
         pamiec: dict = {}
         karty_: dict = {}
         brac = []
-        powody_: list[str] = []
         progi_ = kolejka.progi_martwych(konf)
         # Po 0.25.77 (czujka szarży floty): kontrole zadań (relacje, komentarze, karta sprawy) to wyłącznie czekanie na
         # SF — sprawdzamy kilka zadań naraz (`SF_KIT_ROWNOLEGLE`, domyślnie 3; 1 = po kolei). Wynik i kolejność wypisu
@@ -2582,6 +2644,8 @@ def polecenie_kolejka(args) -> int:
         print(f"Bez ruchu dłużej niż {args.stare}: {len(zadania)}"
               + (" · zamknięcie hurtem (koordynator, `plans:write`): sf-kit odbierz --hurt <id…> --status cancelled "
                  "--notka \"…\"" if zadania else ""))
+    zbior.update(organizacja=org.slug, zadania=list(zadania), urwane=list(urwane), podsumowanie=podsumowanie_,
+                 pominiete=list(powody_))
     if not zadania:
         print(f"Nic {'do wzięcia' if getattr(args, 'do_wziecia', False) else 'w toku'} w „{org.slug}”"
               f"{f' dla {args.agent_slug}' if args.agent_slug else ''}.")
@@ -8932,6 +8996,161 @@ class _ParserKita(argparse.ArgumentParser):
         self.register("action", None, _JednaWartosc)
         self.register("action", "store", _JednaWartosc)
 
+    def error(self, message):
+        # `--json` = zawsze JSON: błąd użycia też ma kształt `{"ok": false, …}` na stdout (komunikat dalej na stderr).
+        if WYNIK_JSON["aktywny"]:
+            _wypisz_blad_json(2, f"{self.prog}: {message}")
+        super().error(message)
+
+
+# ── `--json` = zawsze JSON na stdout (po 0.25.77) ─────────────────────────────────────────────────────────────────
+# Przegląd transkryptów floty (3 dni): 22 awarie skryptów na `JSONDecodeError` — przy błędzie Kit z `--json` nie pisał
+# nic na stdout (komunikat szedł na stderr), więc `json.loads` dostawał pusty napis. Teraz każde polecenie z `--json`,
+# które kończy się kodem ≠ 0 i NIC nie napisało na stdout, oddaje jedną linię `{"ok": false, "kod", "blad", "http"}`.
+# Kod wyjścia się nie zmienia, komunikat dla człowieka zostaje na stderr. Polecenie, które samo wypisało JSON, zostaje
+# bez dopisku (żadnych dwóch obiektów na stdout).
+WYNIK_JSON = {"aktywny": False}
+
+
+def _wypisz_blad_json(kod, blad: str, http=None) -> None:
+    try:
+        kod_int = int(kod)
+    except (TypeError, ValueError):
+        kod_int = 1
+    print(json.dumps({"ok": False, "kod": kod_int, "blad": blad, "http": http}, ensure_ascii=False), flush=True)
+
+
+class _LicznikWyjscia:
+    """Bufor stdout polecenia z `--json`: na koniec na stdout trafia sam JSON, a tekst wokół niego — na stderr.
+
+    Notka wypisana zwykłym `print` przed wynikiem (albo za nim) psuła `json.loads` u wołającego; zamiast szukać każdej
+    takiej linii w kilkudziesięciu poleceniach, rozdzielamy wyjście w jednym miejscu (`_rozdziel_json`)."""
+
+    def __init__(self, cel):
+        self._cel = cel
+        self._kawalki: list[str] = []
+
+    @property
+    def zapisano(self) -> int:
+        return sum(len(k) for k in self._kawalki)
+
+    def write(self, s):
+        self._kawalki.append(s or "")
+        return len(s or "")
+
+    def flush(self):
+        return None
+
+    def __getattr__(self, nazwa):
+        return getattr(self._cel, nazwa)
+
+    def oddaj(self, stderr) -> None:
+        """Na stdout sam JSON (jeśli jest), resztę tekstu na `stderr`. Bez JSON-u — tekst bez zmian na stdout."""
+        tekst = "".join(self._kawalki)
+        self._kawalki = []
+        if not tekst:
+            return
+        wynik, reszta = _rozdziel_json(tekst)
+        if reszta.strip():
+            stderr.write(reszta if reszta.endswith("\n") else reszta + "\n")
+        self._cel.write(wynik)
+        self._cel.flush()
+
+
+def _rozdziel_json(tekst: str) -> tuple[str, str]:
+    """(część JSON, reszta). Całość JSON-em albo liniami JSON → bez zmian. Inaczej szukamy obiektu/listy od początku
+    linii; tekst przed nim i za nim to reszta. Nie znaleziono → (tekst, "") — nic nie ginie."""
+    dekoder = json.JSONDecoder()
+
+    def _caly(t: str) -> bool:
+        try:
+            json.loads(t)
+            return True
+        except ValueError:
+            return False
+
+    if _caly(tekst):
+        return tekst, ""
+    linie = [l for l in tekst.splitlines() if l.strip()]
+    if linie and all(_caly(l) for l in linie):
+        return tekst, ""
+    pozycje = [0] + [m.end() for m in re.finditer(r"\n", tekst)]
+    for i in pozycje:
+        if tekst[i:i + 1] not in ("{", "["):
+            continue
+        try:
+            _, koniec = dekoder.raw_decode(tekst, i)
+        except ValueError:
+            continue
+        return tekst[i:koniec] + "\n", (tekst[:i] + tekst[koniec:]).strip("\n")
+    return tekst, ""
+
+
+def _tekst_albo_json(args, funkcja, ulozenie) -> int:
+    """`--json` w poleceniu, które dotąd mówiło tylko do człowieka: tekst idzie na stderr, a na stdout przy kodzie 0
+    jeden obiekt `{"ok": true, …}` z `ulozenie(zbior)`. Kod ≠ 0 → JSON błędu dopisze `_wykonaj_z_limitem`."""
+    if getattr(args, "json", False) is not True:
+        return funkcja(args, {})
+    import contextlib
+    zbior: dict = {}
+    rozdzielacz = _TekstNaStderr(sys.stdout, sys.stderr)
+    with contextlib.redirect_stdout(rozdzielacz):
+        kod = funkcja(args, zbior)
+    rozdzielacz.domknij()
+    if kod == 0 and not rozdzielacz.byl_json:
+        print(nawyki.wynik_json(ulozenie(zbior)))
+    return kod
+
+
+class _TekstNaStderr:
+    """stdout funkcji tekstowej przy `--json`: linie dla człowieka → stderr; linia będąca obiektem JSON z polem `ok`
+    (np. `nawyki.blad`) → prawdziwy stdout, bez drugiego obiektu od opakowania ani od `_wykonaj_z_limitem`."""
+
+    def __init__(self, wyjscie, bledy):
+        self._wy, self._bl, self._bufor, self.byl_json = wyjscie, bledy, "", False
+
+    def write(self, s):
+        self._bufor += s or ""
+        while "\n" in self._bufor:
+            linia, self._bufor = self._bufor.split("\n", 1)
+            self._linia(linia + "\n")
+        return len(s or "")
+
+    def _linia(self, linia: str) -> None:
+        try:
+            dane = json.loads(linia)
+        except ValueError:
+            dane = None
+        if isinstance(dane, dict) and "ok" in dane:
+            self.byl_json = True
+            self._wy.write(linia)
+        else:
+            self._bl.write(linia)
+
+    def domknij(self) -> None:
+        if self._bufor:
+            self._linia(self._bufor)
+            self._bufor = ""
+
+    def flush(self):
+        return None
+
+
+def _zadanie_json(z: dict, *, tresc: bool = False) -> dict:
+    """Zadanie w kształcie `zadania --json` (`_POLA_ZADANIA`) + sprawa; z `tresc=True` także treść zadania."""
+    w = {k: z.get(pole) for k, pole in _POLA_ZADANIA}
+    w["sprawa"] = z.get("ticket_ref") or None
+    w["sprawa_id"] = z.get("ticket_id") or None
+    if tresc:
+        w["tresc"] = z.get("body_md") or z.get("description") or ""
+    return w
+
+
+def _komunikat_ze_stderr(koncowka: str, klucz: str | None) -> str:
+    """Ostatnie (do 3) niepuste linie stderr, bez sekretów — treść pola `blad`."""
+    linie = [l.strip() for l in (koncowka or "").splitlines() if l.strip()]
+    return uwagi.wyczysc(" · ".join(linie[-3:]), klucz)[:2000]
+
 
 def zbuduj_parser() -> argparse.ArgumentParser:
     """Cały parser `sf-kit` — osobno od `main`, żeby strażnik manifestu (0.16.0) mógł sprawdzić,
@@ -8987,7 +9206,9 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     plg.add_argument("--zainstaluj", action="store_true", help="to samo co `sf-kit init --claude`")
     plg.add_argument("--odswiez", action="store_true", help="odśwież zainstalowany plugin (robi to też `update`)")
     pl.set_defaults(funkcja=polecenie_plugin)
-    pod.add_parser("whoami", help="[wszyscy] sprawdź, czy klucz działa").set_defaults(funkcja=polecenie_whoami)
+    wh = pod.add_parser("whoami", help="[wszyscy] sprawdź, czy klucz działa")
+    wh.add_argument("--json", action="store_true", help="wynik jako JSON (tekst dla człowieka na stderr)")
+    wh.set_defaults(funkcja=polecenie_whoami)
     up = pod.add_parser("update", help="[wszyscy] zaktualizuj Kita do wydania wskazanego przez SF "
                                         "(raz na dobę sam powie, że jest nowa wersja)",
                         description="Najnowszy Kit: `sf-kit update` (wydanie wskazane przez SF; `--check` pokazuje "
@@ -9037,6 +9258,7 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     tk.add_argument("--pelne", action="store_true", help="z treścią każdego zadania (body_md)")
     tk.add_argument("--status", choices=list(STATUSY_MOICH_ZADAN), default=None,
                     help="tylko ten status (domyślnie: w kolejce, w toku i wstrzymane)")
+    tk.add_argument("--json", action="store_true", help="wynik jako JSON (tekst dla człowieka na stderr)")
     tk.set_defaults(funkcja=polecenie_tasks)
     zs = pod.add_parser("zadania", help="[wykonawca] WSZYSTKIE zadania sprawy ze statusem; bez sprawy = Organizacja "
                                         "(z --kind decide: decyzje ludzi i agentów)")
@@ -9096,6 +9318,7 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                          "albo --bez-godzin, chyba że czas już jest w SF (ADVERTPR-1436)")
     zd.add_argument("--bez-godzin", dest="bez_godzin", default=None, metavar="POWÓD",
                     help="przy --status completed: świadomy wyjątek, dlaczego bez czasu (komentarz „BEZ GODZIN: …”)")
+    zd.add_argument("--json", action="store_true", help="wynik jako JSON (tekst dla człowieka na stderr)")
     zd.set_defaults(funkcja=polecenie_zadanie)
     bl = pod.add_parser("blok", help="[agent] jeden blok osi albo katalog rodzajów (SF-7)")
     bl.add_argument("co", nargs="?", default="typy",
@@ -10152,6 +10375,7 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     ko.add_argument("--do-wziecia", action="store_true", dest="do_wziecia",
                     help="tylko queued, które `nastepne` by wzięło (bramka, zależności, notka „czeka na”); "
                          "pominięte z powodem na stderr — dla czujki szarży (ADVERTPR-1782)")
+    ko.add_argument("--json", action="store_true", help="wynik jako JSON (tekst dla człowieka na stderr)")
     ko.set_defaults(funkcja=polecenie_kolejka)
 
     od = pod.add_parser("odbierz", help="[koordynator] zamknij zadanie po sprawdzeniu wyniku")
@@ -10383,6 +10607,14 @@ def _straznik_polecenia(polecenie: str, po_s: float):
 
 
 def _wykonaj(parser: argparse.ArgumentParser, argv: list[str] | None) -> int:
+    WYNIK_JSON["aktywny"] = "--json" in (argv if argv is not None else sys.argv[1:])
+    try:
+        return _wykonaj_po_parsowaniu(parser, argv)
+    finally:
+        WYNIK_JSON["aktywny"] = False
+
+
+def _wykonaj_po_parsowaniu(parser: argparse.ArgumentParser, argv: list[str] | None) -> int:
     args = parser.parse_args(argv)
     limit = limit_polecenia(args)
     straznik = _straznik_polecenia(getattr(args, "polecenie", "") or "?", limit) if limit else None
@@ -10435,6 +10667,12 @@ def _wykonaj_z_limitem(args, argv: list[str] | None) -> int:
     if args.polecenie not in ("uwaga", "mcp"):
         lustro = uwagi.Lustro(sys.stderr)
         sys.stderr = lustro
+    licznik = None
+    if getattr(args, "json", False) is True:              # `--json` = zawsze JSON (po 0.25.77)
+        from . import api as _api
+        _api.STAN_BLEDU["http"] = None
+        licznik = _LicznikWyjscia(sys.stdout)
+        sys.stdout = licznik
     kod = 1
     try:
         kod = _uruchom(args)
@@ -10449,6 +10687,15 @@ def _wykonaj_z_limitem(args, argv: list[str] | None) -> int:
             lustro.write("".join(traceback.format_exception_only(type(wyjatek), wyjatek)))
         raise
     finally:
+        if licznik is not None:
+            sys.stdout = licznik._cel
+            napisalo = licznik.zapisano
+            licznik.oddaj(sys.stderr)
+            if kod not in (0, None, "0") and napisalo == 0:
+                from . import api as _api
+                tresc = _komunikat_ze_stderr(lustro.koncowka() if lustro is not None else "", _klucz_po_cichu()) \
+                    or f"polecenie zakończone kodem {kod} (bez komunikatu)"
+                _wypisz_blad_json(kod, tresc, _api.STAN_BLEDU.get("http"))
         if lustro is not None:
             sys.stderr = lustro._cel
             if kod not in (0, None, "0"):
@@ -10481,6 +10728,13 @@ def _uruchom(args) -> int:
     except KeyboardInterrupt:
         print("\nPrzerwane.", file=sys.stderr)
         return 130
+    except BladAPI as blad:
+        # `--json` = zawsze JSON: odmowa SF, której polecenie samo nie obsłużyło, kończy się czytelnym błędem (kod 1,
+        # jak przy dotychczasowym wyjątku), a nie śladem stosu — JSON dopisze `_wykonaj_z_limitem`.
+        if getattr(args, "json", False) is True:
+            print(str(blad), file=sys.stderr)
+            return 1
+        raise
 
 
 if __name__ == "__main__":

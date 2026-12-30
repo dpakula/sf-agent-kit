@@ -315,7 +315,8 @@ def blad(args, tekst: str, kod: int = 1) -> int:
     """Czytelny błąd na stderr (+ JSON na stdout przy `--json`) → kod wyjścia ≠ 0."""
     print(f"Błąd: {tekst}", file=sys.stderr)
     if getattr(args, "json", False):
-        print(json.dumps({"ok": False, "blad": tekst, "kod": kod}, ensure_ascii=False))
+        from .api import STAN_BLEDU          # po 0.25.77: ten sam kształt co JSON błędu z CLI — z polem `http`
+        print(json.dumps({"ok": False, "kod": kod, "blad": tekst, "http": STAN_BLEDU.get("http")}, ensure_ascii=False))
     return kod
 
 

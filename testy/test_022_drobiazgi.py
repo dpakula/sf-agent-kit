@@ -113,7 +113,7 @@ class TestLicznikZadan(unittest.TestCase):
         """Dwa polecenia mówiące o tym samym różnymi słowami to ta sama pomyłka od nowa."""
         import inspect
 
-        for funkcja in (cli.polecenie_whoami, cli.polecenie_tasks):
+        for funkcja in (cli._whoami_tekst, cli._tasks_tekst):        # po 0.25.77: treść poleceń bez opakowania --json
             self.assertIn("_licznik", inspect.getsource(funkcja),
                           f"{funkcja.__name__} nie używa wspólnej formuły licznika")
 

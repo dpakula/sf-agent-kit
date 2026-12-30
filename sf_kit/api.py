@@ -171,6 +171,11 @@ def _brak_odpowiedzi(baza: str, metoda: str, sciezka: str, blad: BaseException) 
             f"Żądanie wyszło — stan po stronie SF nieznany.")
 
 
+#: Po 0.25.77 (`--json` = zawsze JSON): status HTTP ostatniej odmowy SF w tym poleceniu — pole `http` w `{"ok": false, …}`.
+#: CLI zeruje je przed poleceniem; ustawia `Klient._na_wyjatek`.
+STAN_BLEDU: dict = {"http": None}
+
+
 def _trasa_nieznana(szczegoly: str | None) -> bool:
     """404 nieznanej trasy (FastAPI bez dopasowania): `detail` == "Not Found".
 
@@ -479,6 +484,7 @@ class Klient:
         (422 potrafi wydrukować to, co przysłaliśmy). Dlatego wołający nie powinien wrzucać jej
         do wpisu na sprawie bez zastanowienia — jest tu dla człowieka przy terminalu.
         """
+        STAN_BLEDU["http"] = kod                       # `--json`: pole `http` w wyniku błędu
         gdzie = f"{metoda} /{sciezka.lstrip('/')}"
         if kod == 401:
             return ZlyKlucz(

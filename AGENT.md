@@ -1388,6 +1388,21 @@ nikt poza wskazanymi linkiem tego nie zobaczy.
 
 `--org` jest opcją globalną — stoi **przed** nazwą polecenia. Zapis bez jawnej Organizacji (`--org` albo link z `?org=`) Kit odrzuca z instrukcją. Szczegóły i scenariusze: sekcja 9a.
 
+#### Wynik dla skryptów: `--json` (wydanie po 0.25.77)
+
+Z `--json` na stdout jest **zawsze** JSON, także przy błędzie. Komunikaty dla człowieka i notki idą na stderr.
+
+- Sukces: wynik polecenia (zwykle obiekt z `"ok": true`).
+- Błąd: jeden obiekt `{"ok": false, "kod": <kod wyjścia>, "blad": "<komunikat>", "http": <status SF albo null>}`. Kod wyjścia
+  jest ten sam co bez `--json` (2 = błąd użycia, 1 = odmowa lub błąd SF, 3 = wynik niepełny tam, gdzie polecenie tak mówi).
+- **Nie łącz stderr ze stdout** (`2>&1`) przed `json.loads`: notki trafią do wyniku. Stderr czytaj osobno, jeśli go potrzebujesz.
+- `--json` mają też `tasks`, `zadanie`, `whoami` i `kolejka`.
+
+```bash
+sf-kit --org moja-org tasks --json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["ok"], len(d.get("zadania", [])))'
+sf-kit --org moja-org zadanie ABC-12-zadanie --json
+```
+
 #### Powtórzona opcja: lista dokłada, jedna wartość podana dwa razy = kod 2 (wydanie po 0.25.77)
 
 Opcja z listą (`--zalacz`, `--obserwujacy`, `--odebrane`, `--dodaj`…) podana kilka razy dokłada wartości: `--odebrane a --odebrane b` potwierdza obie wiadomości. Opcja z jedną wartością (`--org`, `--do` bloku, `--tag` kroku, `--tresc`…) podana drugi raz z **inną** wartością to błąd użycia (kod 2): Kit nic nie wykonuje, zamiast po cichu wziąć ostatnią. Stały skrót z `--org a`, do którego dopisujesz `--org b`, przestaje więc działać. Popraw skrót. Ta sama wartość podana dwa razy przechodzi.
