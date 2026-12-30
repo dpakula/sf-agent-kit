@@ -2903,8 +2903,9 @@ manifest szablonu ma:
 ```
 
 Opcjonalnie: `awans_z` (lista poziomów do awansu, domyślnie `["h2"]`), `podmiana_tekstu` (`true` = tekst H1 z pola
-`h1` strony) i `css` (własny arkusz zamiast liczonego). **Wartość musi być `true` (bool).** Napis `"true"` albo
-literówka w kluczu przechodzą import, ale reguła się nie włącza.
+`h1` strony) i `css` (własny arkusz zamiast liczonego). **Wartość musi być `true` (bool).** Nowsze SF odrzuca napis
+`"true"`, liczbę albo literówkę w kluczu już przy imporcie (błąd z listą pól). W manifestach zaimportowanych wcześniej
+taka wartość mogła przejść, a reguła się nie włączyła. Kit pokazuje to w `strony <serwis> manifest` jako ZŁA WARTOŚĆ.
 
 **Pole zmienia się w pliku manifestu w repozytorium szablonu, nie w Kicie.** SF nie ma trasy do zmiany go z zewnątrz.
 Po commicie w repo:
@@ -2920,8 +2921,10 @@ sf-kit --org moja-org strony moj-serwis publikacje 4f2a9c01            # które 
 
 - **Import na sucho w SF nie istnieje.** `--sucho` pokazuje stan reguły w obecnym manifeście i polecenie cofnięcia.
   Nowy stan widać dopiero po imporcie: Kit wypisuje „jeden H1 po zmianie”.
-- **Ślad wydania** (`wynik.naglowki`) obejmuje tylko strony, które reguła zmieniła. `BEZ STYLU` znaczy, że znaczniki
-  zmieniono, ale styl wyglądu nie powstał. Taka strona trafia też do ostrzeżeń wydania z powodem.
+- **Ślad wydania** (`wynik.naglowki`) obejmuje strony, które reguła zmieniła, i strony, na których się nie udało:
+  - `BEZ STYLU`: znaczniki zmieniono, ale styl wyglądu nie powstał;
+  - `BEZ H1`: na stronie nie ma H1 ani nagłówka do awansu. Oznacz tytuł w treści atrybutem `data-sf-h1`.
+  Oba przypadki trafiają też do ostrzeżeń wydania z powodem.
 - **Cofnięcie:** `manifest-aktywuj <manifest_id sprzed importu> --sprawa …` i kolejne wydanie. Identyfikator podaje
   Kit przy imporcie.
 

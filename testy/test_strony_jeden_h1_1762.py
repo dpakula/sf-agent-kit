@@ -1,5 +1,6 @@
 """Reguła „jeden H1” generatora SF w Kicie: stan w manifeście, ślad w publikacjach (ADVERTPR-1762, 30.12.2026).
 
+v1.1.0 (30.12.2026) - APro Agents / ireneusz-localhost · SF af3d63eb: `brak_kandydata` w śladzie = „BEZ H1”, osobno od zmienionych
 v1.0.0 (30.12.2026) - APro Agents / ireneusz-localhost
 
 Generator SF (`arek/strony-jeden-h1` @ b08cf312) włącza regułę tylko przy `strona.naglowki.jeden_h1 is True` w manifeście
@@ -158,9 +159,13 @@ class Publikacje(unittest.TestCase):
         t2 = "\n".join(sm.linie_publikacji_szczegoly(PUBLIKACJE[1]))
         self.assertIn("brak śladu", t2)
         self.assertIn("Ostrzeżenia wydania: brak.", t2)
-        brak = {"id": P1, "wynik": {"naglowki": [{"sciezka": "/x/", "akcja": "brak_kandydata", "h1_przed": 0,
-                                                 "wyglad": "nie_dotyczy"}]}}
-        self.assertIn("H1 0 → 0 · BRAK KANDYDATA", "\n".join(sm.linie_publikacji_szczegoly(brak)))
+        brak = {"id": P1, "wynik": {"naglowki": [*NAG, {"sciezka": "/x/", "akcja": "brak_kandydata", "h1_przed": 0,
+                                                       "wyglad": "nie_dotyczy"}]}}
+        t3 = "\n".join(sm.linie_publikacji_szczegoly(brak))
+        self.assertIn("H1 0 → 0 · BRAK KANDYDATA na H1 · wygląd bez zmian", t3)
+        self.assertIn("zmieniła 2 stron, na 1 bez H1 (brak nagłówka do awansu", t3)
+        self.assertEqual(sm._skrot_wyniku(brak["wynik"]), " · H1: 2 stron (bez stylu 1) · BEZ H1 1")
+        self.assertEqual(sm._skrot_wyniku({"naglowki": brak["wynik"]["naglowki"][2:]}), " · BEZ H1 1")
 
     def test_znajdz_publikacje(self):
         self.assertEqual(sm.znajdz_publikacje(PUBLIKACJE, P1[:8])["id"], P1)

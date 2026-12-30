@@ -272,9 +272,14 @@ def _skrot_wyniku(wynik) -> str:
     nag = [x for x in (w.get("naglowki") or []) if isinstance(x, dict)]
     ostrz = w.get("ostrzezenia") or []
     out = ""
-    if nag:
-        bez = sum(1 for x in nag if x.get("wyglad") == "bez_stylu")
-        out += f" · H1: {len(nag)} stron" + (f" (bez stylu {bez})" if bez else "")
+    zmienione = [x for x in nag if x.get("akcja") != "brak_kandydata"]
+    if zmienione:
+        bez = sum(1 for x in zmienione if x.get("wyglad") == "bez_stylu")
+        out += f" · H1: {len(zmienione)} stron" + (f" (bez stylu {bez})" if bez else "")
+    brak = len(nag) - len(zmienione)
+    if brak:
+        # SF af3d63eb: strona bez H1 i bez nagłówka do awansu też trafia do śladu — reguła na niej niespełniona.
+        out += f" · BEZ H1 {brak}"
     if ostrz:
         out += f" · ostrzeżeń {len(ostrz)}"
     return out
@@ -317,15 +322,18 @@ def linie_publikacji_szczegoly(p: dict) -> list[str]:
     out = linie_publikacji([p])[:1]
     nag = [x for x in (w.get("naglowki") or []) if isinstance(x, dict)]
     if nag:
-        out.append(f"Reguła „jeden H1” zmieniła {len(nag)} stron:")
+        brak = sum(1 for x in nag if x.get("akcja") == "brak_kandydata")
+        out.append(f"Reguła „jeden H1” zmieniła {len(nag) - brak} stron"
+                   + (f", na {brak} bez H1 (brak nagłówka do awansu — oznacz tytuł w treści data-sf-h1)" if brak else "")
+                   + ":")
         for x in nag:
             akcja = _AKCJE_H1.get(x.get("akcja"), x.get("akcja") or "?")
             if x.get("akcja") == "awans" and x.get("awans_z"):
                 akcja += f" z {x['awans_z']}"
             if x.get("zdegradowane"):
                 akcja += f", {x['zdegradowane']}× H1 → H2"
-            wyglad = "wygląd zachowany" if x.get("wyglad") == "zachowany" else (
-                "BEZ STYLU" if x.get("wyglad") == "bez_stylu" else str(x.get("wyglad") or "?"))
+            wyglad = {"zachowany": "wygląd zachowany", "bez_stylu": "BEZ STYLU",
+                      "nie_dotyczy": "wygląd bez zmian"}.get(x.get("wyglad"), str(x.get("wyglad") or "?"))
             h1 = str(x.get("h1") or "").strip()
             po = 0 if x.get("akcja") == "brak_kandydata" else 1
             out.append(f"  {str(x.get('sciezka') or '?'):<36} H1 {x.get('h1_przed', '?')} → {po} · {akcja} · {wyglad}"
