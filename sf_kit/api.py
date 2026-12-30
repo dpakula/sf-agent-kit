@@ -310,7 +310,7 @@ class Klient:
     def _po_wyjsciu(self, rodzaj: str, ticket_id: str, tresc: str | None, widocznosc: str, wynik) -> None:
         """Hak bramki SF-7 (E1 cień): tylko wyjścia do kontrahenta; każdy błąd = ostrzeżenie, operacja stoi."""
         if self.bramka is None or widocznosc not in ("external", "public") or not tresc:
-            self._obietnica_do_bez_zadania(widocznosc)
+            self._obietnica_do_bez_zadania(widocznosc, bez_tresci=self.bramka is not None and not tresc)
             return
         zrodlo = str(wynik.get("id") or "") if isinstance(wynik, dict) else ""
         bramka_ = self.bramka
@@ -331,7 +331,7 @@ class Klient:
             print(f"bramka obietnic (cień): analiza nie wyszła ({type(blad).__name__}: {blad}) — wpis JEST wysłany",
                   file=_sys.stderr)
 
-    def _obietnica_do_bez_zadania(self, widocznosc: str) -> None:
+    def _obietnica_do_bez_zadania(self, widocznosc: str, bez_tresci: bool = False) -> None:
         """`--obietnica-do` podane, a zadania-bramki nie będzie — mówimy dlaczego (uwaga z przeglądu 27.12: milczało)."""
         from . import bramka as _bramka
         if not _bramka.OPCJE.get("obietnica_do"):
@@ -339,6 +339,8 @@ class Klient:
         if widocznosc not in ("external", "public"):
             powod = (f"wpis jest {widocznosc or 'wewnętrzny'} — bramka obietnic działa tylko przy wiadomościach do klienta "
                      f"(`--widocznosc external`, `odpowiedz`, poczta)")
+        elif bez_tresci:
+            powod = "wiadomość nie ma treści (same pliki)"
         else:
             powod = ("bramka obietnic jest wyłączona (`sf-kit ustawienia bramka_tryb` albo env `SF_KIT_BRAMKA`; "
                      "u asystenta klienta domyślnie wyłączona)")

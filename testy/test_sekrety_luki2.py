@@ -39,7 +39,11 @@ class TestFalszyweTrafienia(unittest.TestCase):
               "Kontakt: jan@firma.pl, tel. 500600700", "hasło będzie zmienione jutro", "jan@firma.pl Jan Kowalski",
               "hasło było takie samo", "passphrase is correct", "Hasło będzie w sejfie od poniedziałku.",
               "jan@firma.pl +48 600 100 200", "biuro@firma.pl – odpowiemy", "kontakt: biuro@firma.pl: +48 600 100 200",
-              "Pisz na jan@firma.pl Tajne1x to nie hasło")
+              "Pisz na jan@firma.pl Tajne1x to nie hasło",
+              # bramka 30.12: zwykła korespondencja z klientem
+              "jan@firma.pl / anna@firma.pl", "Od jan@firma.pl: RE: oferta 12/2026", "jan@firma.pl: „Proszę o ofertę”",
+              "Token to e-mail", "Token jest 24-godzinny", "Token to 0,5 zł za sztukę", "Hasło było zmieniane wczoraj",
+              "Hasło do konta w nowym panelu będzie gotowe jutro")
 
     def test_bez_zmian(self):
         for tekst in self.ZWYKLE:

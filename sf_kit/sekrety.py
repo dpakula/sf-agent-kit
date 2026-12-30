@@ -38,7 +38,7 @@ NIE_WARTOSC = (
     "domyslne", "tymczasowe", "startowe", "osobno", "państwu", "panu", "pani", "pan", "przewodnim", "wyślę", "wysle", "wyślemy",
     "wyslemy", "prześlę", "przesle", "prześlemy", "przeslemy", "przyjdzie", "przyślę", "podam", "podamy", "poda", "ustawi",
     "ustawisz", "będzie", "bedzie", "przekażę", "przekaze", "przekażemy", "przekazemy", "4-cyfrowy", "4-cyfrowe", "6-cyfrowy", "6-cyfrowe",
-    "generated", "used", "managed", "revoked", "optional", "rotated", "shared", "needed", "only", "sent", "available", "temporary",
+    "zmieniane", "zmieniony", "gotowe", "gotowy", "generated", "used", "managed", "revoked", "optional", "rotated", "shared", "needed", "only", "sent", "available", "temporary",
     "unique", "secure", "created", "hidden", "active", "being", "your", "our",
 )
 #: Słowo z listy zwalnia tylko jako CAŁA wartość (za nim najwyżej interpunkcja, potem odstęp albo koniec): „Nowe!23x” to hasło.
@@ -46,6 +46,9 @@ _NIE_WARTOSC = r"(?!(?:" + "|".join(sorted({re.escape(s) for s in NIE_WARTOSC}, 
 #: Numer sprawy („ADVERTPR-1601”) i UUID jako wartość — to identyfikator w zdaniu, nie sekret.
 _NIE_ID = r"(?![A-Za-z]{2,12}-\d+\b)(?![0-9a-fA-F]{8}-[0-9a-fA-F]{4}-)"
 
+#: Wartość po „klucz/token to …”: co najmniej 6 znaków, z cyfrą i literą, `_` albo wielką literą w środku — nie „e-mail”, „0,5 zł”,
+#: „24-godzinny” (bramka 30.12: zwykłe zdania zatrzymywały wiadomość do klienta).
+_WYGLADA = r"(?!\d+-[a-ząćęłńóśźż]+\b)(?=\S{6})(?=\S*[A-Za-z]\S*\d|\S*\d\S*[A-Za-z]|\S*_|\S+?(?-i:[A-Z]))"
 _CZLON = r"(?-i:[a-z]+|[A-Z][a-z]*|[A-Z]+|\d{1,8}|v\d+)"
 _NIE_NAZWA = r"(?!-)(?!" + _CZLON + r"(?:[-_]+" + _CZLON + r"){2,40}(?![A-Za-z0-9_\-]))"
 
@@ -75,13 +78,13 @@ _SEKRETY = [
     # 1.3.0: „klucz to X”, „token jest X”, „klucz do API będzie X” — tylko gdy wartość WYGLĄDA na sekret (cyfra, _, znak
     # spoza liter, wielka litera w środku): „klucz to podstawa sukcesu”, „token to coś, co…” zostają
     (re.compile(r"(?i)\b((?:klucz|token)(?:\s+[^\s:=,.;]+){0,4}?\s+(?:to|jest|b[ęe]dzie|by[łl])\s+)(?![:=\[])"
-                + _NIE_ID + r"(?=\S*\d|\S*_|\S*[^\w\s.,;:!?)\]]|\S+?(?-i:[A-Z]))(\S+)"), r"\1[sekret]"),
+                + _NIE_WARTOSC + _NIE_ID + _WYGLADA + r"(\S+)"), r"\1[sekret]"),
     # 1.3.0: wartość po adresie e-mail („jan@firma.pl / X”, „jan@firma.pl:X”, „jan@firma.pl X”) — gdy wygląda na sekret;
     # „jan@firma.pl: dziękuję” zostaje
     # tylko po „/” albo „:” (nie po spacji): stopka „jan@firma.pl +48 600 100 200”, „biuro@firma.pl – odpowiemy” zostaje
     # (uwaga z przeglądu 30.12); numer telefonu („+48…”) i myślnik nie są wartością
-    (re.compile(r"(\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\s*[/:]\s*)" + _NIE_ID + r"(?![+–—-])(?!\d[\d\s-]{5,}\b)"
-                r"(?=\S*\d|\S*_|\S*[^\w\s.,;:!?)\]]|\S+?(?-i:[A-Z]))(?!\[sekret\])([^\s,;]+)"), r"\1[sekret]"),
+    (re.compile(r"(\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\s*[/:]\s*)" + _NIE_ID + r"(?![+–—-])(?!\d[\d\s-]{5,}\b)(?!\S+@\S+\.)"
+                r"(?=\S*[A-Za-z])(?=\S*\d)(?=\S{6})(?!\[sekret\])([^\s,;]+)"), r"\1[sekret]"),
     # bez dwukropka i bez „to/jest”: „Hasło X”, „PIN 4821”, „password X”, „klucz X”, „token X” — wartość maskowana tylko,
     # gdy wygląda na sekret (cyfra, _, znak spoza liter, wielka litera w środku): „hasło nie działa”, „klucz do sukcesu”
     # zostają; numer sprawy i UUID też (0.25.66, watcher c6113b36 i 95685904)
