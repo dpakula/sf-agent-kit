@@ -31,7 +31,8 @@ from sf_kit import cli, kolejka, ustawienia, worker  # noqa: E402
 from sf_kit.api import BladAPI  # noqa: E402
 from sf_kit.tozsamosc import Organizacja, Tozsamosc  # noqa: E402
 
-TERAZ = datetime(2026, 12, 29, 12, 0, tzinfo=timezone.utc)
+#: Od zegara: `nastepne`, `--sucho` i worker liczą wiek zadania od zegara (stała 29.12 wybuchała pod koniec stycznia).
+TERAZ = datetime.now(timezone.utc).replace(microsecond=0)
 
 
 def iso(dni_temu: float) -> str:

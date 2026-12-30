@@ -12,7 +12,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timezone, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -114,8 +114,8 @@ class TestKlientPocztaIWidocznosc(unittest.TestCase):
 
 class TestObietnicaDo(Baza):
     def test_termin_z_flagi(self):
-        self.assertEqual(bramka.termin_z_flagi("2027-01-05"), "2027-01-05T16:00+01:00")
-        self.assertEqual(bramka.termin_z_flagi("2027-01-05 10:30"), "2027-01-05T10:30+01:00")
+        self.assertEqual(bramka.termin_z_flagi("2027-01-05", dzis=date(2026, 12, 28)), "2027-01-05T16:00+01:00")
+        self.assertEqual(bramka.termin_z_flagi("2027-01-05 10:30", dzis=date(2026, 12, 28)), "2027-01-05T10:30+01:00")
         self.assertEqual(bramka.termin_z_flagi("jutro", dzis=date(2026, 12, 28)), "2026-12-29T16:00+01:00")
         with self.assertRaises(ValueError):
             bramka.termin_z_flagi("w przyszłym tygodniu")
@@ -182,10 +182,12 @@ class TestCliFlagi(unittest.TestCase):
         uruchom.assert_not_called()
 
     def test_dobra_data_ustawia_opcje(self):
-        kod, _, uruchom = self._wykonaj(["wpis", "S1", "--tresc", "x", "--obietnica-do", "2027-01-05"])
+        # Polecenie liczy „przeszłość” od zegara, więc data też od zegara (stała 2027-01-05 wybuchała 6.01.2027).
+        dzien = date.today() + timedelta(days=7)
+        kod, _, uruchom = self._wykonaj(["wpis", "S1", "--tresc", "x", "--obietnica-do", dzien.isoformat()])
         self.assertEqual(kod, 0)
         uruchom.assert_called_once()
-        self.assertEqual(bramka.OPCJE["obietnica_do"], "2027-01-05T16:00+01:00")
+        self.assertTrue(bramka.OPCJE["obietnica_do"].startswith(f"{dzien.isoformat()}T16:00+0"), bramka.OPCJE["obietnica_do"])
 
 
 class TestSysExitWRegulach(unittest.TestCase):
