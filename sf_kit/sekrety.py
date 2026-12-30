@@ -30,6 +30,8 @@ NIE_WARTOSC = (
     "wspólne", "wspolne", "proste", "łatwe", "latwe", "trudne", "skomplikowane", "zablokowane", "wygasłe", "wygasle", "aktualne", "nieaktualne", "potrzebne",
     "in", "on", "at", "the", "a", "an", "not", "now", "still", "set", "changed", "required", "wrong", "correct",
     "invalid", "valid", "expired", "missing", "empty", "stored", "saved", "same", "different", "weak", "strong",
+    "generated", "used", "managed", "revoked", "optional", "rotated", "shared", "needed", "only",
+    "dostępne", "dostepne", "generowane", "przechowywane", "tylko", "używane", "uzywane",
 )
 #: Słowo z listy zwalnia tylko jako CAŁA wartość (za nim najwyżej interpunkcja, potem odstęp albo koniec): „Nowe!23x” to hasło.
 _NIE_WARTOSC = r"(?!(?:" + "|".join(sorted({re.escape(s) for s in NIE_WARTOSC}, key=len, reverse=True)) + r")[.,;:!?)”\"']*(?:\s|$))"
