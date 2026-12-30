@@ -48,6 +48,13 @@
     "--zrodlo": "0.25.6"
    }
   },
+  "alert-ustawienia": {
+   "od": "0.25.79",
+   "opcje": {
+    "--adresaci": "0.25.79",
+    "--json": "0.25.79"
+   }
+  },
   "blok": {
    "od": "0.20.2",
    "opcje": {
@@ -264,6 +271,13 @@
     "--sprawa": "0.25.31",
     "--sucho": "0.25.31",
     "--tytul": "0.25.31"
+   }
+  },
+  "kb rodzaje": {
+   "od": "0.25.79",
+   "opcje": {
+    "--json": "0.25.79",
+    "--status": "0.25.79"
    }
   },
   "kimi": {
@@ -595,6 +609,15 @@
     "--json": "0.25.6"
    }
   },
+  "poczta zalacznik": {
+   "od": "0.25.79",
+   "opcje": {
+    "--do": "0.25.79",
+    "--json": "0.25.79",
+    "--osadzone": "0.25.79",
+    "--wszystkie": "0.25.79"
+   }
+  },
   "pojazdy": {
    "od": "0.25.11",
    "opcje": {
@@ -769,11 +792,23 @@
     "--rodzaj": "0.25.78"
    }
   },
+  "rozliczenia nalicz": {
+   "od": "0.25.79",
+   "opcje": {
+    "--json": "0.25.79"
+   }
+  },
   "rozliczenia pozycje": {
    "od": "0.25.78",
    "opcje": {
     "--json": "0.25.78",
     "--okres": "0.25.78"
+   }
+  },
+  "rozliczenia sprawa": {
+   "od": "0.25.79",
+   "opcje": {
+    "--json": "0.25.79"
    }
   },
   "rozliczenia status": {
@@ -790,6 +825,21 @@
     "--json": "0.25.78",
     "--tak": "0.25.78",
     "--z-pliku": "0.25.78"
+   }
+  },
+  "rozliczenia wycena": {
+   "od": "0.25.79",
+   "opcje": {
+    "--akceptacja": "0.25.79",
+    "--json": "0.25.79",
+    "--klient": "0.25.79",
+    "--kwota": "0.25.79",
+    "--netto": "0.25.79",
+    "--notatka": "0.25.79",
+    "--sucho": "0.25.79",
+    "--typ": "0.25.79",
+    "--tytul": "0.25.79",
+    "--vat": "0.25.79"
    }
   },
   "rozliczenia wystaw": {
@@ -846,6 +896,8 @@
   "sprawa": {
    "od": "0.20.2",
    "opcje": {
+    "--czekaj": "0.25.79",
+    "--historia": "0.25.79",
     "--id": "0.20.2",
     "--json": "0.20.2",
     "--kind": "0.20.2",
@@ -855,10 +907,12 @@
     "--priorytet": "0.25.78",
     "--rodzaj": "0.20.2",
     "--status": "0.20.2",
+    "--streszczenie": "0.25.79",
     "--sucho": "0.25.78",
     "--tytul": "0.25.78",
     "--wpis": "0.21.2",
-    "--wszystkie": "0.20.2"
+    "--wszystkie": "0.20.2",
+    "--zakres": "0.25.79"
    }
   },
   "sprawy": {
@@ -916,6 +970,7 @@
     "--notatka": "0.25.13",
     "--o": "0.25.13",
     "--opis": "0.25.78",
+    "--podbij-wersje": "0.25.79",
     "--potwierdzam": "0.25.13",
     "--sprawa": "0.25.13",
     "--statystyki": "0.25.12",
@@ -1153,10 +1208,15 @@
     "--bez-godzin": "0.25.6",
     "--godziny": "0.25.6",
     "--json": "0.25.78",
+    "--niezrobione": "0.25.79",
     "--notka": "0.20.2",
+    "--podzadanie": "0.25.79",
+    "--start": "0.25.79",
     "--status": "0.20.2",
+    "--stop": "0.25.79",
     "--tytul": "0.25.31",
-    "--wersja": "0.25.31"
+    "--wersja": "0.25.31",
+    "--zrobione": "0.25.79"
    }
   },
   "zalacz": {
@@ -1257,6 +1317,6 @@
    }
   }
  },
- "wersja": "0.25.78",
+ "wersja": "0.25.79",
  "baza": "0.20.2"
 }
