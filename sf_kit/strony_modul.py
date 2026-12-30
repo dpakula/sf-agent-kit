@@ -1,5 +1,6 @@
 """Moduł Stron w Kicie — `sf-kit strony …`, etap A: odczyt (ADVERTPR-1435, projekt borysa 36af4dc1).
 
+v1.2.0 (30.12.2026) - APro Agents / ireneusz-localhost · `meta --z`: nieznany klucz/kolumna = odmowa całego pliku, alias `meta.opis`
 v1.1.0 (30.12.2026) - APro Agents / ireneusz-localhost · `meta --z plik`: tytuł i opis wielu podstron z pliku (CSV/JSON)
 v1.0.0 (24.12.2026) - APro Agents / ireneusz-localhost
 
@@ -478,7 +479,20 @@ KLUCZE_STRONY = ("strona", "page_id", "id", "sciezka", "slug")
 
 
 #: Nagłówki po polsku, tak jak wpisuje je człowiek w Excelu.
-NAGLOWKI_META = {"tytuł": "tytul", "ścieżka": "sciezka", "title": "tytul", "description": "opis"}
+NAGLOWKI_META = {"tytuł": "tytul", "ścieżka": "sciezka", "title": "tytul", "description": "opis",
+                 "meta.opis": "opis"}   # `meta.opis` — tak pole nazywa odczyt strony (i paczki z niego robione)
+#: Jedyne klucze/kolumny `meta --z`. Każdy inny = odmowa CAŁEGO pliku: `tagi-lodz.json` z `meta.opis` (przed aliasem)
+#: przeszedłby po cichu z samymi tytułami, a kolumna „Tytuł dziś” obok „Tytuł nowy” to zaproszenie do pomyłki.
+KLUCZE_META = (*KLUCZE_STRONY, "tytul", "opis")
+
+
+def _klucz_meta(k) -> str:
+    n = str(k if k is not None else "").strip().lower()
+    return NAGLOWKI_META.get(n, n)
+
+
+def _opis_kluczy() -> str:
+    return " | ".join(KLUCZE_META) + " (także: " + ", ".join(NAGLOWKI_META) + ")"
 
 
 def tekst_pliku_meta(bajty: bytes, nazwa: str = "") -> tuple[str, str | None]:
@@ -515,14 +529,37 @@ def wczytaj_meta_hurtem(tekst: str, nazwa: str = "") -> list[dict]:
             dane = dane.get("strony") if isinstance(dane.get("strony"), list) else [dane]
         if not isinstance(dane, list) or not all(isinstance(x, dict) for x in dane):
             raise ZleWejscie("JSON: oczekuję listy obiektów {\"strona\", \"tytul\", \"opis\"} (albo {\"strony\": [...]}).")
-        surowe = [(i, x, True) for i, x in enumerate(dane, 1)]
+        for i, x in enumerate(dane, 1):
+            zmapowane: dict = {}
+            nieznane = [str(k) for k in x if _klucz_meta(k) not in KLUCZE_META]
+            if nieznane:
+                bledy_csv.append(f"wiersz {i}: nieznany klucz " + ", ".join(f"„{k}”" for k in nieznane)
+                                 + f" — dozwolone: {_opis_kluczy()}")
+                continue
+            for k, v in x.items():
+                n = _klucz_meta(k)
+                if n in zmapowane:
+                    bledy_csv.append(f"wiersz {i}: pole „{n}” podane dwa razy (np. `opis` i `meta.opis`)")
+                    break
+                zmapowane[n] = v
+            else:
+                surowe.append((i, zmapowane, True))
     else:
         # Separator z NAGŁÓWKA, nie z `csv.Sniffer`: ten zgaduje po treści, a w opisach są przecinki i średniki.
         naglowek = tekst.lstrip("\r\n").split("\n", 1)[0]
         separator = max(";\t,", key=naglowek.count)
         czytnik = csv.DictReader(_io.StringIO(tekst.lstrip("\r\n"), newline=""), delimiter=separator)
-        czytnik.fieldnames = [NAGLOWKI_META.get(n, n) for n in ((n or "").strip().lower() for n in (czytnik.fieldnames or []))]
+        oryginalne = list(czytnik.fieldnames or [])
+        czytnik.fieldnames = [_klucz_meta(n) for n in oryginalne]
         naglowki = czytnik.fieldnames
+        nieznane = [str(o).strip() for o, n in zip(oryginalne, naglowki) if n and n not in KLUCZE_META]
+        powtorzone = sorted({n for n in naglowki if n and naglowki.count(n) > 1})
+        if nieznane or powtorzone:
+            raise ZleWejscie("CSV, nagłówek (wiersz 1): "
+                             + (("nieznana kolumna " + ", ".join(f"„{k}”" for k in nieznane)) if nieznane else "")
+                             + ("; " if nieznane and powtorzone else "")
+                             + (("ta sama kolumna dwa razy: " + ", ".join(powtorzone)) if powtorzone else "")
+                             + f" — dozwolone: {_opis_kluczy()}. Nic nie zapisałem.")
         if not any(k in naglowki for k in KLUCZE_STRONY) or not ({"tytul", "opis"} & set(naglowki)):
             raise ZleWejscie("CSV: pierwsza linia to nagłówek z kolumną strony (strona | page_id | sciezka | slug) "
                              "i co najmniej jedną z: tytul, opis.")
@@ -530,6 +567,9 @@ def wczytaj_meta_hurtem(tekst: str, nazwa: str = "") -> list[dict]:
             if any((x or "").strip() for x in (w.pop(None, None) or [])):
                 # `Opony, felgi` bez cudzysłowu: ucięty tytuł, a reszta w opisie — zapisalibyśmy to na stronie klienta
                 bledy_csv.append(f"wiersz {nr}: więcej kolumn niż w nagłówku — pole z „{separator}” w treści weź w cudzysłów")
+                continue
+            if (w.pop("", None) or "").strip():
+                bledy_csv.append(f"wiersz {nr}: wartość w kolumnie bez nagłówka")
                 continue
             wiersz = {(k or "").strip().lower(): (v.strip() if isinstance(v, str) else v) for k, v in w.items()}
             if not any(wiersz.values()):

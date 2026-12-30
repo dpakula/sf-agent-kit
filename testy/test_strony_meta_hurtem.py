@@ -258,5 +258,43 @@ class TestBramka3012(unittest.TestCase):
             self.assertIn("Metadane z", err)
 
 
+class TestNieznaneKlucze(unittest.TestCase):
+    """Polecenie koordynatora 30.12 (eafab8a5): nieznany klucz/kolumna = odmowa całego pliku; alias `meta.opis`."""
+
+    def test_json_nieznany_klucz_odmowa_z_numerem_wiersza(self):
+        with self.assertRaises(sm.ZleWejscie) as cm:
+            sm.wczytaj_meta_hurtem('[{"page_id": "p-1", "tytul": "A"}, {"page_id": "p-2", "tytul": "B", "h1": "X"}]', "a.json")
+        self.assertIn("wiersz 2: nieznany klucz „h1”", str(cm.exception))
+        self.assertNotIn("wiersz 1", str(cm.exception))
+
+    def test_json_alias_meta_opis(self):
+        w = sm.wczytaj_meta_hurtem('{"strony": [{"page_id": "p-1", "tytul": "T", "meta.opis": "Opis z odczytu"}]}', "a.json")
+        self.assertEqual((w[0]["tytul"], w[0]["opis"]), ("T", "Opis z odczytu"))
+
+    def test_json_opis_i_meta_opis_naraz(self):
+        with self.assertRaisesRegex(sm.ZleWejscie, "„opis” podane dwa razy"):
+            sm.wczytaj_meta_hurtem('[{"page_id": "p-1", "opis": "a", "meta.opis": "b"}]', "a.json")
+
+    def test_csv_nieznana_kolumna_odmowa(self):
+        with self.assertRaises(sm.ZleWejscie) as cm:
+            sm.wczytaj_meta_hurtem("Adres;Tytuł dziś;Tytuł nowy\n/;A;B\n", "a.csv")
+        self.assertIn("nieznana kolumna „Adres”, „Tytuł dziś”, „Tytuł nowy”", str(cm.exception))
+
+    def test_csv_ta_sama_kolumna_dwa_razy(self):
+        with self.assertRaisesRegex(sm.ZleWejscie, "ta sama kolumna dwa razy: opis"):
+            sm.wczytaj_meta_hurtem("strona;opis;description\n/;a;b\n", "a.csv")
+
+    def test_csv_alias_i_pusta_kolumna_na_koncu(self):
+        w = sm.wczytaj_meta_hurtem("ścieżka;Tytuł;meta.opis;\n/oferta/;T;O;\n", "a.csv")
+        self.assertEqual((w[0]["strona"], w[0]["tytul"], w[0]["opis"]), ("/oferta/", "T", "O"))
+        with self.assertRaisesRegex(sm.ZleWejscie, "wiersz 2: wartość w kolumnie bez nagłówka"):
+            sm.wczytaj_meta_hurtem("strona;tytul;\n/oferta/;T;coś\n", "a.csv")
+
+    def test_polecenie_zero_zapisow_przy_nieznanym_kluczu(self):
+        kod, _, err, sf = _uruchom(["--z", _plik('[{"strona": "p-1", "tytul": "N", "tekst": "x"}]', ".json")])
+        self.assertEqual((kod, sf.zapisy), (1, []))
+        self.assertIn("nieznany klucz „tekst”", err)
+
+
 if __name__ == "__main__":
     unittest.main()

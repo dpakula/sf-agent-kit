@@ -2788,6 +2788,9 @@ sf-kit --org moja-org strony moj-serwis wycofaj --sprawa ABC-77 --potwierdzam   
     (`[{"strona": "/oferta/", "tytul": "…", "opis": "…"}]`).
   - `strona` to ścieżka, slug albo id. Zamiast niej może być kolumna `page_id`, `sciezka` albo `slug`.
   - Pusta komórka CSV = bez zmian. W JSON `"opis": ""` usuwa opis.
+  - Dozwolone są tylko te kolumny i klucze, plus `meta.opis` jako inna nazwa `opis` (tak nazywa pole odczyt strony),
+    `tytuł`, `ścieżka`, `title`, `description`. Każda inna kolumna CSV (np. „Tytuł dziś”, „H1”) albo klucz JSON
+    odrzuca cały plik z numerem wiersza. Plik, który zapisałby połowę zmian, nie przechodzi.
   - Plik z Excela (Windows-1250, UTF-16) też działa. Pole z separatorem w treści musi być w cudzysłowie, inaczej Kit
     odmawia. Najpierw `--sucho` i rzut oka na plan.
   - Najpierw Kit sprawdza cały plik: czy każda podstrona istnieje, czy tytuł nie jest pusty, czy nie ma powtórzeń.
