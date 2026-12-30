@@ -7280,6 +7280,39 @@ UWAGA_SZKIC_KB = ("szkic widzą dziś wszyscy członkowie Organizacji, także kl
                   "świadomie albo trzymaj poza Bazą wiedzy, dopóki SF nie ograniczy widoczności szkiców.")
 
 
+def _kb_rodzaj_poza_lista(klient, rodzaj: str | None) -> str | None:
+    """ADVERTPR-1777 #7: `--rodzaj` spoza listy Kita sprawdzany według listy z SF (`GET /knowledge/rodzaje`) — nowy rodzaj
+    w SF działa bez wydania Kita. Rodzaj znany Kitowi = bez żądania. Trasa nie odpowie = lista Kita jako zapas (uwaga na
+    stderr). Zwraca zdanie odmowy albo `None`."""
+    if not rodzaj or rodzaj in baza_wiedzy.RODZAJE:
+        return None                             # znany rodzaj (= KNOWLEDGE_KINDS z PROD): bez żądania przy każdym zapisie
+    try:
+        dozwolone = baza_wiedzy.rodzaje_do_zapisu(klient.rodzaje_kb(status="wszystkie"))
+    except BladAPI as blad:
+        print(f"(listy rodzajów z SF nie odczytałem: {blad.kod or blad} — sprawdzam według listy Kita)", file=sys.stderr)
+        dozwolone = ()
+    odmowa, uwaga = baza_wiedzy.sprawdz_rodzaj(rodzaj, dozwolone or baza_wiedzy.RODZAJE)
+    if uwaga:
+        print(f"Uwaga: {uwaga}.", file=sys.stderr)
+    return odmowa
+
+
+def polecenie_kb_rodzaje(args) -> int:
+    """ADVERTPR-1777 #7: `sf-kit kb rodzaje [--status] [--json]` — rodzaje z liczbą dokumentów czytelnych dla klucza."""
+    klient = _klient(konfiguracja.wczytaj(), args)
+    try:
+        odp = klient.rodzaje_kb(status=args.status)
+    except BladAPI as blad:
+        print(f"Nie odczytałem rodzajów Bazy wiedzy: {_powod_serwera(blad) or blad}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(nawyki.wynik_json(odp))
+        return 0
+    for linia in baza_wiedzy.linie_rodzajow(odp):
+        print(linia)
+    return 0
+
+
 def polecenie_kb_dodaj(args) -> int:
     """SF-780: `sf-kit kb dodaj <tytuł> --plik X.md [--rodzaj] [--sprawa] [--opublikuj] [--sucho]` — nowy dokument KB.
 
@@ -7295,6 +7328,10 @@ def polecenie_kb_dodaj(args) -> int:
         print(blad, file=sys.stderr)
         return 2
     klient = _klient(konf, args)
+    odmowa = _kb_rodzaj_poza_lista(klient, args.rodzaj)
+    if odmowa:
+        print(f"{odmowa}. Nic nie zapisałem.", file=sys.stderr)
+        return 2
     try:
         dubel = _kb_dokumenty_o_tytule(klient, tytul)
         if dubel:
@@ -7347,6 +7384,10 @@ def polecenie_kb_edytuj(args) -> int:
               file=sys.stderr)
         return 2
     klient = _klient(konf, args)
+    odmowa = _kb_rodzaj_poza_lista(klient, args.rodzaj)
+    if odmowa:
+        print(f"{odmowa}. Nic nie zmieniłem.", file=sys.stderr)
+        return 2
     try:
         przed = _kb_znajdz(klient, args.dokument)
         did = str(przed.get("id"))
@@ -10710,8 +10751,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     kbd = kbz_pod.add_parser("dodaj", help="nowy dokument; dokument o tym samym tytule = odmowa i podpowiedź `kb edytuj`")
     kbd.add_argument("tytul", metavar="TYTUŁ", help="tytuł dokumentu (≤ 300 znaków; porównanie bez wielkości liter)")
     kbd.add_argument("--plik", required=True, metavar="PLIK.md", help="treść w Markdown (`-` = stdin)")
-    kbd.add_argument("--rodzaj", choices=list(baza_wiedzy.RODZAJE), default=baza_wiedzy.RODZAJ_DOMYSLNY,
-                     help=f"rodzaj dokumentu (domyślnie {baza_wiedzy.RODZAJ_DOMYSLNY})")
+    kbd.add_argument("--rodzaj", default=baza_wiedzy.RODZAJ_DOMYSLNY, metavar="RODZAJ",
+                     help=f"rodzaj dokumentu z listy SF (`sf-kit kb rodzaje`; domyślnie {baza_wiedzy.RODZAJ_DOMYSLNY})")
     kbd.add_argument("--sprawa", default=None, metavar="SPRAWA",
                      help="sprawa, z której jest wiedza (numer albo link): link na końcu treści — schemat KB nie ma pola sprawy")
     kbd.add_argument("--opublikuj", action="store_true", help="od razu opublikowany (domyślnie szkic)")
@@ -10724,12 +10765,17 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     kbe.add_argument("--dopisz-na-poczatku", dest="dopisz_na_poczatku", default=None, metavar="TEKST",
                      help="jedna linia odsyłacza nad treścią (drugi raz ta sama linia = bez zmian)")
     kbe.add_argument("--tytul", default=None, metavar="TYTUŁ", help="nowy tytuł (zajęty przez inny dokument = odmowa)")
-    kbe.add_argument("--rodzaj", choices=list(baza_wiedzy.RODZAJE), default=None, help="nowy rodzaj dokumentu")
+    kbe.add_argument("--rodzaj", default=None, metavar="RODZAJ", help="nowy rodzaj dokumentu z listy SF (`sf-kit kb rodzaje`)")
     kbe.add_argument("--sprawa", default=None, metavar="SPRAWA", help="dopisz link do sprawy na końcu treści (raz)")
     kbe.add_argument("--opublikuj", action="store_true", help="opublikuj (szkic → opublikowany)")
     kbe.add_argument("--sucho", action="store_true", help="pokaż, co się zmieni — bez kopii i bez zapisu")
     kbe.add_argument("--json", action="store_true", help="wynik (id, status, zgodność po zapisie) jako JSON")
     kbe.set_defaults(funkcja=polecenie_kb_edytuj)
+    kbr = kbz_pod.add_parser("rodzaje", help="rodzaje dokumentów z SF z liczbą dokumentów czytelnych dla Twojego klucza")
+    kbr.add_argument("--status", default="published", choices=("published", "draft", "archived", "wszystkie"),
+                     help="licz dokumenty o tym statusie (domyślnie published)")
+    kbr.add_argument("--json", action="store_true")
+    kbr.set_defaults(funkcja=polecenie_kb_rodzaje)
     sz = pod.add_parser("szukaj", help="[wszyscy] szukaj w SF: dosłownie po sprawach, wpisach i Bazie wiedzy; "
                                         "--wektorowo = po znaczeniu (także ustalenia)")
     sz.add_argument("fraza", nargs="+", help="czego szukasz (słowa albo całe pytanie przy --wektorowo)")

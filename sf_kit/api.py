@@ -2220,6 +2220,11 @@ class Klient:
         """`POST /tasks/{id}/time-entries` (ADVERTPR-1436) — SF przelicza `actual_hours` z wpisów czasu."""
         return self._wywolaj("POST", f"tasks/{task_id}/time-entries", cialo=cialo)
 
+    def rodzaje_kb(self, *, status: str = "published") -> dict:
+        """`GET /knowledge/rodzaje?status=` — rodzaje dokumentów z liczbą czytelnych dla klucza (`{status, rodzaje, razem}`)."""
+        odp = self._wywolaj("GET", f"knowledge/rodzaje?status={urllib.parse.quote(status)}")
+        return odp if isinstance(odp, dict) else {}
+
     def historia_statusow(self, ticket_id: str) -> dict:
         """`GET /tickets/{id}/historia-statusow` (SF-365): odcinki statusów, zmiany, wykonawcy — z wpisów widocznych dla klucza."""
         odp = self._wywolaj("GET", f"tickets/{ticket_id}/historia-statusow")

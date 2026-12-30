@@ -1,5 +1,7 @@
 """Zapis dokumentów Bazy wiedzy — `sf-kit kb dodaj | edytuj` (SF-780).
 
+v1.1.0 (30.12.2026) - APro Agents / ireneusz-localhost · ADVERTPR-1777 #7: rodzaje z SF (`GET /knowledge/rodzaje`) —
+  `rodzaje_do_zapisu`, `sprawdz_rodzaj`, `linie_rodzajow`; `RODZAJE` zostaje zapasem, gdy trasa nie odpowie
 v1.0.1 (29.12.2026) - APro Agents / cezary-dpakula · r2, łatka z bramki 3219f11c (seweryn-watcher): kopia bez nadpisania
   (mikrosekundy, O_EXCL, 600), odsyłacz porównywany całą linią
 v1.0.0 (29.12.2026) - APro Agents / cezary-dpakula · SF-780 (uwaga k-generala przy SF-623 E0: Kit tylko czytał KB)
@@ -27,6 +29,41 @@ WZORZEC_POCZATKU_ID = re.compile(r"^[0-9a-f]{8}[0-9a-f-]*$", re.I)
 #: Te same listy co `knowledge/models.py` na PROD (`KNOWLEDGE_KINDS`, bez systemowych — tych ręcznie zakładać nie wolno).
 RODZAJE = ("brochure", "bulletin", "price_list", "faq", "objection_script", "tech_spec", "competitor_intel")
 RODZAJ_DOMYSLNY = "tech_spec"
+
+
+def rodzaje_do_zapisu(odp) -> tuple[str, ...]:
+    """Rodzaje, które wolno ZAŁOŻYĆ, z odpowiedzi `GET /knowledge/rodzaje` (`{rodzaje: [{kind, liczba, systemowy}]}`):
+    bez systemowych (`dokumentacja_strony`, `instrukcja_modulu` — zakłada je SF). Pusta/zła odpowiedź = ()."""
+    lista = odp.get("rodzaje") if isinstance(odp, dict) else None
+    return tuple(str(r["kind"]) for r in lista or [] if isinstance(r, dict) and r.get("kind") and not r.get("systemowy"))
+
+
+def sprawdz_rodzaj(rodzaj: str, dozwolone: tuple[str, ...]) -> tuple[str | None, str | None]:
+    """(odmowa, uwaga). Odmowa = `rodzaj` spoza listy SF. Uwaga = rodzaj jest na liście SF, ale Kit go nie zna.
+
+    Lista SF (`GET /knowledge/rodzaje`) niesie też rodzaje „nieznane z bazy” (np. `strona` przy starych dokumentach),
+    oznaczone jak ludzkie — z odpowiedzi nie da się ich odróżnić od nowego rodzaju dodanego w SF. Dlatego takiego rodzaju
+    Kit nie blokuje (nowy rodzaj zadziała bez wydania Kita), tylko uprzedza, że zapis może dostać 422 od SF."""
+    if not dozwolone or rodzaj in RODZAJE:
+        return None, None
+    if rodzaj not in dozwolone:
+        return f"Rodzaj „{rodzaj}” spoza listy SF — dozwolone: {', '.join(dozwolone)}. Lista: sf-kit kb rodzaje", None
+    return None, (f"rodzaj „{rodzaj}” jest w bazie SF, ale Kit go nie zna (znane: {', '.join(RODZAJE)}) — "
+                  f"jeśli SF nie przyjmuje go przy zapisie, odpowie 422")
+
+
+def linie_rodzajow(odp: dict) -> list[str]:
+    """`sf-kit kb rodzaje`: rodzaj, liczba dokumentów czytelnych dla klucza, oznaczenie systemowego."""
+    lista = [r for r in (odp or {}).get("rodzaje") or [] if isinstance(r, dict)]
+    wynik = [f"Rodzaje dokumentów Bazy wiedzy (status: {(odp or {}).get('status') or '?'}, razem "
+             f"{(odp or {}).get('razem', '?')}):"]
+    for r in lista:
+        dopisek = ("  (systemowy — zakłada SF, nie `kb dodaj`)" if r.get("systemowy") else
+                   "" if r.get("kind") in RODZAJE else "  (nieznany Kitowi — z bazy SF; zapis może dostać 422)")
+        wynik.append(f"  {str(r.get('kind')):<20} {r.get('liczba', 0):>5}{dopisek}")
+    if not lista:
+        wynik.append("  (brak)")
+    return wynik
 MAKS_TYTULU = 300
 MAKS_Q = 200                 # `q` w `GET /knowledge/documents` ma max_length=200
 STRONA = 200                 # `limit` ≤ 200

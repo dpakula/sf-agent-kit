@@ -3289,6 +3289,7 @@ sf-kit --org sf kb dodaj "FAQ: Kit a Baza wiedzy" --plik faq.md --rodzaj faq --o
 sf-kit --org sf kb edytuj 1a2b3c4d --plik slownik-v2.md                                                    # nowa treść
 sf-kit --org sf kb edytuj 5e6f7a8b --dopisz-na-poczatku "> **Słownik pojęć:** … obowiązuje słownik."      # odsyłacz
 sf-kit --org sf kb edytuj "Słownik pojęć zespołu" --opublikuj                                              # szkic → opublikowany
+sf-kit --org sf kb rodzaje --status wszystkie                                                              # rodzaje z SF + liczby
 ```
 
 - **Dubel tytułu:** serwer go NIE pilnuje (doklei przyrostek do sluga i założy drugi dokument), więc pilnuje Kit.
@@ -3298,8 +3299,13 @@ sf-kit --org sf kb edytuj "Słownik pojęć zespołu" --opublikuj               
 - **Status:** `dodaj` zakłada **szkic**; publikacja tylko jawnie: `--opublikuj` (przy `dodaj` albo `edytuj`).
   **Szkic (bez `--opublikuj`) widzą dziś wszyscy członkowie Organizacji, także klienci-członkowie** — poufne treści
   publikuj świadomie albo trzymaj poza Bazą wiedzy, dopóki SF nie ograniczy widoczności szkiców.
-- **Rodzaj:** `--rodzaj` z listy SF (`brochure`, `bulletin`, `price_list`, `faq`, `objection_script`, `tech_spec`,
-  `competitor_intel`); Kit domyślnie `tech_spec` (serwer sam dałby `brochure`).
+- **Rodzaj:** `--rodzaj` z listy SF (`sf-kit kb rodzaje` pokazuje ją z liczbą dokumentów; dziś `brochure`, `bulletin`,
+  `price_list`, `faq`, `objection_script`, `tech_spec`, `competitor_intel`). Rodzaj spoza tej listy Kit sprawdza
+  w SF przed zapisem, więc nowy rodzaj dodany w SF działa bez nowego Kita.
+  Rodzaj spoza listy = kod 2, nic nie zapisane. Rodzajów systemowych (`dokumentacja_strony`, `instrukcja_modulu`)
+  `kb dodaj` nie zakłada, robi to SF. Rodzaj, który SF ma w bazie, a Kit go nie zna, przechodzi z uwagą (jeśli SF go
+  nie przyjmuje, odpowie 422). Gdy lista z SF nie odpowie, Kit sprawdza według własnej listy. Kit domyślnie daje
+  `tech_spec` (serwer sam dałby `brochure`).
 - **`--sprawa`:** schemat dokumentu KB **nie ma pola sprawy**, więc Kit dopisuje link do sprawy (z `?org=`) na końcu
   treści: `---` i `Sprawa: [ABC-123](…)`. Drugi raz ta sama sprawa = bez zmian.
 - **`edytuj`:** dokument po pełnym id, początku id (≥ 8 znaków) albo dokładnym tytule; kilka trafień = kod 2 z listą.
