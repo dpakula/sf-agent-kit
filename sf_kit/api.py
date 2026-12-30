@@ -310,6 +310,7 @@ class Klient:
     def _po_wyjsciu(self, rodzaj: str, ticket_id: str, tresc: str | None, widocznosc: str, wynik) -> None:
         """Hak bramki SF-7 (E1 cień): tylko wyjścia do kontrahenta; każdy błąd = ostrzeżenie, operacja stoi."""
         if self.bramka is None or widocznosc not in ("external", "public") or not tresc:
+            self._obietnica_do_bez_zadania(widocznosc)
             return
         zrodlo = str(wynik.get("id") or "") if isinstance(wynik, dict) else ""
         bramka_ = self.bramka
@@ -329,6 +330,21 @@ class Klient:
             import sys as _sys
             print(f"bramka obietnic (cień): analiza nie wyszła ({type(blad).__name__}: {blad}) — wpis JEST wysłany",
                   file=_sys.stderr)
+
+    def _obietnica_do_bez_zadania(self, widocznosc: str) -> None:
+        """`--obietnica-do` podane, a zadania-bramki nie będzie — mówimy dlaczego (uwaga z przeglądu 27.12: milczało)."""
+        from . import bramka as _bramka
+        if not _bramka.OPCJE.get("obietnica_do"):
+            return
+        if widocznosc not in ("external", "public"):
+            powod = (f"wpis jest {widocznosc or 'wewnętrzny'} — bramka obietnic działa tylko przy wiadomościach do klienta "
+                     f"(`--widocznosc external`, `odpowiedz`, poczta)")
+        else:
+            powod = ("bramka obietnic jest wyłączona (`sf-kit ustawienia bramka_tryb` albo env `SF_KIT_BRAMKA`; "
+                     "u asystenta klienta domyślnie wyłączona)")
+        import sys as _sys
+        print(f"--obietnica-do: zadania-bramki nie założyłem, bo {powod}. Termin zapisz w treści albo zleć zadanie "
+              f"(`sf-kit zlec … --termin`).", file=_sys.stderr)
 
     def _zapisz_w_dzienniku(self, metoda: str, sciezka: str, cialo, kod: int | None) -> None:
         if self.dziennik is None:
