@@ -57,6 +57,25 @@ class TestTrasaNieznana(unittest.TestCase):
         self.assertEqual(b.kod, 404)
 
 
+class TestDlugiPowod(unittest.TestCase):
+    """SF-722 podwaja treść (`detail` + `komunikat`): powód, który mieścił się w limicie, dalej ma być czytelny."""
+
+    def test_powod_czytelny_tak_jak_przed_sf722(self):
+        for kod in (403, 404, 409, 503):
+            for n in (100, 230, 300, 450):
+                powod = ("Powód odmowy ze słowami, łącznie z ąęć. " * 20)[:n].strip()
+                with self.subTest(kod=kod, n=n):
+                    self.assertEqual(api._detail(api._przytnij_blad(sf722(powod, "konflikt"), kod)), powod[:400])
+
+    def test_obiekt_w_detail_i_limit(self):
+        detail = {"kod": "publikacja_w_toku", "komunikat": "x" * 300, "publication_id": "p1"}
+        t = api._przytnij_blad(sf722(detail, "publikacja_w_toku", "x" * 300), 409)
+        self.assertIsInstance(api.Klient._na_wyjatek(409, "POST", "sites/s/publish", t), api.PublikacjaWToku)
+        for tresc in ("<html>" + "y" * 900, sf722("z" * 900, "blad"), json.dumps(["a" * 900])):
+            self.assertLessEqual(len(api._przytnij_blad(tresc, 500)), api.LIMIT_TRESCI_BLEDU)
+        self.assertEqual(api._przytnij_blad(TRASA_SF722, 404), TRASA_SF722)      # krótkie ciało bez zmian
+
+
 class TestPozostaleOdczyty(unittest.TestCase):
     def test_detail_napisem(self):
         self.assertEqual(api._detail(sf722("Kolejka pełna", "niedostepne")), "Kolejka pełna")

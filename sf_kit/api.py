@@ -152,6 +152,20 @@ def _limit_tresci_bledu(kod: int | None) -> int:
     return LIMIT_TRESCI_BLEDU_422 if kod == 422 else LIMIT_TRESCI_BLEDU
 
 
+def _przytnij_blad(tresc: str, kod: int | None) -> str:
+    """Treść błędu do limitu. SF-722 powtarza powód w `komunikat`, więc ciało z powodem ~230–480 znaków przekraczało limit,
+    ucięty JSON był nieczytelny i `_detail` gubił powód odmowy. Za długie ciało najpierw traci pola dołożone przez SF-722."""
+    limit = _limit_tresci_bledu(kod)
+    if len(tresc) > limit:
+        try:
+            dane = json.loads(tresc)
+        except (ValueError, TypeError):
+            dane = None
+        if isinstance(dane, dict) and "detail" in dane and "komunikat" in dane:
+            tresc = json.dumps({k: v for k, v in dane.items() if k not in ("kod", "komunikat")}, ensure_ascii=False)
+    return tresc[:limit]
+
+
 def _brak_odpowiedzi(baza: str, metoda: str, sciezka: str, blad: BaseException) -> str:
     return (f"{baza} nie odpowiedział na {metoda} /{sciezka.lstrip('/')} ({type(blad).__name__}). "
             f"Żądanie wyszło — stan po stronie SF nieznany.")
@@ -410,7 +424,7 @@ class Klient:
             self._zapisz_w_dzienniku(metoda, sciezka, cialo, blad.code)
             tresc = ""
             try:
-                tresc = _tresc(blad)[:_limit_tresci_bledu(blad.code)]
+                tresc = _przytnij_blad(_tresc(blad), blad.code)
             except Exception:                      # noqa: BLE001 — treść błędu jest dodatkiem
                 pass
             _odswiez_wersje_z_naglowkow_jesli_sa(getattr(blad, "headers", None))
@@ -1499,7 +1513,7 @@ class Klient:
             self._zapisz_w_dzienniku(metoda, sciezka, None, blad.code)
             tresc = ""
             try:
-                tresc = blad.read().decode("utf-8", errors="replace")[:_limit_tresci_bledu(blad.code)]
+                tresc = _przytnij_blad(blad.read().decode("utf-8", errors="replace"), blad.code)
             except Exception:                      # noqa: BLE001
                 pass
             raise self._na_wyjatek(blad.code, metoda, sciezka, tresc, self.organizacja) from None
