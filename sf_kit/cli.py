@@ -2269,8 +2269,18 @@ def polecenie_nastepne(args) -> int:
     klient = _klient_bez_organizacji(konf)
     toz = _tozsamosc(klient)
     organizacje = toz.z_nadaniami
+    # ADVERTPR-1779: agent widział „1 Organizacji” i zgłaszał pustą kolejkę, choć zadania leżały w innej Organizacji —
+    # tej, w której jego klucz nie ma nadań (Kit jej nie czyta: odczyt kolejki i tak by odmówił). Mówimy to wprost.
+    bez_nadan = [o.slug for o in toz.organizacje if o not in organizacje]
     if getattr(args, "org", None):
         organizacje = [o for o in organizacje if o.pasuje(args.org)]
+        if not organizacje:
+            wskazana = toz.znajdz(args.org)
+            zdanie = (f"--org {args.org}: Twój klucz nie ma nadań w tej Organizacji — kolejki nie odczytam. "
+                      f"Nadania daje właściciel Organizacji (sprawdź: sf-kit whoami)." if wskazana else
+                      f"--org {args.org}: nie jesteś członkiem takiej Organizacji (sprawdź: sf-kit whoami).")
+            return _koniec("bez_nadan" if wskazana else "brak_organizacji", zdanie=zdanie,
+                           organizacje=[], bez_nadan=bez_nadan)
     try:
         # Zadanie kit-sf-kit-zalegle: jedna linia, nie blokuje brania (wiszące in_progress psują czujkę postoju).
         from .zalegle import PROG_DOMYSLNY_S
@@ -2321,8 +2331,12 @@ def polecenie_nastepne(args) -> int:
             return _koniec("przydzial_niewidoczny", zdanie=f"Flota przydzieliła zadanie {tylko_id}, ale nie widzę go w "
                                                            f"Twoich kolejkach — sprawdź członkostwo w jego Organizacji.")
     if not kandydaci:
+        gdzie = ", ".join(o.slug for o in organizacje) or "—"
+        pominiete_org = (f"; pominięte, bo klucz nie ma w nich nadań: {', '.join(bez_nadan)} — zadania stamtąd "
+                         f"tu nie trafią (sf-kit whoami)" if bez_nadan else "")
         return _koniec("pusta", zdanie=f"Kolejka pusta — {konf.slug} nie ma zadań w kolejce "
-                                        f"({len(organizacje)} Organizacji).")
+                                        f"({len(organizacje)} Organizacji: {gdzie}{pominiete_org}).",
+                       organizacje=[o.slug for o in organizacje], bez_nadan=bez_nadan)
     # ADVERTPR-1615: zadania z bramką startu („CZEKA NA START”) i spoza `queued` nie idą do brania.
     kandydaci, pominiete = kolejka.odsiej_bramki(kandydaci)
     for z, powod in pominiete:
