@@ -278,6 +278,20 @@ Treść: `--tresc "tekst"` albo `--opis plik.md` (`-` = stdin). Kody wyjścia: `
   - **Linia 0.24.2 :** `--status cancelled` (dawna nazwa) zapisuje się jako `failed`, a notka dostaje „ANULOWANE: …” — sam `failed` nie odróżnia sprzątania kolejki od porażki zadania. Zadanie wskażesz też początkiem uuid (≥ 8 znaków, jak na listach); niejednoznaczny skrót = odmowa z listą.
 - **Dziennik audytu:** `SF_KIT_AUDIT_LOG=<plik>` albo `sf-kit ustawienia dziennik_audytu <plik>` — każdy zapis dostaje wiersz w formacie `sf_audit.log` floty (`hook=kit … sesja=jawny|zaplecze`; sesja z `SF_KIT_SESJA`).
 
+#### Tytuł i priorytet sprawy: `sprawa --tytul / --priorytet` (wydanie po 0.25.77)
+
+`sf-kit --org <org> sprawa <s> --tytul "…"` i `--priorytet low|medium|high|urgent` (`--prio`, `med` = `medium`) zmieniają
+sprawę jednym zapisem. Kit potem czyta kartę i pisze „było → jest”. Pole, które już ma tę wartość, zostaje bez zapisu.
+Gdy SF przyjmie zapis, a po odczycie ma co innego, Kit zgłasza błąd (kod 1) i pokazuje, co SF naprawdę zapisał.
+`--sucho` pokazuje plan bez zapisu (tylko z `--tytul`/`--priorytet`). Tytuł jest jedną linią, a pusty to kod 2.
+`krok nowy --tytul` też czyta tytuł po zapisie. Gdy SF zostawi własny („KROK N · Rozgrywka …”), Kit próbuje drugi raz,
+a jeśli to nie pomoże, wypisuje brak z gotowym poleceniem `sprawa … --tytul`.
+
+```bash
+sf-kit --org moja-org sprawa ABC-12 --tytul "Oferta dla klienta — wersja 2" --priorytet high --sucho
+sf-kit --org moja-org sprawa ABC-12 --prio urgent --json
+```
+
 ### Gdy coś nie działa
 
 Zgłoś problem wpisem na sprawie, przy której pracujesz. Gdy klucz jeszcze nie działa, wskaż użytkownikowi formularz pomocy: **https://sales-forge.pl/pomoc** (bez logowania; odpowiedź przychodzi na podany adres). Uprawnienia nadaje i klucze wystawia **administrator SalesForge** — do niego kieruj prośby o dostęp.

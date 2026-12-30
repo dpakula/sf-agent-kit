@@ -3190,8 +3190,23 @@ def _uzupelnij_krok(klient, sid: str, args) -> list[str]:
     """Tytuł, tag, obserwujący, załączniki nowego kroku → lista tego, czego nie udało się dołożyć."""
     braki: list[str] = []
     if getattr(args, "tytul", None):
+        # Po 0.25.77 (zgłoszenia 26–29.12: „krok nowy --tytul nie nadaje tytułu”): po zapisie czytamy kartę; gdy SF
+        # zostawił własny tytuł („KROK CXXXVII · …”), jedna ponowna próba, a potem brak z tym, co SF naprawdę ma.
+        chciany = " ".join(str(args.tytul).split())
         try:
-            klient.zmien_sprawe(sid, {"title": args.tytul})
+            jest = None
+            for _ in range(2):
+                klient.zmien_sprawe(sid, {"title": chciany})
+                try:
+                    karta_ = _karta_bez_wpisow(klient, sid)
+                except Exception:                       # noqa: BLE001 — bez odczytu nic nie twierdzimy
+                    karta_ = None
+                jest = karta_.get("title") if isinstance(karta_, dict) else None
+                if jest is None or jest == chciany:
+                    break
+            if jest is not None and jest != chciany:
+                braki.append(f"tytuł: SF zostawił „{jest}” zamiast „{chciany}” — popraw: "
+                             f"sf-kit sprawa {sid} --tytul \"{chciany}\"")
         except BladAPI as blad:
             braki.append(f"tytuł: {blad}")
     tag = getattr(args, "tag", None)
@@ -6150,8 +6165,11 @@ def polecenie_sprawa(args) -> int:
     # z `ValueError`. Link niesie własną Organizację; jawne `--org` ma pierwszeństwo.
     if flow.sprawa_z_linku(args.sprawa) and not getattr(args, "org", None):
         args.org = flow.organizacja_z_linku(args.sprawa) or None
-    if getattr(args, "status", None) or getattr(args, "kind", None):
+    if getattr(args, "status", None) or getattr(args, "kind", None) or getattr(args, "tytul", None) is not None \
+            or getattr(args, "priorytet", None):
         return _sprawa_zmien(konf, args)
+    if getattr(args, "sucho", False):
+        return nawyki.blad(args, "--sucho działa z --tytul albo --priorytet (podgląd zmiany sprawy).", 2)
     klient = _klient(konf, args)
     if getattr(args, "wpis", None):
         return _sprawa_jeden_wpis(klient, args)
@@ -6543,8 +6561,24 @@ def polecenie_leady(args) -> int:
     return 0
 
 
+#: Pola sprawy zmieniane przez `sprawa --tytul/--priorytet` (po 0.25.77): pole SF → nazwa w komunikacie.
+_POLA_ZMIANY_SPRAWY = (("title", "tytuł"), ("priority", "priorytet"))
+
+
 def _sprawa_zmien(konf, args) -> int:
-    """SF-486 luka 4: `sprawa <s> --status X` (z regułą rozwiązywania) i `--kind X`. Zapis = Organizacja jawna."""
+    """SF-486 luka 4: `sprawa <s> --status X` (z regułą rozwiązywania) i `--kind X`. Zapis = Organizacja jawna.
+
+    Po 0.25.77 (zgłoszenia `sf-kit uwaga` 26–29.12): `--tytul` i `--priorytet` tym samym `PATCH /tickets/{id}`, z odczytem
+    po zapisie (SF bywa, że nadaje własny tytuł — wtedy błąd z tym, co naprawdę zapisał) i `--sucho`."""
+    tytul = getattr(args, "tytul", None)
+    if tytul is not None:
+        tytul = " ".join(tytul.split())               # jedna linia, jak `zadanie --tytul` (SF-779)
+        if not tytul:
+            return nawyki.blad(args, "--tytul: pusty tytuł — podaj nowy tytuł sprawy.", 2)
+    priorytet = nawyki.PRIORYTETY_SPRAWY[args.priorytet] if getattr(args, "priorytet", None) else None
+    sucho = bool(getattr(args, "sucho", False))
+    if sucho and (getattr(args, "status", None) or getattr(args, "kind", None)):
+        return nawyki.blad(args, "--sucho działa tylko z --tytul/--priorytet (status i rodzaj zmieniaj bez niego).", 2)
     klient, _ = _klient_dla_zapisu(konf, args, flow.organizacja_z_linku(args.sprawa) or "")
     zrobione: list[str] = []
     wyjscie = sys.stderr if getattr(args, "json", False) else sys.stdout
@@ -6562,6 +6596,25 @@ def _sprawa_zmien(konf, args) -> int:
                 zrobione.append(f"rodzaj sprawy: {sprawa.get('kind') or '?'} → {args.kind} (ślad na osi)")
         if args.status:
             zrobione.append(koordynacja.zmien_status(klient, sprawa, args.status, mimo_to=args.mimo_to))
+        nowe = {k: v for k, v in (("title", tytul), ("priority", priorytet)) if v is not None}
+        nazwy = dict(_POLA_ZMIANY_SPRAWY)
+        do_zmiany = {k: v for k, v in nowe.items() if sprawa.get(k) != v}
+        for k in nowe:
+            if k not in do_zmiany:
+                zrobione.append(f"{nazwy[k]} już jest „{nowe[k]}” — nic nie zmieniam")
+        if do_zmiany and sucho:
+            zrobione.append("PLAN (nic nie zmieniłem): " + "; ".join(
+                f"{nazwy[k]}: „{sprawa.get(k) or '—'}” → „{v}”" for k, v in do_zmiany.items()))
+        elif do_zmiany:
+            klient.zmien_sprawe(str(sprawa["id"]), do_zmiany)
+            po = _karta_bez_wpisow(klient, str(sprawa["id"]))
+            rozjazd = {k: po.get(k) for k, v in do_zmiany.items() if po.get(k) != v}
+            if rozjazd:
+                for z in zrobione:
+                    print(f"✓ {z}", file=wyjscie)
+                return nawyki.blad(args, "SF przyjął zmianę, ale po odczycie sprawa ma: " + "; ".join(
+                    f"{nazwy[k]} „{w or '—'}” (chciałem „{do_zmiany[k]}”)" for k, w in rozjazd.items()), 1)
+            zrobione += [f"{nazwy[k]}: „{sprawa.get(k) or '—'}” → „{v}”" for k, v in do_zmiany.items()]
     except ValueError as blad:
         for z in zrobione:
             print(f"✓ {z}", file=wyjscie)
@@ -9830,6 +9883,12 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                     help="tylko identyfikator, numer i Organizacja sprawy (do skryptów)")
     sa.add_argument("--mimo-to", action="store_true", dest="mimo_to",
                     help="rozwiąż mimo otwartych zadań / tagu blokującego (świadomie)")
+    sa.add_argument("--tytul", default=None, metavar="TEKST",
+                    help="zmień tytuł sprawy (jedna linia; odczyt po zapisie potwierdza, co SF zapisał)")
+    sa.add_argument("--priorytet", "--prio", default=None, choices=sorted(nawyki.PRIORYTETY_SPRAWY),
+                    help="zmień priorytet sprawy (med = medium)")
+    sa.add_argument("--sucho", action="store_true",
+                    help="z --tytul/--priorytet: pokaż, co bym zmienił; nic nie zapisuj")
     sa.set_defaults(funkcja=polecenie_sprawa)
     pz = pod.add_parser("przypisz", help="[koordynator] przypisani sprawy: dopnij / ustaw głównego / zdejmij "
                                          "(slug, e-mail albo id; bez kogo = odczyt)")
