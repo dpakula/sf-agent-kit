@@ -1,5 +1,6 @@
 #!/bin/bash
 # uruchamianie/wydaj.sh — wydanie SF Agent Kit: sprawdzenie zgody (decyzja w SF) → tag → push `main` + tag.
+# v1.5.0 (30.12.2026) - APro Agents / ireneusz-localhost · kontrola mapy opcji (`sf_kit.opcje_wersje --sprawdz`).
 # v1.4.0 (29.12.2026) - APro Agents / ireneusz-localhost · `--sucho`: pełna kontrola gotowości bez tagu i bez wypchnięcia.
 # v1.3.0 (29.12.2026) · ZMIANY.md zgodny z tagami (`python3 -m sf_kit.zmiany --sprawdz`).
 # v1.2.0 (27.12.2026) · cel cofnięcia z ZMIANY.md musi być tagiem na origin.
@@ -52,6 +53,16 @@ fi
 # GO kodem z WYDAWANEGO commitu (zainstalowany Kit może być starszy i nie znać --sprawdz-go)
 DRZEWO="$(mktemp -d)"; trap 'git worktree remove --force "$DRZEWO" >/dev/null 2>&1 || true' EXIT
 git worktree add -q --detach "$DRZEWO" "$SHA"
+# Mapa „polecenie/opcja → pierwsza wersja” (podpowiedź przy błędzie użycia u starszych instalacji) ma wydawaną WERSJĘ
+# i cały parser wydawanego commitu. Poprawka przed commitem wydania: python3 -m sf_kit.opcje_wersje --zapisz.
+# Commit bez modułu = Kit sprzed tej kontroli (jest od wydania po 0.25.78) — informacja, bez kontroli.
+if [ ! -f "$DRZEWO/sf_kit/opcje_wersje.py" ]; then
+    echo "mapa opcji: w ${SHA:0:7} nie ma jeszcze sf_kit/opcje_wersje.py (Kit sprzed mapy) — bez kontroli"
+elif ( cd "$DRZEWO" && PYTHONDONTWRITEBYTECODE=1 python3 -B -m sf_kit.opcje_wersje --sprawdz ); then
+    ok "mapa opcji = $WERSJA, cały parser"
+else
+    stop "mapa opcji w ${SHA:0:7} niepełna albo z inną wersją — przed commitem wydania: python3 -m sf_kit.opcje_wersje --zapisz"
+fi
 set +e
 AUTOR="$(git log -1 --format=%ae "$SHA")"
 GO="$(python3 "$DRZEWO/sf-kit" ${SF_KIT_AGENT:+--agent "$SF_KIT_AGENT"} wydania --sprawdz-go "$SHA" --autor "$AUTOR" 2>&1)"; KOD=$?

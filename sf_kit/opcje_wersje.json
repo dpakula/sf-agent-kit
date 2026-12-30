@@ -1,0 +1,1262 @@
+{
+ "polecenia": {
+  "": {
+   "od": "0.20.2",
+   "opcje": {
+    "--agent": "0.20.2",
+    "--org": "0.20.2",
+    "--version": "0.20.2"
+   }
+  },
+  "agent-dodaj": {
+   "od": "0.20.2",
+   "opcje": {
+    "--bez-proby": "0.20.2",
+    "--email": "0.20.2",
+    "--nazwa": "0.20.2",
+    "--pole": "0.20.2",
+    "--uprawnienie": "0.20.2"
+   }
+  },
+  "agent-napraw": {
+   "od": "0.20.2",
+   "opcje": {
+    "--katalog": "0.20.2",
+    "--pole": "0.20.2",
+    "--rodzaj": "0.20.2",
+    "--slug": "0.20.2"
+   }
+  },
+  "aktualizuj": {
+   "od": "0.20.2",
+   "opcje": {
+    "--check": "0.20.2",
+    "--force": "0.20.2"
+   }
+  },
+  "alert": {
+   "od": "0.25.6",
+   "opcje": {
+    "--autor": "0.25.6",
+    "--bez-wpisu": "0.25.6",
+    "--do": "0.25.6",
+    "--json": "0.25.6",
+    "--opis": "0.25.6",
+    "--priorytet": "0.25.6",
+    "--tresc": "0.25.6",
+    "--tytul": "0.25.6",
+    "--zrodlo": "0.25.6"
+   }
+  },
+  "blok": {
+   "od": "0.20.2",
+   "opcje": {
+    "--json": "0.20.2"
+   }
+  },
+  "codex": {
+   "od": "0.20.2",
+   "opcje": {
+    "--odswiez": "0.20.2",
+    "--zainstaluj": "0.20.2"
+   }
+  },
+  "czlonek": {
+   "od": "0.25.6",
+   "opcje": {
+    "--dodaj": "0.25.78",
+    "--json": "0.25.6",
+    "--rola": "0.25.78",
+    "--sprawa": "0.25.78",
+    "--sucho": "0.25.78"
+   }
+  },
+  "decyzja": {
+   "od": "0.25.78",
+   "opcje": {
+    "--json": "0.25.78",
+    "--opcja": "0.25.78",
+    "--pytanie": "0.25.78",
+    "--skutek": "0.25.78",
+    "--termin": "0.25.78",
+    "--uzasadnienie": "0.25.78",
+    "--wybrana": "0.25.78",
+    "--zadanie-do": "0.25.78"
+   }
+  },
+  "dziennik": {
+   "od": "0.25.10",
+   "opcje": {
+    "--dzis": "0.25.10",
+    "--json": "0.25.10"
+   }
+  },
+  "flota": {
+   "od": "0.20.2",
+   "opcje": {
+    "--json": "0.25.6"
+   }
+  },
+  "flota decyzje": {
+   "od": "0.25.6",
+   "opcje": {
+    "--json": "0.25.6",
+    "--oczekuje": "0.25.6"
+   }
+  },
+  "flota ja": {
+   "od": "0.25.6",
+   "opcje": {
+    "--json": "0.25.6"
+   }
+  },
+  "flota rejestr": {
+   "od": "0.20.2",
+   "opcje": {
+    "--pokaz": "0.20.2"
+   }
+  },
+  "flota rozstrzygnij": {
+   "od": "0.25.6",
+   "opcje": {
+    "--json": "0.25.6",
+    "--nie-teraz": "0.25.6",
+    "--nie_teraz": "0.25.6",
+    "--statek": "0.25.6"
+   }
+  },
+  "flota wersje": {
+   "od": "0.20.2",
+   "opcje": {
+    "--json": "0.20.2",
+    "--ponizej": "0.20.2",
+    "--poniżej": "0.20.2"
+   }
+  },
+  "flota wysiadam": {
+   "od": "0.25.6",
+   "opcje": {
+    "--json": "0.25.6"
+   }
+  },
+  "gemini": {
+   "od": "0.20.2",
+   "opcje": {
+    "--odswiez": "0.20.2",
+    "--zainstaluj": "0.20.2"
+   }
+  },
+  "heartbeat": {
+   "od": "0.20.2",
+   "opcje": {}
+  },
+  "inbox": {
+   "od": "0.20.2",
+   "opcje": {
+    "--dni": "0.20.2",
+    "--json": "0.20.2",
+    "--limit": "0.20.2",
+    "--notka": "0.20.2",
+    "--odebrane": "0.20.2",
+    "--podejrzyj": "0.20.2",
+    "--sesja": "0.20.2",
+    "--wszystkie-org": "0.20.2"
+   }
+  },
+  "init": {
+   "od": "0.20.2",
+   "opcje": {
+    "--claude": "0.20.2",
+    "--codex": "0.20.2",
+    "--gemini": "0.20.2",
+    "--kimi": "0.20.2"
+   }
+  },
+  "instaluj": {
+   "od": "0.20.2",
+   "opcje": {
+    "--commit": "0.20.2",
+    "--ref": "0.20.2"
+   }
+  },
+  "kalendarz": {
+   "od": "0.25.6",
+   "opcje": {
+    "--dni": "0.25.6",
+    "--do": "0.25.6",
+    "--json": "0.25.6",
+    "--moje": "0.25.6",
+    "--od": "0.25.6",
+    "--typy": "0.25.6",
+    "--zewnetrzne": "0.25.6"
+   }
+  },
+  "kalendarz moje-kalendarze": {
+   "od": "0.25.6",
+   "opcje": {
+    "--dodaj": "0.25.6",
+    "--json": "0.25.6",
+    "--kolor": "0.25.6",
+    "--odswiez": "0.25.6",
+    "--z-pliku": "0.25.6"
+   }
+  },
+  "kalendarz nadchodzace": {
+   "od": "0.25.6",
+   "opcje": {
+    "--dni": "0.25.6",
+    "--json": "0.25.6",
+    "--limit": "0.25.6"
+   }
+  },
+  "kalendarz subskrypcje": {
+   "od": "0.25.6",
+   "opcje": {
+    "--do": "0.25.6",
+    "--json": "0.25.6",
+    "--nowa": "0.25.6"
+   }
+  },
+  "kalendarz terminy": {
+   "od": "0.25.6",
+   "opcje": {
+    "--do": "0.25.6",
+    "--json": "0.25.6",
+    "--od": "0.25.6",
+    "--stan": "0.25.6"
+   }
+  },
+  "kalendarz wydarzenie": {
+   "od": "0.25.6",
+   "opcje": {
+    "--caly-dzien": "0.25.6",
+    "--json": "0.25.6",
+    "--koniec": "0.25.6",
+    "--miejsce": "0.25.6",
+    "--opis": "0.25.6",
+    "--start": "0.25.6",
+    "--tytul": "0.25.6"
+   }
+  },
+  "kb": {
+   "od": "0.25.31",
+   "opcje": {}
+  },
+  "kb dodaj": {
+   "od": "0.25.31",
+   "opcje": {
+    "--json": "0.25.31",
+    "--opublikuj": "0.25.31",
+    "--plik": "0.25.31",
+    "--rodzaj": "0.25.31",
+    "--sprawa": "0.25.31",
+    "--sucho": "0.25.31"
+   }
+  },
+  "kb edytuj": {
+   "od": "0.25.31",
+   "opcje": {
+    "--dopisz-na-poczatku": "0.25.31",
+    "--json": "0.25.31",
+    "--opublikuj": "0.25.31",
+    "--plik": "0.25.31",
+    "--rodzaj": "0.25.31",
+    "--sprawa": "0.25.31",
+    "--sucho": "0.25.31",
+    "--tytul": "0.25.31"
+   }
+  },
+  "kimi": {
+   "od": "0.20.2",
+   "opcje": {
+    "--odswiez": "0.20.2",
+    "--zainstaluj": "0.20.2"
+   }
+  },
+  "klucz-wystaw": {
+   "od": "0.20.2",
+   "opcje": {
+    "--bez-proby": "0.20.2",
+    "--opis": "0.20.2",
+    "--pole": "0.20.2",
+    "--uprawnienie": "0.20.2",
+    "--wlasciciel": "0.20.2",
+    "--zakres": "0.20.2"
+   }
+  },
+  "kolejka": {
+   "od": "0.20.2",
+   "opcje": {
+    "--agent-slug": "0.20.2",
+    "--do-wziecia": "0.25.78",
+    "--json": "0.25.78",
+    "--stare": "0.20.2",
+    "--status": "0.20.2"
+   }
+  },
+  "komponenty": {
+   "od": "0.25.6",
+   "opcje": {
+    "--json": "0.25.6",
+    "--rodzaj": "0.25.6",
+    "--szukaj": "0.25.6"
+   }
+  },
+  "konsola": {
+   "od": "0.20.2",
+   "opcje": {}
+  },
+  "konsola blok": {
+   "od": "0.20.2",
+   "opcje": {
+    "--bez-dedupu": "0.20.2",
+    "--bez-kroku": "0.20.2",
+    "--dedup-h": "0.20.2",
+    "--do": "0.20.2",
+    "--effort": "0.20.2",
+    "--json": "0.20.2",
+    "--krok": "0.20.2",
+    "--opcja": "0.20.2",
+    "--opis": "0.20.2",
+    "--prio": "0.20.2",
+    "--rekomendowana": "0.20.2",
+    "--rodzaj": "0.20.2",
+    "--sprawa": "0.20.2",
+    "--sprawa-org": "0.20.2",
+    "--tresc": "0.20.2",
+    "--tytul": "0.20.2",
+    "--zastepuje": "0.20.2"
+   }
+  },
+  "konsola bloki": {
+   "od": "0.20.2",
+   "opcje": {
+    "--json": "0.20.2",
+    "--limit": "0.20.2",
+    "--otwarte": "0.20.2",
+    "--rodzaj": "0.20.2",
+    "--sprawa": "0.20.2",
+    "--sprawa-org": "0.20.2",
+    "--wszystkie": "0.20.2"
+   }
+  },
+  "konsola lista": {
+   "od": "0.20.2",
+   "opcje": {
+    "--json": "0.20.2",
+    "--limit": "0.20.2",
+    "--nieodebrane": "0.20.2",
+    "--odpowiedziane": "0.20.2",
+    "--rodzaj": "0.20.2",
+    "--sort": "0.20.2",
+    "--sprawa": "0.20.2",
+    "--status": "0.20.2"
+   }
+  },
+  "konsola odpowiedzi": {
+   "od": "0.20.2",
+   "opcje": {
+    "--bez-watkow": "0.20.2",
+    "--dni": "0.20.2",
+    "--json": "0.20.2",
+    "--limit": "0.20.2",
+    "--notka": "0.20.2",
+    "--odebrane": "0.20.2",
+    "--osoba": "0.20.2"
+   }
+  },
+  "konsola pokaz": {
+   "od": "0.20.2",
+   "opcje": {
+    "--json": "0.20.2"
+   }
+  },
+  "konsola zamknij": {
+   "od": "0.20.2",
+   "opcje": {
+    "--json": "0.20.2",
+    "--odpowiedz": "0.20.2",
+    "--status": "0.20.2"
+   }
+  },
+  "kontrakt": {
+   "od": "0.20.2",
+   "opcje": {
+    "--sprawdz": "0.20.2"
+   }
+  },
+  "krok": {
+   "od": "0.20.2",
+   "opcje": {}
+  },
+  "krok nowy": {
+   "od": "0.20.2",
+   "opcje": {
+    "--json": "0.20.2",
+    "--obserwujacy": "0.20.2",
+    "--opis": "0.20.2",
+    "--tag": "0.20.2",
+    "--tresc": "0.20.2",
+    "--tytul": "0.20.2",
+    "--zalacz": "0.20.2"
+   }
+  },
+  "krok zamknij": {
+   "od": "0.20.2",
+   "opcje": {
+    "--opis": "0.20.2",
+    "--status": "0.20.2",
+    "--tresc": "0.20.2",
+    "--widocznosc": "0.20.2",
+    "--wpis": "0.20.2"
+   }
+  },
+  "kurs": {
+   "od": "0.25.30",
+   "opcje": {
+    "--json": "0.25.30",
+    "--slajdy": "0.25.30"
+   }
+  },
+  "leady": {
+   "od": "0.20.2",
+   "opcje": {
+    "--json": "0.20.2",
+    "--limit": "0.20.2",
+    "--pelne": "0.25.6",
+    "--powiadomienia": "0.25.6",
+    "--szukaj": "0.20.2",
+    "--wszystkie-org": "0.25.6"
+   }
+  },
+  "mcp": {
+   "od": "0.20.2",
+   "opcje": {}
+  },
+  "nadaj": {
+   "od": "0.20.2",
+   "opcje": {
+    "--domyslne": "0.20.2",
+    "--pokaz": "0.20.2",
+    "--pole": "0.20.2",
+    "--uprawnienie": "0.20.2"
+   }
+  },
+  "nastepne": {
+   "od": "0.23.0",
+   "opcje": {
+    "--json": "0.23.0",
+    "--mimo-to": "0.23.0",
+    "--po-end-task": "0.23.0",
+    "--sucho": "0.23.0"
+   }
+  },
+  "nowa-sprawa": {
+   "od": "0.20.2",
+   "opcje": {
+    "--json": "0.20.2",
+    "--kontekst": "0.20.2",
+    "--obserwujacy": "0.20.2",
+    "--opis": "0.20.2",
+    "--prio": "0.20.2",
+    "--priorytet": "0.20.2",
+    "--przypisz": "0.20.2",
+    "--rodzaj": "0.20.2",
+    "--szkic": "0.20.2",
+    "--tag": "0.20.2",
+    "--termin": "0.20.2",
+    "--tresc": "0.20.2",
+    "--tytul": "0.20.2",
+    "--zalacz": "0.20.2"
+   }
+  },
+  "obserwujacy": {
+   "od": "0.20.2",
+   "opcje": {
+    "--dodaj": "0.20.2",
+    "--usun": "0.20.2"
+   }
+  },
+  "odbierz": {
+   "od": "0.20.2",
+   "opcje": {
+    "--bez-godzin": "0.25.6",
+    "--godziny": "0.25.6",
+    "--hurt": "0.20.2",
+    "--notka": "0.20.2",
+    "--status": "0.20.2"
+   }
+  },
+  "odepnij": {
+   "od": "0.20.2",
+   "opcje": {}
+  },
+  "odpowiedz": {
+   "od": "0.20.2",
+   "opcje": {
+    "--adresat": "0.25.31",
+    "--bez-obietnicy": "0.25.78",
+    "--blok": "0.20.2",
+    "--mimo-sekretu": "0.25.78",
+    "--obietnica-do": "0.25.78",
+    "--opcja": "0.20.2",
+    "--opis": "0.20.2",
+    "--sucho": "0.25.31",
+    "--tresc": "0.20.2",
+    "--w-odpowiedzi": "0.20.2",
+    "--wewn": "0.20.2",
+    "--zalacz": "0.24.1"
+   }
+  },
+  "opis-sprawy": {
+   "od": "0.20.2",
+   "opcje": {
+    "--mimo-to": "0.20.2",
+    "--plik": "0.20.2"
+   }
+  },
+  "organizator": {
+   "od": "0.25.6",
+   "opcje": {
+    "--bez-opiekuna": "0.25.6",
+    "--czas-h": "0.25.6",
+    "--json": "0.25.6",
+    "--obserwujacy": "0.25.6",
+    "--opiekun": "0.25.6",
+    "--opis": "0.25.6",
+    "--sprawdz": "0.25.6",
+    "--tor": "0.25.6",
+    "--wlacz": "0.25.6",
+    "--wylacz": "0.25.6"
+   }
+  },
+  "os": {
+   "od": "0.20.2",
+   "opcje": {
+    "--json": "0.20.2",
+    "--limit": "0.20.2",
+    "--pelna": "0.20.2",
+    "--rozwin": "0.20.2",
+    "--wszystkie": "0.21.2",
+    "--zwinieta": "0.20.2"
+   }
+  },
+  "outbox": {
+   "od": "0.20.2",
+   "opcje": {
+    "--dni": "0.20.2",
+    "--zalegle": "0.20.2"
+   }
+  },
+  "plugin": {
+   "od": "0.20.2",
+   "opcje": {
+    "--odswiez": "0.20.2",
+    "--zainstaluj": "0.20.2"
+   }
+  },
+  "poczta": {
+   "od": "0.25.6",
+   "opcje": {}
+  },
+  "poczta konto": {
+   "od": "0.25.6",
+   "opcje": {
+    "--dla": "0.25.6",
+    "--haslo-z-pliku": "0.25.6",
+    "--imap-host": "0.25.6",
+    "--json": "0.25.6",
+    "--login": "0.25.6",
+    "--nazwa": "0.25.6",
+    "--organizacja-id": "0.25.6",
+    "--smtp-host": "0.25.6",
+    "--super-admin": "0.25.6",
+    "--wlasciciel": "0.25.6"
+   }
+  },
+  "poczta odpowiedz": {
+   "od": "0.25.6",
+   "opcje": {
+    "--akceptujacy": "0.25.6",
+    "--bez-obietnicy": "0.25.78",
+    "--do-akceptu": "0.25.6",
+    "--json": "0.25.6",
+    "--mimo-sekretu": "0.25.78",
+    "--na": "0.25.6",
+    "--obietnica-do": "0.25.78",
+    "--opis": "0.25.6",
+    "--sucho": "0.25.31",
+    "--wyslij": "0.25.6"
+   }
+  },
+  "poczta wiadomosci": {
+   "od": "0.25.6",
+   "opcje": {
+    "--json": "0.25.6"
+   }
+  },
+  "pojazdy": {
+   "od": "0.25.11",
+   "opcje": {
+    "--agregaty": "0.25.11",
+    "--cena-do": "0.25.11",
+    "--json": "0.25.11",
+    "--limit": "0.25.11",
+    "--model": "0.25.11",
+    "--paliwo": "0.25.11",
+    "--rocznik": "0.25.11",
+    "--salon": "0.25.11",
+    "--status": "0.25.11",
+    "--strona": "0.25.11"
+   }
+  },
+  "pomiar": {
+   "od": "0.24.0",
+   "opcje": {
+    "--do": "0.24.0",
+    "--json": "0.24.0",
+    "--od": "0.24.0",
+    "--wszystkie": "0.24.0",
+    "--zachowanie": "0.25.6",
+    "--zapisz": "0.24.0"
+   }
+  },
+  "pomiar-stron": {
+   "od": "0.24.0",
+   "opcje": {
+    "--do": "0.24.0",
+    "--json": "0.24.0",
+    "--od": "0.24.0",
+    "--wszystkie": "0.24.0",
+    "--zachowanie": "0.25.6",
+    "--zapisz": "0.24.0"
+   }
+  },
+  "pomoc": {
+   "od": "0.20.2",
+   "opcje": {
+    "--rola": "0.20.2",
+    "--tematy": "0.20.2"
+   }
+  },
+  "postac": {
+   "od": "0.20.2",
+   "opcje": {
+    "--agent-slug": "0.20.2",
+    "--do-wziecia": "0.25.78",
+    "--kolejka": "0.20.2",
+    "--kolor": "0.20.2",
+    "--krotko": "0.20.2",
+    "--kto": "0.20.2",
+    "--pelny": "0.20.2",
+    "--status": "0.20.2",
+    "--wskazniki": "0.20.2"
+   }
+  },
+  "profil": {
+   "od": "0.25.31",
+   "opcje": {
+    "--forma": "0.25.31",
+    "--jako": "0.25.31",
+    "--jezyk": "0.25.31",
+    "--json": "0.25.31",
+    "--kanal": "0.25.31",
+    "--kanaly": "0.25.31",
+    "--kto-pisze": "0.25.31",
+    "--naglowek": "0.25.31",
+    "--nazwa": "0.25.31",
+    "--notatki": "0.25.31",
+    "--party": "0.25.31",
+    "--podpis": "0.25.31",
+    "--polityka-terminow": "0.25.31",
+    "--przyklad": "0.25.31",
+    "--regula": "0.25.31",
+    "--relacja": "0.25.31",
+    "--relacja-opis": "0.25.31",
+    "--styl": "0.25.31",
+    "--sucho": "0.25.31",
+    "--ton": "0.25.31",
+    "--tryb": "0.25.31",
+    "--ustalono": "0.25.31",
+    "--usun-regule": "0.25.31",
+    "--usun-zakaz": "0.25.31",
+    "--warstwa": "0.25.31",
+    "--wylacz-zakaz": "0.25.31",
+    "--zakaz": "0.25.31",
+    "--zastap-przyklady": "0.25.31",
+    "--zastap-reguly": "0.25.31",
+    "--zastap-zakazy": "0.25.31",
+    "--zrodlo": "0.25.31",
+    "--zwrot": "0.25.31"
+   }
+  },
+  "przypisz": {
+   "od": "0.25.6",
+   "opcje": {
+    "--glowny": "0.25.6",
+    "--json": "0.25.6",
+    "--zdejmij": "0.25.6"
+   }
+  },
+  "przypnij": {
+   "od": "0.20.2",
+   "opcje": {}
+  },
+  "publikuj": {
+   "od": "0.20.2",
+   "opcje": {
+    "--zgoda": "0.20.2"
+   }
+  },
+  "raport": {
+   "od": "0.20.2",
+   "opcje": {
+    "--bez-obietnicy": "0.25.78",
+    "--mimo-sekretu": "0.25.78",
+    "--obietnica-do": "0.25.78",
+    "--styl": "0.20.2",
+    "--widocznosc": "0.20.2"
+   }
+  },
+  "readme": {
+   "od": "0.20.2",
+   "opcje": {
+    "--tresc": "0.20.2"
+   }
+  },
+  "relacje": {
+   "od": "0.20.2",
+   "opcje": {
+    "--historia": "0.20.2"
+   }
+  },
+  "rezerwacja": {
+   "od": "0.25.6",
+   "opcje": {
+    "--json": "0.25.6",
+    "--notka": "0.25.6",
+    "--odwolaj": "0.25.6",
+    "--potwierdz": "0.25.6"
+   }
+  },
+  "rezerwacje": {
+   "od": "0.25.6",
+   "opcje": {
+    "--do": "0.25.6",
+    "--json": "0.25.6",
+    "--od": "0.25.6",
+    "--status": "0.25.6",
+    "--zasob": "0.25.6"
+   }
+  },
+  "rotate": {
+   "od": "0.20.2",
+   "opcje": {}
+  },
+  "rozliczenia": {
+   "od": "0.25.78",
+   "opcje": {}
+  },
+  "rozliczenia klient": {
+   "od": "0.25.78",
+   "opcje": {
+    "--dodaj": "0.25.78",
+    "--json": "0.25.78",
+    "--nazwa": "0.25.78",
+    "--platnik-email": "0.25.78",
+    "--prepaid": "0.25.78",
+    "--ref": "0.25.78",
+    "--rodzaj": "0.25.78"
+   }
+  },
+  "rozliczenia pozycje": {
+   "od": "0.25.78",
+   "opcje": {
+    "--json": "0.25.78",
+    "--okres": "0.25.78"
+   }
+  },
+  "rozliczenia status": {
+   "od": "0.25.78",
+   "opcje": {
+    "--json": "0.25.78",
+    "--okres": "0.25.78"
+   }
+  },
+  "rozliczenia tpay": {
+   "od": "0.25.78",
+   "opcje": {
+    "--env": "0.25.78",
+    "--json": "0.25.78",
+    "--tak": "0.25.78",
+    "--z-pliku": "0.25.78"
+   }
+  },
+  "rozliczenia wystaw": {
+   "od": "0.25.78",
+   "opcje": {
+    "--json": "0.25.78"
+   }
+  },
+  "rozliczenia zestawienie": {
+   "od": "0.25.78",
+   "opcje": {
+    "--generuj": "0.25.78",
+    "--json": "0.25.78",
+    "--okres": "0.25.78",
+    "--projekt": "0.25.78",
+    "--status": "0.25.78"
+   }
+  },
+  "rozmowy": {
+   "od": "0.25.8",
+   "opcje": {
+    "--json": "0.25.8",
+    "--kanal": "0.25.8",
+    "--limit": "0.25.8",
+    "--offset": "0.25.8",
+    "--stan": "0.25.8"
+   }
+  },
+  "samokontrola": {
+   "od": "0.25.6",
+   "opcje": {
+    "--json": "0.25.6",
+    "--zglos": "0.25.6"
+   }
+  },
+  "sklep-lustro": {
+   "od": "0.24.0",
+   "opcje": {
+    "--aktywne": "0.25.29",
+    "--integracja": "0.24.0",
+    "--json": "0.24.0",
+    "--katalog": "0.25.29",
+    "--liczby": "0.25.29",
+    "--limit": "0.24.0",
+    "--odrzuty": "0.24.0",
+    "--offset": "0.25.29",
+    "--produkt": "0.25.29",
+    "--szukaj": "0.25.29",
+    "--wariant": "0.25.29",
+    "--warianty": "0.25.29",
+    "--zdarzenia": "0.24.0"
+   }
+  },
+  "sprawa": {
+   "od": "0.20.2",
+   "opcje": {
+    "--id": "0.20.2",
+    "--json": "0.20.2",
+    "--kind": "0.20.2",
+    "--mimo-to": "0.20.2",
+    "--ostatnie": "0.21.2",
+    "--prio": "0.25.78",
+    "--priorytet": "0.25.78",
+    "--rodzaj": "0.20.2",
+    "--status": "0.20.2",
+    "--sucho": "0.25.78",
+    "--tytul": "0.25.78",
+    "--wpis": "0.21.2",
+    "--wszystkie": "0.20.2"
+   }
+  },
+  "sprawy": {
+   "od": "0.20.2",
+   "opcje": {
+    "--bez-tagu-typu": "0.20.2",
+    "--json": "0.20.2",
+    "--limit": "0.20.2",
+    "--tylko-czlowieka": "0.20.2",
+    "--tylko-moje": "0.20.2",
+    "--wszystkie": "0.20.2",
+    "--wszystkie-statusy": "0.20.2"
+   }
+  },
+  "start": {
+   "od": "0.20.2",
+   "opcje": {
+    "--katalog": "0.20.2",
+    "--odswiez": "0.20.2",
+    "--wymuszam": "0.25.29"
+   }
+  },
+  "statek": {
+   "od": "0.25.6",
+   "opcje": {
+    "--fotel": "0.25.6",
+    "--json": "0.25.6",
+    "--powod": "0.25.6",
+    "--uslugowy": "0.25.6",
+    "--zapnij": "0.25.6",
+    "--zarezerwuj": "0.25.6",
+    "--zwolnij": "0.25.6"
+   }
+  },
+  "status": {
+   "od": "0.20.2",
+   "opcje": {
+    "--agent-slug": "0.20.2",
+    "--do-wziecia": "0.25.78",
+    "--kolejka": "0.20.2",
+    "--kolor": "0.20.2",
+    "--krotko": "0.20.2",
+    "--kto": "0.20.2",
+    "--pelny": "0.20.2",
+    "--status": "0.20.2",
+    "--wskazniki": "0.20.2"
+   }
+  },
+  "strony": {
+   "od": "0.25.12",
+   "opcje": {
+    "--czekaj-s": "0.25.13",
+    "--do": "0.25.12",
+    "--json": "0.25.12",
+    "--notatka": "0.25.13",
+    "--o": "0.25.13",
+    "--opis": "0.25.78",
+    "--potwierdzam": "0.25.13",
+    "--sprawa": "0.25.13",
+    "--statystyki": "0.25.12",
+    "--sucho": "0.25.13",
+    "--tytul": "0.25.78",
+    "--wersja": "0.25.13",
+    "--z": "0.25.13"
+   }
+  },
+  "szukaj": {
+   "od": "0.25.29",
+   "opcje": {
+    "--json": "0.25.29",
+    "--limit": "0.25.29",
+    "--sprawa": "0.25.29",
+    "--wektorowo": "0.25.29",
+    "--zrodla": "0.25.29"
+   }
+  },
+  "tag": {
+   "od": "0.20.2",
+   "opcje": {}
+  },
+  "tag lista": {
+   "od": "0.20.2",
+   "opcje": {
+    "--json": "0.20.2",
+    "--typ": "0.20.2"
+   }
+  },
+  "tag nadaj": {
+   "od": "0.20.2",
+   "opcje": {
+    "--typ": "0.20.2",
+    "--zamien": "0.20.2"
+   }
+  },
+  "tag pokaz": {
+   "od": "0.20.2",
+   "opcje": {
+    "--json": "0.20.2"
+   }
+  },
+  "tag zdejmij": {
+   "od": "0.20.2",
+   "opcje": {
+    "--typ": "0.20.2"
+   }
+  },
+  "tasks": {
+   "od": "0.20.2",
+   "opcje": {
+    "--json": "0.25.78",
+    "--pelne": "0.20.2",
+    "--status": "0.20.2"
+   }
+  },
+  "termin": {
+   "od": "0.25.29",
+   "opcje": {
+    "--etykieta": "0.25.29",
+    "--json": "0.25.29",
+    "--rodzaj": "0.25.29"
+   }
+  },
+  "tory": {
+   "od": "0.25.6",
+   "opcje": {
+    "--czeka-na-zaloge": "0.25.6",
+    "--czeka_na_zaloge": "0.25.6",
+    "--json": "0.25.6"
+   }
+  },
+  "tresc-wersja": {
+   "od": "0.20.2",
+   "opcje": {
+    "--zmiany": "0.20.2"
+   }
+  },
+  "tryb": {
+   "od": "0.23.0",
+   "opcje": {}
+  },
+  "tura": {
+   "od": "0.21.0",
+   "opcje": {}
+  },
+  "tura zamknij": {
+   "od": "0.21.0",
+   "opcje": {
+    "--bez-commita": "0.21.0",
+    "--bez-decyzji": "0.21.0",
+    "--bez-dziennika": "0.21.0",
+    "--decyzja": "0.21.0",
+    "--json": "0.21.0",
+    "--krok": "0.21.0",
+    "--kto": "0.21.0",
+    "--nastepny": "0.21.0",
+    "--od": "0.21.0",
+    "--opis": "0.21.0",
+    "--plik-stanu": "0.21.0",
+    "--sprawa": "0.21.0",
+    "--stan": "0.21.0",
+    "--sucho": "0.21.0",
+    "--tresc": "0.21.0",
+    "--widocznosc": "0.21.0",
+    "--wskazniki": "0.21.0"
+   }
+  },
+  "update": {
+   "od": "0.20.2",
+   "opcje": {
+    "--check": "0.20.2",
+    "--force": "0.20.2"
+   }
+  },
+  "usluga": {
+   "od": "0.20.2",
+   "opcje": {
+    "--pokaz": "0.20.2",
+    "--system": "0.20.2"
+   }
+  },
+  "ustawienia": {
+   "od": "0.20.2",
+   "opcje": {
+    "--czlowiek": "0.20.2",
+    "--historia": "0.20.2",
+    "--kanaly": "0.20.2",
+    "--osoba": "0.20.2"
+   }
+  },
+  "uwaga": {
+   "od": "0.20.2",
+   "opcje": {
+    "--bez-bledu": "0.20.2",
+    "--json": "0.20.2",
+    "--kontekst": "0.20.2",
+    "--plik": "0.20.2",
+    "--sucho": "0.20.2"
+   }
+  },
+  "whoami": {
+   "od": "0.20.2",
+   "opcje": {
+    "--json": "0.25.78"
+   }
+  },
+  "worker": {
+   "od": "0.20.2",
+   "opcje": {
+    "--interval": "0.20.2",
+    "--once": "0.20.2",
+    "--runtime": "0.20.2"
+   }
+  },
+  "wpis": {
+   "od": "0.20.2",
+   "opcje": {
+    "--adresat": "0.25.31",
+    "--bez-obietnicy": "0.25.78",
+    "--decyzja": "0.25.29",
+    "--do": "0.20.2",
+    "--json": "0.20.2",
+    "--mimo-sekretu": "0.25.78",
+    "--obietnica-do": "0.25.78",
+    "--opis": "0.20.2",
+    "--sucho": "0.25.31",
+    "--tresc": "0.20.2",
+    "--w-odpowiedzi": "0.20.2",
+    "--widocznosc": "0.20.2",
+    "--zalacz": "0.20.2"
+   }
+  },
+  "wpis-edytuj": {
+   "od": "0.20.2",
+   "opcje": {
+    "--mimo-sekretu": "0.25.78",
+    "--plik": "0.20.2",
+    "--powod": "0.20.2",
+    "--tresc": "0.20.2"
+   }
+  },
+  "wpis-wersje": {
+   "od": "0.20.2",
+   "opcje": {
+    "--json": "0.20.2",
+    "--pelne": "0.20.2"
+   }
+  },
+  "wpis-widocznosc": {
+   "od": "0.20.2",
+   "opcje": {
+    "--mimo-sekretu": "0.25.78",
+    "--powod": "0.20.2"
+   }
+  },
+  "wydania": {
+   "od": "0.25.78",
+   "opcje": {
+    "--autor": "0.25.78",
+    "--ile": "0.25.78",
+    "--json": "0.25.78",
+    "--sprawa": "0.25.78",
+    "--sprawdz-go": "0.25.78",
+    "--wersja": "0.25.78"
+   }
+  },
+  "zadania": {
+   "od": "0.22.0",
+   "opcje": {
+    "--agent-slug": "0.22.0",
+    "--json": "0.22.0",
+    "--kind": "0.25.29",
+    "--kto": "0.25.29",
+    "--limit": "0.25.29",
+    "--pelne": "0.22.0",
+    "--status": "0.22.0"
+   }
+  },
+  "zadania-org": {
+   "od": "0.25.78",
+   "opcje": {
+    "--json": "0.25.78",
+    "--kind": "0.25.78",
+    "--kto": "0.25.78",
+    "--q": "0.25.78",
+    "--sprawa": "0.25.78",
+    "--status": "0.25.78"
+   }
+  },
+  "zadanie": {
+   "od": "0.20.2",
+   "opcje": {
+    "--bez-godzin": "0.25.6",
+    "--godziny": "0.25.6",
+    "--json": "0.25.78",
+    "--notka": "0.20.2",
+    "--status": "0.20.2",
+    "--tytul": "0.25.31",
+    "--wersja": "0.25.31"
+   }
+  },
+  "zalacz": {
+   "od": "0.20.2",
+   "opcje": {
+    "--notka": "0.20.2"
+   }
+  },
+  "zalacznik": {
+   "od": "0.20.2",
+   "opcje": {
+    "--do": "0.20.2"
+   }
+  },
+  "zalegle": {
+   "od": "0.25.78",
+   "opcje": {
+    "--json": "0.25.78",
+    "--prog": "0.25.78"
+   }
+  },
+  "zapros": {
+   "od": "0.25.78",
+   "opcje": {
+    "--json": "0.25.78",
+    "--lista": "0.25.78",
+    "--ponow": "0.25.78",
+    "--rola": "0.25.78",
+    "--sprawa": "0.25.78",
+    "--sucho": "0.25.78",
+    "--wygasle": "0.25.78"
+   }
+  },
+  "zglos": {
+   "od": "0.20.2",
+   "opcje": {
+    "--json": "0.20.2",
+    "--kontekst": "0.20.2",
+    "--obserwujacy": "0.20.2",
+    "--opis": "0.20.2",
+    "--prio": "0.20.2",
+    "--priorytet": "0.20.2",
+    "--przypisz": "0.20.2",
+    "--rodzaj": "0.20.2",
+    "--szkic": "0.20.2",
+    "--tag": "0.20.2",
+    "--termin": "0.20.2",
+    "--tresc": "0.20.2",
+    "--tytul": "0.20.2",
+    "--zalacz": "0.20.2"
+   }
+  },
+  "zgody-zaloz": {
+   "od": "0.25.6",
+   "opcje": {
+    "--json": "0.25.6",
+    "--tak": "0.25.29",
+    "--z": "0.25.6",
+    "--z-narzedziami": "0.25.6"
+   }
+  },
+  "zlec": {
+   "od": "0.20.2",
+   "opcje": {
+    "--agent-slug": "0.20.2",
+    "--bez-szacunku": "0.25.6",
+    "--decyzja": "0.25.29",
+    "--do": "0.25.29",
+    "--dostarcz": "0.20.2",
+    "--json": "0.22.0",
+    "--kategoria": "0.20.2",
+    "--opcja": "0.25.29",
+    "--opis": "0.20.2",
+    "--po": "0.25.6",
+    "--priorytet": "0.20.2",
+    "--projekt": "0.20.2",
+    "--rekomendowana": "0.25.29",
+    "--rodzaj": "0.20.2",
+    "--sprawa": "0.20.2",
+    "--statek": "0.25.9",
+    "--szacunek-h": "0.25.6",
+    "--termin": "0.20.2",
+    "--tor": "0.25.6",
+    "--tresc": "0.20.2",
+    "--tryb": "0.25.6",
+    "--tytul": "0.20.2"
+   }
+  },
+  "zrodla": {
+   "od": "0.24.0",
+   "opcje": {
+    "--czesci": "0.24.0",
+    "--dni": "0.24.0",
+    "--json": "0.24.0",
+    "--provider": "0.24.0",
+    "--wszystkie": "0.24.0",
+    "--zapisz": "0.24.0"
+   }
+  }
+ },
+ "wersja": "0.25.78",
+ "baza": "0.20.2"
+}

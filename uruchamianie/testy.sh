@@ -3,6 +3,7 @@
 #
 # v1.0.0 (24.12.2026) - APro Agents / ireneusz-localhost · ADVERTPR-1435 (GO Agaty na 5ecda438 pkt 1)
 # v1.0.1 (24.12.2026) - podkładka zapisuje tylko `$1 $2` (przegląd seweryna-sklep, bramka 0.25.17)
+# v1.1.0 (30.12.2026) - SF_KIT_MAPA_OPCJI=0: podpowiedź „od której wersji” przy błędzie użycia nie sięga do sieci
 #
 # Po co: bramki Kita stawały, bo tryb automatyczny sesji wstrzymywał „pełny bieg z podkładką i tymczasowym HOME”
 # składany ręcznie za każdym razem inaczej (24.12: 0.25.15 i 0.25.16 u seweryna-sklep). Jedno stałe polecenie da się
@@ -16,7 +17,7 @@
 # Co robi (i niczego więcej):
 #   1. sprawdza, że to drzewo Kita (sf_kit/__init__.py, testy/);
 #   2. usuwa __pycache__ w sf_kit/ i testy/ (tylko tam);
-#   3. środowisko testów: SF_KIT_BEZ_PEKU=1, PYTHONDONTWRITEBYTECODE=1, BEZ klucza i haków (SF_KIT_KEY,
+#   3. środowisko testów: SF_KIT_BEZ_PEKU=1, PYTHONDONTWRITEBYTECODE=1, SF_KIT_MAPA_OPCJI=0 (błąd użycia bez sieci), BEZ klucza i haków (SF_KIT_KEY,
 #      SF_KIT_DZIENNIK_HAK, SF_KIT_DZIENNIK_CZYTNIK, SF_API_KEY usunięte), HOME i XDG_* w katalogu tymczasowym
 #      (prawdziwe ~/.config/sf-kit nietknięte), na początku PATH podkładka `security`, która ZAPISUJE próbę i odmawia;
 #   4. `python3 -m sf_kit.pakiet --sprawdz` (tylko odczyt) i `python3 -B -m unittest discover -s testy </dev/null`;
@@ -61,7 +62,7 @@ chmod 755 "$TMP/bin/security"
 
 uruchom() {
   env -u SF_KIT_KEY -u SF_API_KEY -u SF_KIT_DZIENNIK_HAK -u SF_KIT_DZIENNIK_CZYTNIK -u SF_KIT_AGENT \
-      SF_KIT_BEZ_PEKU=1 PYTHONDONTWRITEBYTECODE=1 SF_KIT_TESTY_PROBY="$PROBY" \
+      SF_KIT_BEZ_PEKU=1 PYTHONDONTWRITEBYTECODE=1 SF_KIT_MAPA_OPCJI=0 SF_KIT_TESTY_PROBY="$PROBY" \
       HOME="$TMP/home" XDG_CONFIG_HOME="$TMP/config" XDG_DATA_HOME="$TMP/data" XDG_STATE_HOME="$TMP/state" \
       XDG_CACHE_HOME="$TMP/cache" PATH="$TMP/bin:$PATH" "$@" </dev/null
 }

@@ -1442,6 +1442,15 @@ sf-kit inbox --odebrane 8ad50191 --odebrane 3f2c11aa      # obie wiadomości pot
 sf-kit --org moja-org --org inna-org tasks                # kod 2: „--org podane dwa razy z różnymi wartościami…”
 ```
 
+#### Nieznana opcja albo polecenie: „jest w Kicie od X, masz Y” (wydanie po 0.25.78)
+
+Gdy instrukcja jest pisana pod nowszego Kita niż Twój, błąd użycia (kod 2) ma dopisane jedno zdanie. Na przykład
+`` `--opcja` w `sf-kit kolejka` jest w Kicie od 0.25.80, masz 0.25.79 — `sf-kit update` ``. Inne warianty: „nie należy
+do `sf-kit kolejka` — ma ją: `sprawa`” (opcja innego polecenia) oraz „nie ma w żadnym wydanym Kicie (najnowszy: X)”
+(literówka albo opcja jeszcze niewydana). Nic nie zostało wykonane. Zrób `sf-kit update`, popraw polecenie albo zapytaj
+autora instrukcji. Kit sprawdza to w mapie najnowszego wydania (pamięć na dobę, limit 3 s, bez żadnych danych). Bez
+sieci korzysta z mapy własnej paczki. `SF_KIT_MAPA_OPCJI=0` wyłącza podpowiedź.
+
 #### `sf-kit inbox` — moje wiadomości (v0.5.1)
 
 ```bash

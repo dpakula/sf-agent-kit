@@ -9164,10 +9164,31 @@ class _ParserKita(argparse.ArgumentParser):
         self.register("action", "store", _JednaWartosc)
 
     def error(self, message):
+        # Po 0.25.78: polecenie/opcja z nowszego Kita (albo spoza wydań) — jedno zdanie, od której wersji jest.
+        podpowiedz = _podpowiedz_wersji(self, message)
+        if podpowiedz:
+            message = f"{message}\n{podpowiedz}"
         # `--json` = zawsze JSON: błąd użycia też ma kształt `{"ok": false, …}` na stdout (komunikat dalej na stderr).
         if WYNIK_JSON["aktywny"]:
             _wypisz_blad_json(2, f"{self.prog}: {message}")
         super().error(message)
+
+
+#: Po 0.25.78: argv i główny parser bieżącego wywołania — podpowiedź „od której wersji” potrzebuje całego polecenia,
+#: a `error` woła ten (pod)parser, który akurat odmówił.
+WYWOLANIE: dict = {"argv": None, "parser": None}
+
+
+def _podpowiedz_wersji(parser, komunikat: str) -> str | None:
+    """Zdanie z `opcje_wersje.podpowiedz` albo None. Każdy wyjątek = brak podpowiedzi: błąd użycia zostaje taki jak był."""
+    try:
+        from . import opcje_wersje
+        glowny = WYWOLANIE.get("parser") or parser
+        argv = WYWOLANIE.get("argv")
+        return opcje_wersje.podpowiedz(sys.argv[1:] if argv is None else argv, komunikat,
+                                       opcje_wersje.drzewo(glowny), WERSJA)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 # ── `--json` = zawsze JSON na stdout (po 0.25.77) ─────────────────────────────────────────────────────────────────
@@ -10826,6 +10847,7 @@ def _straznik_polecenia(polecenie: str, po_s: float):
 
 
 def _wykonaj(parser: argparse.ArgumentParser, argv: list[str] | None) -> int:
+    WYWOLANIE["argv"], WYWOLANIE["parser"] = (list(argv) if argv is not None else None), parser
     WYNIK_JSON["aktywny"] = "--json" in (argv if argv is not None else sys.argv[1:])
     try:
         return _wykonaj_po_parsowaniu(parser, argv)
