@@ -2959,7 +2959,20 @@ def polecenie_outbox(args) -> int:
 POZIOMY_PO_FAKCIE = ("konsola", "team")
 
 
-def _id_na_osi(klient: Klient, sprawa_id: str, entry_id: str, *, stron: int = 5) -> tuple[str, str]:
+def _pelne_id_wpisu(klient: Klient, sprawa_id: str, wskazanie: str) -> str:
+    """Pełne id wpisu: pełny uuid bez zmian; skrót (≥ `wpisy.MIN_SKROT`) — z dziennika sprawy czytanego stronami.
+    Skrót, którego dziennik nie zna (np. id wiersza osi albo bloku), zostaje — dopasuje go równość na osi."""
+    from . import wpisy
+    w = (wskazanie or "").strip().lower()
+    if wpisy._UUID.match(w) or len(w.replace("-", "")) < wpisy.MIN_SKROT:
+        return wskazanie
+    try:
+        return wpisy.znajdz_wpis(klient, sprawa_id, w)[0]
+    except wpisy.BrakWpisu:
+        return wskazanie
+
+
+def _id_na_osi(klient: Klient, sprawa_id: str, entry_id: str, *, stron: int = 50) -> tuple[str, str]:
     """(id wiersza osi, obecny poziom) dla wpisu sprawy — PATCH widoczności zna tylko id OSI.
 
     Dopasowanie RÓWNOŚCIĄ `native_entry_id` (pitfall 22.10: dopasowanie po prefiksie trafiało obok).
@@ -2968,8 +2981,13 @@ def _id_na_osi(klient: Klient, sprawa_id: str, entry_id: str, *, stron: int = 5)
     return str(e.get("id")), str(e.get("visibility") or "?")
 
 
-def _wiersz_osi(klient: Klient, sprawa_id: str, entry_id: str, *, stron: int = 5) -> dict:
-    """Wiersz osi wpisu (po `native_entry_id` albo id osi, równością) — `ValueError`, gdy go nie ma."""
+def _wiersz_osi(klient: Klient, sprawa_id: str, entry_id: str, *, stron: int = 50) -> dict:
+    """Wiersz osi wpisu (po `native_entry_id` albo id osi, równością) — `ValueError`, gdy go nie ma.
+
+    ADVERTPR-1815: skrót (np. 8 znaków z `[15deb91b]` w karcie) rozwijamy najpierw przez DZIENNIK sprawy do pełnego id
+    wpisu — dotąd równość z pełnym id nie trafiała nigdy i `wpis-widocznosc … 15deb91b` mówił „wpisu nie ma na osi”.
+    Oś przeglądamy dalej niż 5 stron (długie sprawy: ADVERTPR-1601 ma ~3000 wpisów)."""
+    entry_id = _pelne_id_wpisu(klient, sprawa_id, entry_id)
     kursor = ""
     for _ in range(stron):
         strona = klient.os_obiektu("ticket", sprawa_id, pelna=True, limit=100, kursor=kursor)
@@ -3011,6 +3029,27 @@ def _forma_wpisu_odslanianego(klient: Klient, sprawa_id: str, args):
 
 #: Nazwy poziomu z Kita → nazwa, którą oddaje SF (`external` = wpis dla klienta = `public`).
 _POZIOM_W_SF = {"external": "public"}
+
+
+def niezgodnosc_z_klientem(prosba: str, odpowiedz) -> str | None:
+    """ADVERTPR-1815: rozjazd poziomu, który zmienia to, czy KLIENT widzi wpis — błąd (kod 3), nie ostrzeżenie.
+
+    Prośba o `external`, a SF zapisał poziom niepubliczny (klient nie zobaczy listy, a Kit mówił „Wpis dodany”), albo
+    odwrotnie: wpis wewnętrzny zapisany jako publiczny (wyciek). Inne różnice (np. `internal` → `konsola` konta floty
+    u klienta, SF-449 cz. 5) zostają ostrzeżeniem `rozjazd_poziomu` — klient i tak wpisu nie widzi."""
+    zapisany = (odpowiedz or {}).get("visibility") if isinstance(odpowiedz, dict) else None
+    if not zapisany:
+        return None
+    chcial_publicznie = _POZIOM_W_SF.get(prosba, prosba) == "public"
+    jest_publicznie = zapisany in ("public", "external")
+    if chcial_publicznie == jest_publicznie:
+        return None
+    ident = (odpowiedz or {}).get("id") or "?"
+    if chcial_publicznie:
+        return (f"SF zapisał wpis {ident} jako „{zapisany}”, nie publiczny — KLIENT GO NIE WIDZI. Wpis jest na sprawie. "
+                f"Popraw: sf-kit wpis-widocznosc <sprawa> {ident} public (albo usuń i wyślij ponownie).")
+    return (f"SF zapisał wpis {ident} jako PUBLICZNY, choć prosiłeś o „{prosba}” — widzi go klient. "
+            f"Ukryj od razu: sf-kit wpis-widocznosc <sprawa> {ident} internal.")
 
 
 def rozjazd_poziomu(prosba: str, odpowiedz) -> str | None:
@@ -4847,11 +4886,17 @@ def polecenie_wpis(args) -> int:
     if isinstance(wynik, dict) and wynik.get("id"):
         print(f"id wpisu: {wynik['id']}", file=sys.stderr)
     kod_plikow = _pokaz_dolaczone(klient, wynik, args.zalacz, asystent.numer_sprawy(sprawa) or args.sprawa)
-    if not args.zalacz:
-        # SF-551: wpis JEST zapisany — rozjazd poziomu to ostrzeżenie, nie porażka (kod 0), ale powiedziany wprost.
-        rozjazd = rozjazd_poziomu(args.widocznosc, wynik)
-        if rozjazd:
+    niezgodnosc = None
+    if not (args.zalacz and args.widocznosc in POZIOMY_PO_FAKCIE):   # te wyrównuje i opisuje `_wyrownaj_widocznosc`
+        # ADVERTPR-1815: także wpis z plikami — sukces z ODPOWIEDZI SF, nie z argumentu.
+        niezgodnosc = niezgodnosc_z_klientem(args.widocznosc, wynik)
+        rozjazd = None if niezgodnosc else rozjazd_poziomu(args.widocznosc, wynik)
+        if niezgodnosc:
+            print(f"✗ {niezgodnosc}", file=sys.stderr)
+        elif rozjazd:
+            # SF-551: wpis JEST zapisany — rozjazd, którego klient nie odczuje, to ostrzeżenie (kod 0), ale wprost.
             print(f"UWAGA: {rozjazd}", file=sys.stderr)
+    kod_wpisu = max(kod_plikow, 3 if niezgodnosc else 0)
     if getattr(args, "decyzja", False):
         _decyzja_z_wpisu(klient, sprawa, sprawa_id, (wynik or {}).get("id") if isinstance(wynik, dict) else None,
                          decyzje.tytul_decyzji(tresc) or "Decyzja", tresc)
@@ -4863,18 +4908,21 @@ def polecenie_wpis(args) -> int:
             _wyslij_wiadomosci(klient, adresaci, tresc or "(wpis z załącznikami)")
         print(nawyki.wynik_json({"wpis_id": (wynik or {}).get("id") if isinstance(wynik, dict) else None,
                                  "sprawa_id": sprawa_id, "numer": asystent.numer_sprawy(sprawa),
+                                 "widocznosc": (wynik or {}).get("visibility") if isinstance(wynik, dict) else None,
+                                 **({"niezgodnosc": niezgodnosc} if niezgodnosc else {}),
                                  **({"dolaczone": wynik["dolaczone"]} if isinstance(wynik, dict)
                                     and "dolaczone" in wynik else {})}))
-        return kod_plikow
+        return kod_wpisu
 
     if adresaci:
         # Wpis JEST zapisany — wiadomość jest dodatkiem. Porażka wysyłki nie ma prawa
         # przedstawić zapisanego wpisu jako nieudanego.
         _wyslij_wiadomosci(klient, adresaci, tresc or "(wpis z załącznikami)")
 
-    _pokaz_sprawe(konf, sprawa_id, asystent.numer_sprawy(sprawa), org=_org_sprawy(sprawa, klient),
-                  co_dalej="Wpis dodany." if not kod_plikow else "Wpis dodany, ale BEZ części plików (wyżej).")
-    return kod_plikow
+    co_dalej = ("Wpis JEST na sprawie, ale z INNĄ widocznością niż prosiłeś (wyżej) — popraw ją." if niezgodnosc
+                else "Wpis dodany." if not kod_plikow else "Wpis dodany, ale BEZ części plików (wyżej).")
+    _pokaz_sprawe(konf, sprawa_id, asystent.numer_sprawy(sprawa), org=_org_sprawy(sprawa, klient), co_dalej=co_dalej)
+    return kod_wpisu
 
 
 def _pokaz_dolaczone(klient, wynik, pliki, sprawa: str) -> int:

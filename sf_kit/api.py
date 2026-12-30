@@ -1459,11 +1459,15 @@ class Klient:
         wyniki = []
         for i, paczka in enumerate(paczki, start=1):
             dopisek = f" ({i}/{len(paczki)})" if len(paczki) > 1 else ""
-            cialo, typ = multipart.zloz(
-                {"content": (tresc or "") + dopisek, "entry_type": rodzaj,
-                 "is_internal": "true" if widocznosc == "internal" else "false"},
-                paczka,
-            )
+            pola = {"content": (tresc or "") + dopisek, "entry_type": rodzaj,
+                    "is_internal": "true" if widocznosc == "internal" else "false"}
+            if widocznosc == "external":
+                # ADVERTPR-1815: notatka (`note`) z samym `is_internal=false` zostaje w SF WEWNĘTRZNA (`add_entry`:
+                # „note zostaje przy internal niezależnie od wartości”), a u klienta wpis floty dostaje `konsola`.
+                # Kłódka `widocznosc=publiczna` (SF-231 r4) ma pierwszeństwo przed `is_internal` — to jedyne pole
+                # tej trasy, które mówi „publiczny” także notatce. Starsze SF nieznane pole formularza pomija.
+                pola["widocznosc"] = "publiczna"
+            cialo, typ = multipart.zloz(pola, paczka)
             try:
                 wyniki.append(self._wywolaj_surowo(
                     "POST", f"tickets/{ticket_id}/entries/with-attachments",
