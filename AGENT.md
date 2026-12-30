@@ -2901,8 +2901,8 @@ sf-kit --org moja-org strony moj-serwis manifest-aktywuj <manifest_id> --sprawa 
 | akcja | przykład pliku | uwagi |
 |---|---|---|
 | `zgody-ui` | `{"tryb": "modal", "odmowa": "tylko_niezbedne", "akcent": "rownorzedne"}` | `tryb`: `pasek` albo `modal`. `odmowa`: `domyslna`, `odrzuc_wszystkie` albo `tylko_niezbedne`. `akcent`: `rownorzedne` albo `akceptacja`. Oprócz tego `baner` (`dzis`, `A`–`D`), `znacznik_pozycja`, `telefon_przyciski`, `kolor_akcentu`, `kolor_napisu` (`auto`, `bialy`, `ciemny`), `dokumenty` (≤ 5 × `{"nazwa", "url"}`) |
-| `zgody-teksty` | `{"teksty": {"pl": {"wstep": "Używamy plików cookie…"}}, "ponow_pytanie": false}` | Języki: `pl` i `en`. Klucze: `tytul`, `wstep`, `polityka`, `ustawienia`, `wszystkie`, `zapisz`, `odrzuc`, `niezbedne` i inne z listy widgetu. Teksty są scalane per klucz, a `""` albo `null` przywraca tekst domyślny. `ponow_pytanie: true` sprawia, że odwiedzający zdecydują od nowa |
-| `zgody-kategorie` | `{"kategorie": [{"id": "analityka", "nazwa": {"pl": "Analityka"}, "opis": {"pl": "…"}}], "ponow_pytanie": false}` | Plik podaje **całą** listę (≤ 3), w kolejności z banera. Nowa kategoria zawsze wymusza ponowne pytanie |
+| `zgody-teksty` | `{"teksty": {"pl": {"wstep": "Używamy plików cookie…"}}, "ponow_pytanie": false}` | Języki: `pl` i `en`. Klucze: `tytul`, `wstep`, `polityka`, `ustawienia`, `wszystkie`, `zapisz`, `odrzuc`, `niezbedne` i inne z listy widgetu. Teksty są scalane per klucz, a `""` albo `null` przywraca tekst domyślny. `ponow_pytanie: true` sprawia, że odwiedzający zdecydują od nowa, a stare zgody przestają działać od razu (temat „Zgody: wersja tekstu”) |
+| `zgody-kategorie` | `{"kategorie": [{"id": "analityka", "nazwa": {"pl": "Analityka"}, "opis": {"pl": "…"}}], "ponow_pytanie": false}` | Plik podaje **całą** listę (≤ 3), w kolejności z banera. Nowa kategoria zawsze wymusza ponowne pytanie (nowa wersja tekstu, temat „Zgody: wersja tekstu”) |
 | `zgody-narzedzia` | `{"gtm": "GTM-ABC123", "meta_piksele": ["288448299048107"], "google_ads": ["AW-123456789"]}` | `""` albo `[]` usuwa. Wzorce: `GTM-…`, `AW-…`, piksel Meta to same cyfry. Identyfikator spoza wzorca daje 422 z nazwą pola. Do tego `openai_piksel`, `rejestr`, `polityka` |
 | `analityka` | `{"pomiar_wlasny": true, "meta_pixel_id": "288448299048107"}` | Pola: `meta_pixel_id`, `ads`, `tryb_zgody` (`za_zgoda`), `capi_wlaczony`, `meta_tryb_testowy`, `meta_test_event_code`, `pomiar_wlasny`. `""` albo `null` przy identyfikatorze usuwa go. `tryb_zgody: zawsze` ustawia tylko człowiek w panelu |
 | `nawigacja` | `{"menu": [{"etykieta": "Blog", "href": "/blog/"}]}` albo `{"nawigacja": {…}}` | Kształt jak w `strony <serwis> nawigacja --json` (pole `nawigacja`). Wersję bazową manifestu Kit dokłada sam |
@@ -2910,6 +2910,40 @@ sf-kit --org moja-org strony moj-serwis manifest-aktywuj <manifest_id> --sprawa 
 `zgody-consent-mode podstawowy`, `manifest-import [--notatka "…"]` i `manifest-aktywuj <manifest_id>` nie biorą pliku.
 Identyfikator wersji manifestu podaje `strony <serwis> manifest --json` (pole `manifest_id`) i każdy wpis Kita po
 zmianie nawigacji albo manifestu (polecenie cofnięcia).
+
+#### Zgody: wersja tekstu i ponowne pytanie („Zapytaj ponownie”)
+
+Każda decyzja odwiedzającego w oknie zgód zapisuje się z **wersją tekstu zgód** serwisu. Obowiązującą wersję podaje
+`GET /api/v1/public/zgody/{serwis}` w polu `wersja_tekstu` (format `RRRR-MM.n`). Bieżącą wersję widać w odczycie:
+
+```bash
+sf-kit --org moja-org strony moj-serwis zgody --json        # konfiguracja.wersja_tekstu
+```
+
+**Kiedy wersja rośnie** (SF podnosi ją sam, w górę, nigdy wstecz):
+- `zgody-teksty` albo `zgody-kategorie` z `"ponow_pytanie": true` („Zapytaj ponownie”);
+- `zgody-kategorie`, który **dokłada kategorię**, której dotąd nie było (stara zgoda jej nie obejmowała), także bez `ponow_pytanie`;
+- pierwsza konfiguracja serwisu (bez wcześniejszej wersji; niczyich zgód to nie unieważnia).
+
+Zmiana opisu kategorii, usunięcie kategorii, wygląd okna (`zgody-ui`), tryb i narzędzia wersji **nie** ruszają.
+Panel SF pokazuje wersję tylko do odczytu, a podbija ją wyłącznie API, czyli Kit.
+
+**Co się dzieje po podbiciu:**
+- Dotychczasowe zgody przestają działać **od razu**, bez okna przejściowego. Każdy odwiedzający zobaczy okno zgód ponownie.
+- Serwis, który czyta `wersja_tekstu` z `GET /api/v1/public/zgody/{serwis}`, sam przyjmie nową wersję. Gdy dostanie
+  w ciasteczku wersję, której nie zna, dociąga konfigurację (najwyżej raz na minutę).
+- Serwis ze **starą integracją** (wersja wpisana na stałe w jego kodzie) musi ją zmienić **w tej samej chwili**. Inaczej
+  odrzuca nowe zgody, a z nimi zdarzenia zależne od zgody (np. CAPI, gclid). Przed podbiciem ustal z opiekunem serwisu,
+  kto i kiedy zmienia tę stałą.
+- Cofnięcie pliku (`--z` z pliku „cofnij”) przywraca teksty i kategorie, ale **nie** stare zgody ani starszą wersję.
+
+**Co robi Kit:** przy `zgody-teksty` / `zgody-kategorie`, które podbiją wersję, Kit przed zapisem drukuje ostrzeżenie
+z obecną wersją i powodem (także w `--sucho`). Po zapisie pokazuje wersję „przed → po”, a we wpisie na sprawie zostawia
+to samo ostrzeżenie. Podbicie to decyzja właściciela serwisu, więc najpierw `--sucho`, potem akcept na sprawie:
+
+```bash
+sf-kit --org moja-org strony moj-serwis zgody-teksty --z teksty.json --sprawa ABC-77 --sucho
+```
 
 Kody wyjścia zapisu:
 - 0: zrobione (wydanie `gotowa`, zaplanowane albo wycofane);

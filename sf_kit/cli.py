@@ -8191,6 +8191,9 @@ def _strony_ustawienia(klient, org, s: dict, akcja: str, args, sprawa: dict) -> 
     manifestowa = akcja in ("manifest-import", "manifest-aktywuj")
     if manifestowa:
         print(f"  jeden H1 teraz: {sm.stan_jeden_h1(przed.get('strona'))[1]}")
+    podbicie = sm.podbicie_wersji(akcja, cialo, przed)       # SF-781: podbicie wersji zgód = stare zgody nieważne od razu
+    if podbicie:
+        print(f"⚠ {sm.zdanie_podbicia(podbicie)}", file=sys.stderr)
     if getattr(args, "sucho", False):
         if akcja == "manifest-import":
             # SF nie ma importu na sucho: nowy manifest (i stan reguł z repo szablonu) widać dopiero po imporcie.
@@ -8222,6 +8225,10 @@ def _strony_ustawienia(klient, org, s: dict, akcja: str, args, sprawa: dict) -> 
         return 1
     po = klient.odczyt_serwisu(sid, trasa_przed) or {}
     print(f"✓ Zapisane. Po zmianie: {json.dumps(po, ensure_ascii=False, default=str)[:300]}")
+    wersja_po = ((po.get("konfiguracja") or {}) if isinstance(po.get("konfiguracja"), dict) else {}).get("wersja_tekstu")
+    if podbicie:
+        print(f"  Wersja tekstu zgód: {podbicie[1]} → {wersja_po or '? (odczyt jej nie podał)'}"
+              + (" — SF jej NIE podbił" if wersja_po == podbicie[1] else ""))
     if manifestowa:
         stan_po, zdanie_po = sm.stan_jeden_h1(po.get("strona"))
         print(f"  jeden H1 po zmianie: {zdanie_po}" + (" — popraw manifest w repo szablonu i zaimportuj ponownie"
@@ -8231,6 +8238,9 @@ def _strony_ustawienia(klient, org, s: dict, akcja: str, args, sprawa: dict) -> 
     print(f"Jak cofnąć: {cofniecie}")
     tresc = sm.tresc_sladu_ustawien(akcja=akcja, serwis=s, org=org.slug, cialo=cialo, zapytanie=zapytanie,
                                     plik_przed=str(plik_przed), cofniecie=cofniecie, kiedy_dziala=kiedy)
+    if podbicie:
+        tresc += (f"\n\n**⚠ Wersja tekstu zgód: {podbicie[1]} → {wersja_po or '?'}** — {sm.zdanie_podbicia(podbicie)} "
+                  "Cofnięcie pliku nie przywraca starych zgód.")
     try:
         klient.wpis(str(sprawa["id"]), tresc)
         print(f"✓ Ślad na sprawie {asystent.numer_sprawy(sprawa)}.")

@@ -1,5 +1,7 @@
 """Moduł Stron w Kicie — `sf-kit strony …`, etap A: odczyt (ADVERTPR-1435, projekt borysa 36af4dc1).
 
+v1.4.0 (30.12.2026) - APro Agents / ireneusz-localhost · `podbicie_wersji` + `OSTRZEZENIE_WERSJI`: zgody-teksty/kategorie, które
+  podbiją `wersja_tekstu` (ponow_pytanie albo nowa kategoria) — stare zgody przestają działać od razu (SF-781 wariant A)
 v1.3.0 (30.12.2026) - APro Agents / ireneusz-localhost · reguła „jeden H1”: stan w manifeście, ślad `wynik.naglowki` w publikacjach
 v1.2.0 (30.12.2026) - APro Agents / ireneusz-localhost · `meta --z`: nieznany klucz/kolumna = odmowa całego pliku, alias `meta.opis`
 v1.1.0 (30.12.2026) - APro Agents / ireneusz-localhost · `meta --z plik`: tytuł i opis wielu podstron z pliku (CSV/JSON)
@@ -430,7 +432,8 @@ def linie_zgod(z: dict) -> list[str]:
     return [f"Zgody: skonfigurowane {_tak(z.get('skonfigurowany'))} · aktywne {_tak(z.get('aktywna'))} · kompletne "
             f"{_tak(z.get('kompletna'))} · okno {ui.get('tryb', '—')} · consent mode "
             f"{cm.get('tryb') or cm.get('wersja') or json.dumps(cm, ensure_ascii=False)[:60]}",
-            f"  zmieniono {_kiedy(z.get('zmieniono_at'))} · możesz zmieniać: {_tak(z.get('moze_zmieniac'))}"]
+            f"  zmieniono {_kiedy(z.get('zmieniono_at'))} · możesz zmieniać: {_tak(z.get('moze_zmieniac'))} · wersja tekstu "
+            f"{((z.get('konfiguracja') or {}) if isinstance(z.get('konfiguracja'), dict) else {}).get('wersja_tekstu') or '—'}"]
 
 
 def linie_analityki(a: dict) -> list[str]:
@@ -502,6 +505,44 @@ def cialo_ustawien(akcja: str, *, dane: dict | None, cel: str | None, przed: dic
     if not dane:
         raise ZleWejscie(f"{akcja}: plik --z jest pusty.")
     return dict(dane), None
+
+
+# ── wersja tekstu zgód (SF-781 wariant A, arek-sf c77b1dac) ───────────────────────────────────────────────────
+#
+# Obowiązująca wersja = `wersja_tekstu` z `GET /api/v1/public/zgody/{serwis}`. SF podnosi ją (`modules/strony/zgody.py`
+# `ustaw_kategorie` / teksty) przy `ponow_pytanie` (teksty i kategorie) albo gdy `zgody-kategorie` DOKŁADA kategorię, której
+# stara zgoda nie obejmowała; zmiana opisu, usunięcie kategorii, wygląd i tryb — nie. Pierwsza wersja (serwis bez wersji)
+# też jest „podbiciem”, ale nie unieważnia niczyich zgód — Kit wtedy nie ostrzega. Stara zgoda przestaje działać OD RAZU
+# (bez okna przejściowego); serwis ze starą integracją (wersja wpisana na stałe w kodzie) odrzuca wtedy nowe zgody.
+OSTRZEZENIE_WERSJI = (
+    "Ta zmiana PODBIJE wersję tekstu zgód{stara}: {powod}. Od zapisu każdy odwiedzający zobaczy okno zgód ponownie, a "
+    "dotychczasowe zgody przestają działać OD RAZU (bez okna przejściowego). Serwis, który ma wersję wpisaną na stałe w "
+    "swoim kodzie (stara integracja zamiast odczytu `wersja_tekstu` z `GET /api/v1/public/zgody/{{serwis}}`), musi ją "
+    "zmienić w tej samej chwili — inaczej odrzuca nowe zgody (np. zdarzenia CAPI, gclid). Panel SF pokazuje wersję "
+    "tylko do odczytu; podbicie robi wyłącznie API/Kit.")
+
+
+def podbicie_wersji(akcja: str, cialo: dict | None, przed: dict | None) -> tuple[str, str] | None:
+    """(powód, stara wersja), gdy zapis `akcja` z `cialo` podbije `wersja_tekstu` serwisu z istniejącą wersją; inaczej None."""
+    if akcja not in ("zgody-teksty", "zgody-kategorie") or not isinstance(cialo, dict):
+        return None
+    konf = (przed or {}).get("konfiguracja") if isinstance((przed or {}).get("konfiguracja"), dict) else {}
+    stara = str(konf.get("wersja_tekstu") or "").strip()
+    if not stara:
+        return None
+    if cialo.get("ponow_pytanie") is True:
+        return "`ponow_pytanie: true` („Zapytaj ponownie”)", stara
+    if akcja == "zgody-kategorie" and isinstance(cialo.get("kategorie"), list):
+        byly = {str(k) for k in (konf.get("kategorie") or [])}
+        nowe = sorted({str(k.get("id")) for k in cialo["kategorie"] if isinstance(k, dict) and k.get("id")} - byly)
+        if nowe:
+            return f"nowa kategoria {', '.join(nowe)} (stara zgoda jej nie obejmowała)", stara
+    return None
+
+
+def zdanie_podbicia(podbicie: tuple[str, str]) -> str:
+    powod, stara = podbicie
+    return OSTRZEZENIE_WERSJI.format(stara=f" (teraz {stara})", powod=powod)
 
 
 def plik_przywrocenia(akcja: str, przed: dict | None) -> dict | None:
