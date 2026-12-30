@@ -3156,9 +3156,29 @@ Pozycje i zestawienia czyta każdy członek Organizacji z nadaniami (RLS Organiz
 - `rozliczenia tpay tryb sandbox|prod` — `prod` oznacza prawdziwe płatności klientów, dlatego wymaga `--tak`.
   Do prób zawsze `sandbox`.
 
-**Czego jeszcze nie ma w Kicie.** `wycena` (założenie i akceptacja wyceny sprawy) i `link` (link płatności Tpay
-zestawienia) wejdą po scaleniu poprawek P6. Te poprawki zmieniają e-mail płacącego, stronę powrotu po
-płatności i VAT w wycenie. Do tego czasu oba robi się w panelu SF. Oznaczenie wpłaty bez Tpay (`/statements/{id}/pay`)
+#### Wycena za sprawę: `rozliczenia wycena | nalicz | sprawa` (wydanie po 0.25.78)
+
+Wycenę zakłada superadmin SF (`superadmin only` = kod 1 ze zdaniem). Organizacja to Organizacja sprawy klienta:
+`--org` albo link sprawy.
+
+```bash
+sf-kit --org klient rozliczenia wycena ABC-12 --netto 1000 --vat 23 --tytul "Projekt, wariant Start" --sucho  # podgląd ciała
+sf-kit --org klient rozliczenia wycena ABC-12 --netto 1000 --vat 23 --tytul "Projekt, wariant Start"
+sf-kit --org klient rozliczenia wycena ABC-12 --kwota 1230 --akceptacja        # czeka na akceptację klienta
+sf-kit --org klient rozliczenia nalicz <id wyceny>                             # przedpłata: pozycja teraz
+sf-kit --org klient rozliczenia sprawa ABC-12                                  # wyceny + link płatności
+```
+
+- **Kwota:** `--netto` z `--vat` (SF liczy brutto) albo sama `--kwota`, nie obie naraz. Kwoty mają najwyżej 2 miejsca
+  po przecinku (`1230,50` albo `1230.50`). `--tytul` (najwyżej 120 znaków) widzi płacący w pozycji i w Tpay.
+- **Podmiot:** `--klient` przyjmuje id, jego początek albo nazwę z `rozliczenia klient`. Bez tej opcji Kit bierze
+  jedyny podmiot Organizacji; przy kilku pyta, którego użyć.
+- `--typ in_retainer` = w ramach ryczałtu, domyślnie `billable` (do zapłaty).
+- `nalicz` powtórzone oddaje tę samą pozycję (SF jest idempotentne).
+- Link płatności pojawia się w `rozliczenia sprawa` po wystawieniu zestawienia z tą wyceną.
+
+**Czego jeszcze nie ma w Kicie.** `link` (osobne polecenie linku płatności Tpay zestawienia) i akceptacja wyceny
+przez operatora. Do tego czasu robi się je w panelu SF. Oznaczenie wpłaty bez Tpay (`/statements/{id}/pay`)
 i portfel prepaid Kit celowo pomija.
 
 ### 10r. Limit czasu polecenia i diagnoza zawieszeń (0.25.65–0.25.68)

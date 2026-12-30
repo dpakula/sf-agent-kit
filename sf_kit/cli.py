@@ -4960,10 +4960,24 @@ def polecenie_rozliczenia(args) -> int:
     from . import rozliczenia
 
     if not getattr(args, "rozl_polecenie", None):
-        print("sf-kit rozliczenia klient|pozycje|zestawienie|wystaw|status|tpay — `sf-kit pomoc rozliczenia`",
-              file=sys.stderr)
+        print("sf-kit rozliczenia klient|pozycje|zestawienie|wystaw|status|tpay|wycena|nalicz|sprawa — "
+              "`sf-kit pomoc rozliczenia`", file=sys.stderr)
         return 2
     konf = konfiguracja.wczytaj()
+    if args.rozl_polecenie in ("wycena", "nalicz", "sprawa"):
+        # ADVERTPR-1789: wycena dotyczy sprawy KLIENTA — Organizacja jawna (`--org` albo link sprawy), jak przy zapisie.
+        org_z_linku = flow.organizacja_z_linku(getattr(args, "sprawa", "") or "") or "" \
+            if getattr(args, "sprawa", None) and flow.sprawa_z_linku(args.sprawa) else ""
+        klient, _ = _klient_dla_zapisu(konf, args, org_z_linku)
+        if args.rozl_polecenie != "nalicz":
+            try:
+                sprawa, _ = _sprawa_dla_zapisu(klient, args.sprawa)
+            except ValueError as blad:
+                return nawyki.blad(args, str(blad), 2)
+            except BladAPI as blad:
+                return nawyki.blad(args, str(blad), 1)
+            args._sprawa, args._numer = sprawa, asystent.numer_sprawy(sprawa) or args.sprawa
+        return rozliczenia.POLECENIA[args.rozl_polecenie](klient, args)
     return rozliczenia.POLECENIA[args.rozl_polecenie](_klient(konf, args), args)
 
 
@@ -10882,6 +10896,27 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     rst = rz_pod.add_parser("status", help="stan okresu: zestawienia wg statusu + FV do wystawienia")
     rst.add_argument("--okres", default=None, metavar="RRRR-MM")
     rst.add_argument("--json", action="store_true")
+    # ADVERTPR-1789: wycena za sprawę — trasy SF /billing/quotes (zapis: superadmin), /billing/tickets/{id}/settlement.
+    rwy = rz_pod.add_parser("wycena", help="wycena za sprawę klienta: --netto N --vat S albo --kwota K (superadmin)")
+    rwy.add_argument("sprawa", help="sprawa klienta (numer albo link z ?org=…); Organizacja: --org klienta")
+    rwy.add_argument("--netto", default=None, metavar="KWOTA", help="kwota netto (z --vat; SF liczy brutto)")
+    rwy.add_argument("--vat", default=None, metavar="PROCENT", help="stawka VAT w %%, np. 23 (z --netto)")
+    rwy.add_argument("--kwota", default=None, metavar="KWOTA", help="sama kwota do zapłaty (zamiast --netto/--vat)")
+    rwy.add_argument("--tytul", default=None, help="nazwa dla płacącego (≤ 120 znaków; trafia do pozycji i Tpay)")
+    rwy.add_argument("--klient", default=None, metavar="ID|NAZWA",
+                     help="rozliczany podmiot Organizacji (sf-kit rozliczenia klient); bez — jedyny podmiot")
+    rwy.add_argument("--typ", choices=["billable", "in_retainer"], default="billable",
+                     help="billable = do zapłaty (domyślnie), in_retainer = w ramach ryczałtu")
+    rwy.add_argument("--akceptacja", action="store_true", help="wymaga akceptacji klienta (SF powiadomi go)")
+    rwy.add_argument("--notatka", default=None, help="notatka wewnętrzna wyceny")
+    rwy.add_argument("--sucho", action="store_true", help="pokaż ciało wyceny, nic nie zakładaj")
+    rwy.add_argument("--json", action="store_true")
+    rna = rz_pod.add_parser("nalicz", help="przedpłata: pozycja z wyceny teraz (superadmin; powtórka = ta sama pozycja)")
+    rna.add_argument("wycena", metavar="ID_WYCENY")
+    rna.add_argument("--json", action="store_true")
+    rsp = rz_pod.add_parser("sprawa", help="rozliczenie sprawy: wyceny + link płatności zestawienia")
+    rsp.add_argument("sprawa", help="sprawa klienta (numer albo link z ?org=…)")
+    rsp.add_argument("--json", action="store_true")
     rt = rz_pod.add_parser("tpay", help="konfiguracja Tpay Organizacji: stan | tryb sandbox|prod | test | klucze (superadmin)")
     rt.add_argument("akcja", nargs="?", default="stan", choices=["stan", "tryb", "test", "klucze"])
     rt.add_argument("wartosc", nargs="?", default=None, help="przy `tryb`: sandbox albo prod")

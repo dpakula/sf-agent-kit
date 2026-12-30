@@ -295,5 +295,153 @@ def tpay(klient_sf, args) -> int:
     return 2
 
 
+# ── ADVERTPR-1789: wycena za sprawę (trasy SF na PROD: /billing/quotes, …/nalicz, /billing/tickets/{id}/settlement) ──
+
+TYTUL_WYCENY_MAX = 120          # `QuoteCreate.title` (max_length=120) — nazwa dla płacącego, trafia do Tpay
+_KWOTA = re.compile(r"^\d{1,10}(?:[.,]\d{1,2})?$")
+
+
+def _kwota_sf(wartosc: str, nazwa: str) -> str:
+    """„1 230,50” / „1230.5” → „1230.50” (Decimal jako napis — bez zaokrągleń float). Zła = ValueError (kod 2)."""
+    w = (wartosc or "").replace(" ", "").replace("\u00a0", "")
+    if not _KWOTA.match(w):
+        raise ValueError(f"{nazwa} „{wartosc}” — podaj kwotę, np. 1230 albo 1230,50 (najwyżej 2 miejsca po przecinku)")
+    calk, _, ulamek = w.replace(",", ".").partition(".")
+    return f"{int(calk)}.{(ulamek + '00')[:2]}"
+
+
+def cialo_wyceny(*, klient_id: str, sprawa_id: str, netto: str | None, vat: str | None, kwota: str | None,
+                 tytul: str | None, typ: str = "billable", akceptacja: bool = False, notatka: str | None = None) -> dict:
+    """Ciało `QuoteCreate`. Kwota: `--netto` + `--vat` (SF liczy brutto) albo sama `--kwota` (do zapłaty). Przed siecią."""
+    if (netto is None) != (vat is None):
+        raise ValueError("--netto i --vat podaje się razem (netto + stawka VAT w %), albo samą --kwota")
+    if netto is None and kwota is None:
+        raise ValueError("podaj kwotę: --netto 1000 --vat 23 albo --kwota 1230")
+    if netto is not None and kwota is not None:
+        raise ValueError("--kwota albo --netto/--vat — nie wszystko naraz (SF sprawdza zgodność co do grosza, Kit "
+                         "nie zgaduje, która wartość jest właściwa)")
+    tytul = " ".join((tytul or "").split())
+    if len(tytul) > TYTUL_WYCENY_MAX:
+        raise ValueError(f"--tytul ma {len(tytul)} znaków, SF przyjmie najwyżej {TYTUL_WYCENY_MAX}")
+    cialo: dict = {"customer_id": klient_id, "ticket_id": sprawa_id, "billing_type": typ,
+                   "requires_acceptance": bool(akceptacja), "currency": "PLN"}
+    if netto is not None:
+        stawka = _kwota_sf(vat, "--vat")
+        if float(stawka) > 100:
+            raise ValueError(f"--vat {vat}: stawka w procentach, 0–100")
+        cialo.update(amount_net=_kwota_sf(netto, "--netto"), vat_rate=stawka)
+    else:
+        cialo["amount"] = _kwota_sf(kwota, "--kwota")
+    if tytul:
+        cialo["title"] = tytul
+    if notatka and notatka.strip():
+        cialo["notes"] = notatka.strip()
+    return cialo
+
+
+def znajdz_klienta(klienci: list[dict], wskazanie: str | None) -> dict:
+    """Rozliczany podmiot po id (pełne albo początek ≥ 6 znaków) albo nazwie (bez wielkości liter). Bez wskazania —
+    jedyny podmiot Organizacji. Zero albo kilka trafień = ValueError z listą (kod 2)."""
+    w = (wskazanie or "").strip().lower()
+    if not w:
+        if len(klienci) == 1:
+            return klienci[0]
+        trafione = []
+    else:
+        trafione = [k for k in klienci if str(k.get("id") or "").lower() == w
+                    or (len(w) >= 6 and str(k.get("id") or "").lower().startswith(w))
+                    or str(k.get("name") or k.get("nazwa") or "").strip().lower() == w]
+    if len(trafione) == 1:
+        return trafione[0]
+    lista = "; ".join(f"{str(k.get('id'))[:8]} {k.get('name') or k.get('nazwa') or '?'}" for k in klienci) or "brak"
+    if not klienci:
+        raise ValueError("w tej Organizacji nie ma rozliczanego podmiotu — najpierw `sf-kit rozliczenia klient --dodaj` "
+                         "(superadmin)")
+    if not w:
+        raise ValueError(f"podaj --klient (id albo nazwa) — w Organizacji jest {len(klienci)} podmiotów: {lista}")
+    raise ValueError(f"--klient {wskazanie}: {'kilka trafień' if trafione else 'nie ma takiego podmiotu'} — "
+                     f"dostępne: {lista}")
+
+
+def _linia_wyceny(q: dict) -> str:
+    netto = f" (netto {_kwota(q.get('amount_net'))} + VAT {q.get('vat_rate')}%)" if q.get("amount_net") is not None else ""
+    return (f"  {q.get('id')}  {_kwota(q.get('amount'))}{netto} · {q.get('status')} · {q.get('billing_type')}"
+            f"{' · „' + str(q.get('title')) + '”' if q.get('title') else ''}")
+
+
+def wycena(klient_sf, args) -> int:
+    """`rozliczenia wycena SPRAWA --netto N --vat S | --kwota K [--tytul] [--klient] [--akceptacja] [--sucho]`."""
+    sprawa = args._sprawa
+    try:
+        kl = znajdz_klienta(klient_sf.rozl_klienci(), getattr(args, "klient", None))
+        cialo = cialo_wyceny(klient_id=str(kl.get("id")), sprawa_id=str(sprawa["id"]), netto=args.netto, vat=args.vat,
+                             kwota=args.kwota, tytul=args.tytul, typ=args.typ, akceptacja=args.akceptacja,
+                             notatka=args.notatka)
+    except ValueError as blad:
+        print(str(blad), file=sys.stderr)
+        return 2
+    except BladAPI as blad:
+        print(_blad(blad), file=sys.stderr)
+        return 1
+    if getattr(args, "sucho", False):
+        print(f"Na sucho — wycena NIE założona. {args._numer} · podmiot {kl.get('name') or kl.get('id')}:")
+        _drukuj_json(cialo)
+        return 0
+    try:
+        q = klient_sf.rozl_wycena(cialo)
+    except BladAPI as blad:
+        print(_blad(blad), file=sys.stderr)
+        return 1
+    if args.json:
+        _drukuj_json(q)
+        return 0
+    print(f"✓ wycena na {args._numer}:\n{_linia_wyceny(q)}")
+    if q.get("status") == "pending_acceptance":
+        print("  Czeka na akceptację klienta (SF wysłał powiadomienie). Po akceptacji: przedpłata albo rozliczenie z "
+              "zestawieniem okresu.")
+    else:
+        print(f"  Przedpłata teraz (pozycja do rozliczenia): sf-kit rozliczenia nalicz {q.get('id')}\n"
+              f"  Stan i link płatności: sf-kit rozliczenia sprawa {args._numer}")
+    return 0
+
+
+def nalicz(klient_sf, args) -> int:
+    """`rozliczenia nalicz ID_WYCENY` — przedpłata: pozycja z wyceny teraz (SF: idempotentne, ślad na osi)."""
+    try:
+        w = klient_sf.rozl_nalicz(args.wycena)
+    except BladAPI as blad:
+        print(_blad(blad), file=sys.stderr)
+        return 1
+    if args.json:
+        _drukuj_json(w)
+        return 0
+    print(f"{'✓ naliczone' if w.get('nowa', True) else '= już naliczone wcześniej (ta sama pozycja)'}: pozycja "
+          f"{w.get('item_id')} · {_kwota(w.get('amount'))} · okres {w.get('period')} · {w.get('status')}\n"
+          f"  Dalej: zestawienie okresu (sf-kit rozliczenia zestawienie --generuj --okres {w.get('period')}) i wystaw.")
+    return 0
+
+
+def sprawa(klient_sf, args) -> int:
+    """`rozliczenia sprawa SPRAWA` — wyceny sprawy i link płatności zestawienia (odczyt, RLS Organizacji)."""
+    try:
+        r = klient_sf.rozl_rozliczenie_sprawy(str(args._sprawa["id"]))
+    except BladAPI as blad:
+        print(_blad(blad), file=sys.stderr)
+        return 1
+    if args.json:
+        _drukuj_json(r)
+        return 0
+    wyceny = r.get("quotes") or []
+    print(f"Rozliczenie {args._numer}: wycen {len(wyceny)}")
+    for q in wyceny:
+        print(_linia_wyceny(q))
+    if r.get("statement_status"):
+        print(f"  Zestawienie {r.get('statement_period')}: {r.get('statement_status')}")
+    print(f"  Link płatności: {r['pay_by_link']}" if r.get("pay_by_link") else
+          "  Linku płatności jeszcze nie ma (powstaje przy wystawieniu zestawienia z tą wyceną).")
+    return 0
+
+
 POLECENIA = {"klient": klient, "pozycje": pozycje, "zestawienie": zestawienie, "wystaw": wystaw,
+             "wycena": wycena, "nalicz": nalicz, "sprawa": sprawa,
              "status": status, "tpay": tpay}

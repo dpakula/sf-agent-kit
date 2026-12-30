@@ -2011,6 +2011,21 @@ class Klient:
         odp = self._wywolaj("GET", f"billing/invoice-obligations?{urllib.parse.urlencode(par)}")
         return [k for k in odp if isinstance(k, dict)] if isinstance(odp, list) else []
 
+    def rozl_wycena(self, cialo: dict) -> dict:
+        """ADVERTPR-1789: `POST /billing/quotes` — wycena sprawy (superadmin; Organizacja = Organizacja sprawy klienta)."""
+        odp = self._wywolaj("POST", "billing/quotes", cialo=cialo)
+        return odp if isinstance(odp, dict) else {}
+
+    def rozl_nalicz(self, wycena_id: str) -> dict:
+        """ADVERTPR-1789: `POST /billing/quotes/{id}/nalicz` — przedpłata: pozycja z wyceny teraz (idempotentne)."""
+        odp = self._wywolaj("POST", f"billing/quotes/{urllib.parse.quote(wycena_id, safe='')}/nalicz", cialo={})
+        return odp if isinstance(odp, dict) else {}
+
+    def rozl_rozliczenie_sprawy(self, ticket_id: str) -> dict:
+        """ADVERTPR-1789: `GET /billing/tickets/{id}/settlement` — wyceny sprawy + link płatności zestawienia."""
+        odp = self._wywolaj("GET", f"billing/tickets/{urllib.parse.quote(ticket_id, safe='')}/settlement")
+        return odp if isinstance(odp, dict) else {}
+
     def tpay_konfig(self) -> dict:
         odp = self._wywolaj("GET", "billing/tpay/config")
         return odp if isinstance(odp, dict) else {}
