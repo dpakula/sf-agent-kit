@@ -1443,8 +1443,32 @@ class Klient:
         pierwszy = wyniki[0] if wyniki and isinstance(wyniki[0], dict) else {}
         if len(wyniki) > 1:
             pierwszy = {**pierwszy, "paczki": [w.get("id") for w in wyniki if isinstance(w, dict)]}
+        if wyniki and all(isinstance(w, dict) and isinstance(w.get("attachments"), list) for w in wyniki):
+            # 0.25.78 (zgłoszenie watchera 30.12): nazwy plików, które SF PRZYJĄŁ — ze wszystkich paczek; wołający
+            # porównuje je z wysłanymi (`potwierdzenie_plikow`). Brak pola = starszy SF/atrapa: nic nie twierdzimy.
+            pierwszy = {**pierwszy, "dolaczone": [str(z.get("original_filename") or z.get("filename") or "?")
+                                                  for w in wyniki for z in w["attachments"] if isinstance(z, dict)]}
         self._po_wyjsciu("wpis z plikami", ticket_id, tresc, widocznosc, pierwszy)
         return pierwszy
+
+    @staticmethod
+    def potwierdzenie_plikow(wynik, pliki) -> tuple[str, list[str]]:
+        """Linia „dołączone (N): A, B” i lista plików, których SF NIE potwierdził (pusta = komplet).
+
+        Porównanie po nazwie pliku w NFC (macOS zapisuje nazwy w NFD). Odpowiedź bez `dolaczone` (starszy SF)
+        → linia „wysłane …, SF nie podał listy przyjętych” i pusta lista braków: nie twierdzimy, że czegoś brak."""
+        import os.path
+        import unicodedata
+        from collections import Counter
+
+        nfc = lambda n: unicodedata.normalize("NFC", str(n))  # noqa: E731
+        wyslane = [nfc(os.path.basename(str(p))) for p in pliki]
+        doszly = wynik.get("dolaczone") if isinstance(wynik, dict) else None
+        if doszly is None:
+            return f"pliki wysłane ({len(wyslane)}): {', '.join(wyslane)} — SF nie podał listy przyjętych", []
+        doszly = [nfc(n) for n in doszly]
+        brak = sorted((Counter(wyslane) - Counter(doszly)).elements())
+        return f"dołączone ({len(doszly)}): {', '.join(doszly) or '—'}", brak
 
     def _wywolaj_surowo(self, metoda: str, sciezka: str, *, dane: bytes,
                         typ_tresci: str) -> dict:

@@ -3146,7 +3146,9 @@ def _uzupelnij_krok(klient, sid: str, args) -> list[str]:
     pliki = getattr(args, "zalacz", None) or []
     if pliki:
         try:
-            klient.wpis_z_plikami(sid, "Załączniki kroku.", pliki)
+            _linia, brak = Klient.potwierdzenie_plikow(klient.wpis_z_plikami(sid, "Załączniki kroku.", pliki), pliki)
+            if brak:
+                braki.append(f"załączniki: SF nie potwierdził {', '.join(brak)}")
         except (BladAPI, ValueError, FileNotFoundError) as blad:
             braki.append(f"załączniki: {blad}")
     return braki
@@ -4209,8 +4211,11 @@ def _nowa_sprawa(args) -> tuple[int, dict]:
 
     if args.zalacz:
         try:
-            klient.wpis_z_plikami(sprawa_id, "Pliki do tego zgłoszenia.", args.zalacz)
+            wynik_plikow = klient.wpis_z_plikami(sprawa_id, "Pliki do tego zgłoszenia.", args.zalacz)
             print(f"Załączniki wysłane: {len(args.zalacz)}")
+            if _pokaz_dolaczone(klient, wynik_plikow, args.zalacz, numer or sprawa_id):
+                dane["ostrzezenia"].append("załączniki: SF nie potwierdził części plików")
+                kod = 1
         except (BladAPI, FileNotFoundError) as blad:
             # Sprawa JUŻ jest — mówimy, czego brakuje, zamiast udawać, że nic nie powstało.
             print(f"Sprawa powstała, ale załączniki NIE poszły: {blad}", file=sys.stderr)
@@ -4500,8 +4505,12 @@ def polecenie_uwaga(args) -> int:
         dane["ostrzezenia"].append(f"tagi: {b}")
     if args.plik:
         try:
-            klient.wpis_z_plikami(sprawa_id, "Pliki do tej uwagi.", args.plik)
+            wynik_plikow = klient.wpis_z_plikami(sprawa_id, "Pliki do tej uwagi.", args.plik)
             dane["zalaczniki"] = len(args.plik)
+            _linia, brak = Klient.potwierdzenie_plikow(wynik_plikow, args.plik)
+            if brak:
+                dane["ostrzezenia"].append(f"załączniki: SF nie potwierdził {', '.join(brak)} — dołóż: sf-kit "
+                                           f"--org {org.slug} zalacz {numer or sprawa_id} <plik…>")
         except (BladAPI, OSError) as b:
             dane["ostrzezenia"].append(f"załączniki: {b} — dołóż: sf-kit --org {org.slug} zalacz "
                                        f"{numer or sprawa_id} <plik…>")
@@ -4611,6 +4620,7 @@ def polecenie_wpis(args) -> int:
         return kod
     if isinstance(wynik, dict) and wynik.get("id"):
         print(f"id wpisu: {wynik['id']}", file=sys.stderr)
+    kod_plikow = _pokaz_dolaczone(klient, wynik, args.zalacz, asystent.numer_sprawy(sprawa) or args.sprawa)
     if not args.zalacz:
         # SF-551: wpis JEST zapisany — rozjazd poziomu to ostrzeżenie, nie porażka (kod 0), ale powiedziany wprost.
         rozjazd = rozjazd_poziomu(args.widocznosc, wynik)
@@ -4626,8 +4636,10 @@ def polecenie_wpis(args) -> int:
         if adresaci:
             _wyslij_wiadomosci(klient, adresaci, tresc or "(wpis z załącznikami)")
         print(nawyki.wynik_json({"wpis_id": (wynik or {}).get("id") if isinstance(wynik, dict) else None,
-                                 "sprawa_id": sprawa_id, "numer": asystent.numer_sprawy(sprawa)}))
-        return 0
+                                 "sprawa_id": sprawa_id, "numer": asystent.numer_sprawy(sprawa),
+                                 **({"dolaczone": wynik["dolaczone"]} if isinstance(wynik, dict)
+                                    and "dolaczone" in wynik else {})}))
+        return kod_plikow
 
     if adresaci:
         # Wpis JEST zapisany — wiadomość jest dodatkiem. Porażka wysyłki nie ma prawa
@@ -4635,8 +4647,23 @@ def polecenie_wpis(args) -> int:
         _wyslij_wiadomosci(klient, adresaci, tresc or "(wpis z załącznikami)")
 
     _pokaz_sprawe(konf, sprawa_id, asystent.numer_sprawy(sprawa), org=_org_sprawy(sprawa, klient),
-                  co_dalej="Wpis dodany.")
-    return 0
+                  co_dalej="Wpis dodany." if not kod_plikow else "Wpis dodany, ale BEZ części plików (wyżej).")
+    return kod_plikow
+
+
+def _pokaz_dolaczone(klient, wynik, pliki, sprawa: str) -> int:
+    """0.25.78: po wpisie z plikami jedna linia „dołączone (N): …” na stderr; pliki, których SF nie potwierdził,
+    to błąd (kod 1) z poleceniem dołożenia — nie cichy sukces (zgłoszenie watchera 30.12: zginęły łatki z werdyktów)."""
+    if not pliki:
+        return 0
+    linia, brak = klient.potwierdzenie_plikow(wynik, pliki) if hasattr(klient, "potwierdzenie_plikow") \
+        else Klient.potwierdzenie_plikow(wynik, pliki)
+    print(linia, file=sys.stderr)
+    if not brak:
+        return 0
+    print(f"BŁĄD: SF nie potwierdził plików: {', '.join(brak)}. Wpis jest na sprawie bez nich — dołóż: "
+          f"sf-kit zalacz {sprawa} <plik…>", file=sys.stderr)
+    return 1
 
 
 def polecenie_rozliczenia(args) -> int:
@@ -5701,6 +5728,8 @@ def polecenie_odpowiedz(args) -> int:
         return 1
     if isinstance(wynik, dict) and wynik.get("id"):
         print(f"id wpisu: {wynik['id']}", file=sys.stderr)
+    if _pokaz_dolaczone(klient, wynik, pliki, asystent.numer_sprawy(sprawa) or args.sprawa):
+        return 1
     if not args.wewn:
         rozjazd = rozjazd_wiadomosci(wynik, len(pliki))
         if rozjazd:
@@ -9077,8 +9106,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
         p.add_argument("--tag", action="append", default=[], metavar="TAG",
                        help="tag sprawy (nazwa z `sf-kit tag lista`; powtarzalne). Nazwa spoza taksonomii = "
                             "kategoria sprawy: bug, feature, question, feedback, other (wielkość liter bez znaczenia)")
-        p.add_argument("--zalacz", nargs="*", default=[], metavar="PLIK",
-                       help="pliki do dołączenia (idą JEDNYM wpisem)")
+        p.add_argument("--zalacz", nargs="*", action="extend", default=[], metavar="PLIK",
+                       help="pliki do dołączenia (idą JEDNYM wpisem; powtórzone --zalacz dokłada pliki)")
         p.add_argument("--priorytet", "--prio", default="medium",
                        choices=["low", "med", "medium", "high", "urgent"],
                        help="ważność sprawy (domyślnie medium; med = medium)")
@@ -9111,7 +9140,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     uw = pod.add_parser("uwaga", help="[wszyscy] uwaga do Kita: co nie działa / czego brakuje → sprawa "
                                       "w SalesForge z wersją, systemem i ostatnim błędem (SF-506)")
     uw.add_argument("tekst", metavar="TEKST|-", help="co nie działa albo czego brakuje (`-` = ze standardowego wejścia)")
-    uw.add_argument("--plik", nargs="*", default=[], metavar="PLIK", help="zrzut ekranu, log — dołączone jednym wpisem")
+    uw.add_argument("--plik", nargs="*", action="extend", default=[], metavar="PLIK",
+                    help="zrzut ekranu, log — dołączone jednym wpisem (powtórzone --plik dokłada pliki)")
     uw.add_argument("--kontekst", default=None, metavar="TEKST", help="co robiłeś, gdy to się stało (jednym zdaniem)")
     uw.add_argument("--bez-bledu", action="store_true", help="nie dołączaj ostatniego nieudanego polecenia")
     uw.add_argument("--sucho", action="store_true", help="pokaż, co pójdzie, i NIC nie wysyłaj")
@@ -9257,7 +9287,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                     help="plik z treścią (albo `-` = ze standardowego wejścia)")
     wp.add_argument("--tresc", default=None, metavar="TEKST|PLIK|-",
                     help="treść wprost (krótki wpis; zła ścieżka = błąd, nie wpis z nazwą pliku)")
-    wp.add_argument("--zalacz", nargs="*", default=[], metavar="PLIK")
+    wp.add_argument("--zalacz", nargs="*", action="extend", default=[], metavar="PLIK",
+                    help="pliki przy wpisie (jeden wpis; powtórzone --zalacz dokłada pliki: --zalacz A --zalacz B = A i B)")
     wp.add_argument("--json", action="store_true", help="wynik jako JSON (id wpisu, sprawa)")
     wp.add_argument("--sucho", action="store_true",
                     help="z --widocznosc external: tylko próba formy wobec profilu adresatów — uwagi, NIC nie "
@@ -9433,7 +9464,7 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                          "--opis staje się opcjonalnym komentarzem — SF-188")
     od.add_argument("--w-odpowiedzi", dest="w_odpowiedzi", default=None, metavar="WPIS",
                     help="odpowiedź W WĄTKU pod wpisem: id, jego początek (≥ 6 znaków) albo link …#wpis-<id>")
-    od.add_argument("--zalacz", nargs="+", default=None, metavar="PLIK",
+    od.add_argument("--zalacz", nargs="+", action="extend", default=None, metavar="PLIK",
                     help="pliki przy tej WIADOMOŚCI — klient dostaje je razem z nią (mail z nazwami plików, "
                          "pobranie w SF); z --wewn trafiają do notatki — ADVERTPR-1573")
     od.add_argument("--sucho", action="store_true",
@@ -10098,7 +10129,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                      help="tytuł z rozgrywki, np. „KROK V · Rozgrywka 03.11.2026” (bez opcji zostaje tytuł nadany przez SF)")
     krn.add_argument("--tag", default="Krok", metavar="TAG", help="tag kroku (domyślnie „Krok”; pusty = bez tagu)")
     krn.add_argument("--obserwujacy", nargs="*", default=[], metavar="EMAIL", help="obserwujący kroku")
-    krn.add_argument("--zalacz", nargs="*", default=[], metavar="PLIK", help="pliki kroku (jeden wpis)")
+    krn.add_argument("--zalacz", nargs="*", action="extend", default=[], metavar="PLIK",
+                     help="pliki kroku (jeden wpis; powtórzone --zalacz dokłada pliki)")
     krn.add_argument("--json", action="store_true")
     krn.set_defaults(funkcja=polecenie_krok_nowy)
     krz = kr_pod.add_parser("zamknij", help="wpis zamykający + status closed")
