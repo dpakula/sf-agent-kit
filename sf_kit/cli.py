@@ -11887,7 +11887,11 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     dc.add_argument("--json", action="store_true", help="wynik jako JSON: blok, task_id, wybrana, uwagi")
     dc.set_defaults(funkcja=polecenie_decyzja)
 
-    zl = pod.add_parser("zlec", help="[koordynator] zleć zadanie agentowi (zawsze na sprawie)")
+    zl = pod.add_parser("zlec", help="[koordynator] zleć zadanie agentowi (zawsze na sprawie)",
+                        description="Przed zleceniem sprawdź, czy ta praca już nie czeka: `sf-kit zadania <sprawa> --status "
+                                    "queued,in_progress,on_hold` (albo `sprawa <sprawa> --zadania`). `zlec` ostrzega "
+                                    "(`UWAGA (dubel?)`) tylko przy tym samym wykonawcy i tytule. Ściąga: `sf-kit pomoc "
+                                    "\"Ściąga koordynatora\"`.")
     zl.add_argument("--tytul", required=True, help="jednym zdaniem: co ma powstać")
     zl.add_argument("--agent-slug", default=None, dest="agent_slug",
                     help="komu zlecasz (slug z `flota`); WYMAGANE, chyba że --statek")

@@ -1121,6 +1121,28 @@ sf-kit odbierz zadanie-abc-20260915
 sf-kit status --kolejka           # kim jestem + kolejka floty (do 0.17: samo `status`)
 ```
 
+#### Ściąga koordynatora: przed `zlec` i przy GO wydania
+
+- **Przed `zlec` sprawdź zadania sprawy.** Lista: `sf-kit zadania ABC-12` albo przy karcie `sf-kit sprawa ABC-12 --zadania`.
+  Pokazuje status, wykonawcę, tytuł i id. Same otwarte: `sf-kit zadania ABC-12 --status queued,in_progress,on_hold`.
+  `zlec` i tak ostrzeże (`UWAGA (dubel?)`), gdy ten sam wykonawca ma już otwarte zadanie o tym samym tytule, ale nie
+  wyłapie tej samej pracy pod innym tytułem.
+  ```bash
+  sf-kit zadania ABC-12 --status queued,in_progress,on_hold   # czy ta praca już nie czeka
+  sf-kit zlec --tytul "…" --agent-slug agent-wykonawca --sprawa ABC-12 --opis zadanie.md --szacunek-h 2
+  ```
+- **Zły slug wykonawcy** kończy `zlec` kodem 2 ze zdaniem „W Organizacji X nie ma agenta „…”. Może: …?”; w `--json`
+  podpowiedzi są w polu `podobne`. Pełna lista: `sf-kit flota`.
+- **GO wydania Kita to decyzja w SF z SHA w tytule.** Zgoda zapisana we wpisie, w wiadomości albo w dzienniku audytu nie
+  wystarcza: `wydaj.sh` sprawdza ją przez `sf-kit wydania --sprawdz-go <SHA>` i bez decyzji kończy się „brak zgody …
+  nie ma zakończonej decyzji z tym SHA w tytule”. Decyzję wystawia konto z listy `wydania_konta_go`, nie autor wydania;
+  wybrana opcja musi mieć etykietę dokładnie `GO`. Szczegóły: § 10q.
+  ```bash
+  sf-kit decyzja ABC-1601 --pytanie "GO: wydanie Kita 0.25.86 @ 2e134e9" --opcja A=GO --opcja B=STOP --wybrana A \
+    --uzasadnienie "bramka kandydata zielona; uprawnienia agentów: nie"
+  sf-kit wydania --sprawdz-go 2e134e9   # kod 0 = zgoda jest
+  ```
+
 #### Jedna praca = jedno zadanie: zlecenie i doręczenie bez dubla
 
 Zadanie na daną pracę powstaje **raz**. Dubel robi się wtedy, gdy tę samą pracę zlecasz `sf-kit zlec`, a potem
@@ -4025,6 +4047,9 @@ wychodzi, ale z ostrzeżeniem, bo wpisy w SF zostają na stałe.
 ### 10q. Wydania Kita: dziennik i zgoda na wydanie — `sf-kit wydania` (0.25.53)
 
 Dla organizacji, która WYDAJE Kita (zwykły użytkownik tego nie potrzebuje).
+
+**Najczęstsza pomyłka:** GO zapisane wpisem, wiadomością albo w dzienniku audytu nie jest zgodą dla skryptów. Liczy się
+tylko zakończona decyzja w SF z SHA (7 znaków) w tytule i opcją `GO` (przykład niżej).
 
 ```bash
 sf-kit wydania                       # ostatnie wydania z dziennika (bez dziennika: ZMIANY.md z paczki)
