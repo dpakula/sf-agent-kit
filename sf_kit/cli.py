@@ -8093,7 +8093,7 @@ def polecenie_strony(args) -> int:
             if str(blad).startswith("Nie znalazłem serwisu"):
                 # Uwaga bramki 795: link w --sprawa nie ustawia już Organizacji serwisu — powiedz, gdzie szukałem.
                 raise sm.ZleWejscie(
-                    f"{blad} Serwisy czytam w Organizacji {org.slug}"
+                    f"{str(blad).rstrip('. ')}. Serwisy czytam w Organizacji {org.slug}"
                     f"{'' if getattr(args, 'org', None) else ' (domyślnej — nie podano --org)'}. Serwis w innej "
                     f"Organizacji: `sf-kit --org <slug> strony {args.serwis} …` — `--org` wskazuje Organizację serwisu, "
                     f"link w `--sprawa` jej nie zmienia.") from None
@@ -8446,22 +8446,24 @@ def _sprawa_dla_stron(klient, wskazanie: str) -> dict:
 
 
 def _brak_prawa_wpisu(klient, org, sprawa: dict) -> str | None:
-    """Uwaga bramki 795: ślad na sprawie wymaga `tickets:comment` w Organizacji SPRAWY — sprawdzane PRZED zmianą serwisu
-    (inaczej serwis się zmienia, a wpis dostaje odmowę: kod 3). Z nadań klucza (`GET /me`); nadania nieznane, rola
-    owner/admin albo błąd odczytu = nie blokuję (rozstrzyga SF, jak dotąd). Zwraca zdanie odmowy albo None."""
+    """Uwaga bramki 795: ślad (wpis `internal`) wymaga `tickets:comment` i `context:read` w Organizacji SPRAWY — sprawdzane
+    PRZED zmianą serwisu (inaczej serwis się zmienia, a wpis dostaje odmowę: kod 3). Z praw klucza (`GET /me`,
+    `uprawnienia_efektywne`): SF wlicza tam prawa roli, więc owner i admin przechodzą z listy, a agent z rolą admin bez
+    nadania słusznie nie. Prawa nieznane albo błąd odczytu = nie blokuję (rozstrzyga SF). Zwraca zdanie odmowy albo None."""
     try:
         toz = _tozsamosc(sprawa.get("_klient") or klient)
     except (SystemExit, Exception):                      # noqa: BLE001 — kontrola pomocnicza, nie bramka
         return None
     cel = sprawa.get("_org_slug") or getattr(org, "slug", None) or ""
     o = next((x for x in getattr(toz, "organizacje", None) or [] if x.pasuje(cel)), None)
-    if o is None or not o.uprawnienia or (o.rola or "").lower() in ("owner", "admin"):
+    if o is None or not o.uprawnienia:
         return None
-    if "tickets:comment" in o.uprawnienia:
+    brakuje = [p for p in ("tickets:comment", "context:read") if p not in o.uprawnienia]
+    if not brakuje:
         return None
     numer = asystent.numer_sprawy(sprawa) or str(sprawa.get("id"))
     return (f"Nic nie zmieniłem: na sprawie {numer} (Organizacja {o.slug}) nie możesz dopisać śladu — brak nadania "
-            f"`tickets:comment`. Zmiana serwisu bez śladu na sprawie jest niedozwolona. Podaj sprawę, na której możesz "
+            f"{' i '.join(f'`{p}`' for p in brakuje)}. Zmiana serwisu bez śladu na sprawie jest niedozwolona. Podaj sprawę, na której możesz "
             f"pisać, albo poproś właściciela Organizacji o nadanie.")
 
 

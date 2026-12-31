@@ -5,8 +5,8 @@ v1.0.0 (31.12.2026) - APro Agents / ireneusz-localhost · Przykład: serwis `sal
 
 CZEGO PILNUJĘ
 ═════════════
-1. `strony … pola --sprawa`: w Organizacji sprawy klucz bez `tickets:comment` → kod 1, ZERO zapisów (serwis bez zmian);
-   z nadaniem albo rolą owner/admin, przy nadaniach nieznanych albo błędzie odczytu tożsamości → jak dotąd.
+1. `strony … pola --sprawa`: w Organizacji sprawy klucz bez `tickets:comment` albo `context:read` (wpis `internal`) → kod 1,
+   ZERO zapisów, także przy roli admin (SF wlicza prawa roli do listy); z kompletem, przy nadaniach nieznanych albo błędzie odczytu tożsamości → jak dotąd.
 2. Serwisu nie ma w Organizacji → komunikat mówi, gdzie szukałem, i podpowiada `--org` (z dopiskiem „domyślnej”, gdy
    `--org` nie podano).
 3. Pomoc i wydruk `podglad`: pliku nie przekazywać dalej przez 2 h.
@@ -58,7 +58,7 @@ class ZAtrapa(unittest.TestCase):
         self._cwd = os.getcwd()
         os.chdir(self._tmp.name)
         self.kl = Klient()
-        self.toz = SimpleNamespace(organizacje=[org("salon-org", ["tickets:read", "tickets:comment", "pages:admin"])])
+        self.toz = SimpleNamespace(organizacje=[org("salon-org", ["tickets:read", "tickets:comment", "context:read", "pages:admin"])])
         stare = (cli.konfiguracja.wczytaj, cli._klient_i_organizacja, cli.asystent.znajdz_sprawe, cli._tozsamosc)
         self.addCleanup(self._przywroc, stare)
         cli.konfiguracja.wczytaj = lambda: SimpleNamespace(adres="https://sf.test")
@@ -84,17 +84,20 @@ class ZAtrapa(unittest.TestCase):
 
 class TestPrawoWpisu(ZAtrapa):
     def test_bez_prawa_wpisu_nic_nie_zmienia(self):
-        self.toz.organizacje = [org("salon-org", ["tickets:read", "pages:admin"])]
-        kod, _, err = self.wolaj()
-        self.assertEqual((kod, self.kl.zapisy), (1, []))
-        self.assertIn("tickets:comment", err)
-        self.assertIn("ABC-9", err)
-        self.assertIn("salon-org", err)
+        for prawa, rola, brak in ((["tickets:read", "context:read"], None, "brak nadania `tickets:comment`."),
+                                  (["tickets:comment"], None, "brak nadania `context:read`."),
+                                  (["pages:admin"], None, "`tickets:comment` i `context:read`"),
+                                  (["context:read", "pages:admin"], "admin", "brak nadania `tickets:comment`.")):
+            with self.subTest(prawa=prawa, rola=rola):
+                self.toz.organizacje = [org("salon-org", prawa, rola=rola)]
+                kod, _, err = self.wolaj()
+                self.assertEqual((kod, self.kl.zapisy), (1, []))
+                for t in (brak, "ABC-9", "salon-org"):
+                    self.assertIn(t, err)
 
-    def test_z_prawem_rola_albo_nieznane_jak_dotad(self):
-        for opis, organizacje in (("nadanie", [org("salon-org", ["tickets:comment"])]),
-                                  ("owner", [org("salon-org", ["pages:admin"], rola="owner")]),
-                                  ("admin", [org("salon-org", ["pages:admin"], rola="Admin")]),
+    def test_z_prawem_albo_nieznane_jak_dotad(self):
+        for opis, organizacje in (("nadanie", [org("salon-org", ["tickets:comment", "context:read"])]),
+                                  ("owner", [org("salon-org", ["tickets:comment", "context:read"], rola="owner")]),
                                   ("bez nadań", [org("salon-org", [])]),
                                   ("inna Organizacja", [org("inna-org", ["tickets:read"])])):
             with self.subTest(opis=opis):
@@ -112,7 +115,7 @@ class TestPrawoWpisu(ZAtrapa):
         self.assertEqual(kod, 0, err)
 
     def test_sprawa_w_innej_organizacji_sprawdzana_tam(self):
-        self.toz.organizacje = [org("salon-org", ["tickets:comment", "pages:admin"]),
+        self.toz.organizacje = [org("salon-org", ["tickets:comment", "context:read", "pages:admin"]),
                                 org("agencja-org", ["tickets:read"])]
         stara = cli._sprawa_dla_stron
         self.addCleanup(setattr, cli, "_sprawa_dla_stron", stara)
@@ -127,7 +130,7 @@ class TestPodpowiedzOrg(ZAtrapa):
     def test_brak_serwisu_podpowiada_org(self):
         kod, _, err = self.wolaj(serwis="nie-ma-takiego")
         self.assertEqual(kod, 1)
-        self.assertIn("Organizacji salon-org (domyślnej", err)
+        self.assertIn("sf-kit strony. Serwisy czytam w Organizacji salon-org (domyślnej", err)
         self.assertIn("sf-kit --org <slug> strony nie-ma-takiego", err)
         kod, _, err = self.wolaj(serwis="nie-ma-takiego", org="salon-org")
         self.assertNotIn("domyślnej", err)
