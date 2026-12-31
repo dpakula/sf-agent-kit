@@ -8,8 +8,13 @@ Cofnięcie do wcześniejszej wersji (macOS / Linux): `curl -fsSL https://raw.git
 
 <!-- Rekord: „## X.Y.Z” i linie „- pole: wartość” (data, zakres, jak cofnąć). Bez nazw osób, serwerów i wersji niewydanych. -->
 
+## 0.25.88
+- data: dzień tagu v0.25.88
+- zakres: dla wydających: `uruchamianie/rozwin.sh` instaluje wydaną wersję na maszynach organizacji jednym poleceniem (lista maszyn w pliku JSON, najpierw `--sucho`) — instalator z sieci musi być zgodny z tagiem, suma sprawdzana na maszynie przed uruchomieniem, czeka na koniec trwających wywołań Kita, instaluje jako właściciel instalacji, po instalacji każda ścieżka musi mówić nową wersję; worker przełączany tylko bezczynny, zatrzymany zostaje wyłączony, niesprawny po restarcie = kod 3; wynik tabelą Markdown. Działanie poleceń `sf-kit` bez zmian
+- jak cofnąć: do 0.25.87 (`SF_KIT_REF=v0.25.87`)
+
 ## 0.25.87
-- data: dzień tagu v0.25.87
+- data: 2026-12-31
 - zakres: pomoc dla koordynatora: nowy temat `sf-kit pomoc "Ściąga koordynatora"` — przed `zlec` sprawdź zadania sprawy (`sf-kit zadania <sprawa>` albo `sprawa <sprawa> --zadania`, z przykładem), czego nie wyłapie ostrzeżenie o dublu, zły slug wykonawcy, zgoda na wydanie Kita jako decyzja w SF z SHA w tytule (warunki `wydania --sprawdz-go`: sprawa wydań, rekord wersji z zielonym przeglądem w dzienniku, najnowsza decyzja, osobna lista kont przy nowych uprawnieniach); w temacie o wydaniach Kita ostrzeżenie, że zgoda zapisana wpisem albo w dzienniku nie wystarcza; `zlec --help` odsyła do listy zadań sprawy i ściągi
 - jak cofnąć: do 0.25.86 (`SF_KIT_REF=v0.25.86`)
 
