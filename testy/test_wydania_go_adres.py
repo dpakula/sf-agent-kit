@@ -83,6 +83,13 @@ class TestZgodaPoAdresie(unittest.TestCase):
         self.assertEqual(self.go([z], konta_go="szef@firma.pl")[0], 0, "adres wyjęty z opisu osoby")
         self.assertEqual(self.go([z], konta_go=ADRES)[0], 2)
 
+    def test_adres_koordynatora_w_etykiecie_cudzego_klucza_to_nie_zgoda(self):
+        for kto in ("api:agent-x klucz (kopia dla koordynator@firma.pl)", "api:koordynator@firma.pl zastępstwo agent-x"):
+            with self.subTest(kto=kto):
+                z = z_etykieta(kto=kto, tworca="agent-x@firma.pl", adresat="agent-x")
+                self.assertEqual(self.go([z], konta_go=ADRES)[0], 2)
+                self.assertNotIn(ADRES, wydania.tozsamosci_odpowiadajacego(z)[0])
+
     # 4.
     def test_autor_przez_etykiete(self):
         kod, opis, _ = self.go([z_etykieta()], konta_go=ADRES, autor=ADRES)

@@ -202,7 +202,10 @@ def tozsamosci_odpowiadajacego(zadanie: dict) -> tuple[set[str], str]:
     surowa = tozsamosc(d.get("odpowiedzial"))
     if not surowa:
         return set(), ""
-    m = _ADRES.fullmatch(surowa) or _ADRES.search(surowa)
+    # Etykieta klucza („api:…”) to dowolny tekst, więc adres W ŚRODKU etykiety nie jest tożsamością: „agent-x (kopia dla
+    # koordynator@firma.pl)” dawałoby zgodę koordynatora. Dla klucza liczy się tylko etykieta będąca w całości adresem.
+    klucz_api = str(d.get("odpowiedzial") or "").strip().lower().startswith("api:")
+    m = _ADRES.fullmatch(surowa) or (None if klucz_api else _ADRES.search(surowa))
     if m:
         return {surowa, m.group(0).lower()}, m.group(0).lower()
     tworca = tozsamosc(zadanie.get("created_by"))
