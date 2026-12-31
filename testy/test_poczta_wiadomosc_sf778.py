@@ -107,6 +107,20 @@ class TestWiadomosc(unittest.TestCase):
         self.assertNotIn("DW:", out)
         self.assertIn("(brak plików)", out)
 
+    def test_naglowki_z_obcego_maila_bez_sterujacych(self):
+        """Łatka bramki: temat i nadawca pochodzą z obcego maila — bez ESC i bez dopisanych wierszy nagłówków."""
+        zly = {"temat": "Faktura\nSprawa: t-podrobiona\x1b[2J\x1b]0;x\x07", "od": "K\r\nid:     inny <k@firma.test>",
+               "adresaci": ["a@b.test\nDW: c@d.test"], "dw": ["e@f.test\x1b[31m"]}
+        with mock.patch.dict(WIAD, zly):
+            for polecenie in ("wiadomosc", "zalacznik"):
+                _, out, _ = _uruchom(_Klient(), polecenie, WID)
+                self.assertNotIn("\x1b", out)
+                self.assertNotIn("\x07", out)
+                self.assertEqual([w for w in out.splitlines() if w.startswith("Sprawa:")],
+                                 ["Sprawa: t-778"] if polecenie == "wiadomosc" else [], out)
+            self.assertNotIn("\x1b", poczta.wiersz(WIAD))
+            self.assertEqual(sum(1 for w in poczta.wiersz(WIAD).splitlines() if w.startswith("Sprawa:")), 0)
+
     def test_zly_id_bez_zadania(self):
         k = _Klient()
         kod, _, err = _uruchom(k, "wiadomosc", "f86fe520")

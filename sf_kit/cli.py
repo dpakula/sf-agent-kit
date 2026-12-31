@@ -9536,7 +9536,7 @@ def polecenie_poczta_zalacznik(args) -> int:
             print(json.dumps({"wiadomosc": wid, "zalaczniki": pliki, "osadzone_pominiete": osadzone},
                              ensure_ascii=False, indent=2, default=str))
             return 0
-        print(f"{w.get('temat') or '(bez tematu)'} · {w.get('od') or '?'}")
+        print(f"{mod_poczta.jedna_linia(w.get('temat')) or '(bez tematu)'} · {mod_poczta.jedna_linia(w.get('od')) or '?'}")
         print("\n".join(_linie_plikow(w, wid, pliki, osadzone)))
         return 0
     if args.part:

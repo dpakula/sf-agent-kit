@@ -131,11 +131,17 @@ def klucz_wysylki(sprawa_id: str, glowa_id: str, nr: int) -> str:
     return "sf-kit-" + hashlib.sha256(f"{sprawa_id}|{glowa_id}|{nr}".encode()).hexdigest()[:40]
 
 
+def jedna_linia(s) -> str:
+    """Tekst z obcego maila (temat, nadawca, adresaci) do terminala: bez ESC i znaków sterujących, nowa linia = spacja —
+    temat „x\\nSprawa: ABC-1” nie dopisze własnego wiersza nagłówków (jak nazwa pliku w `wiersz_pliku`)."""
+    return "".join(c for c in " ".join(str(s or "").split()) if c.isprintable())
+
+
 def wiersz(p: dict) -> str:
     kiedy = str(p.get("kiedy") or p.get("odebrana_at") or p.get("wyslana_at") or "")[:16].replace("T", " ")
     strzalka = "←" if p.get("kierunek") == "in" else "→"
-    kto = p.get("od") if p.get("kierunek") == "in" else ", ".join(p.get("adresaci") or [])
-    linie = [f"{kiedy}  {strzalka} {kto or '?'}  [{p.get('stan')}]  {p.get('temat') or '(bez tematu)'}",
+    kto = jedna_linia(p.get("od") if p.get("kierunek") == "in" else ", ".join(p.get("adresaci") or []))
+    linie = [f"{kiedy}  {strzalka} {kto or '?'}  [{p.get('stan')}]  {jedna_linia(p.get('temat')) or '(bez tematu)'}",
              f"    id: {p.get('id')}"]
     pliki, osadzone = zalaczniki_do_pokazania(p)
     linie += [f"    plik [{z.get('part')}] {wiersz_pliku(z)}" for z in pliki]
@@ -246,11 +252,11 @@ def naglowki_wiadomosci(w: dict) -> list[str]:
     """SF-778: nagłówki wiadomości do `poczta wiadomosc` — bez treści (maile klientów niosą dane osobowe)."""
     kiedy = str(w.get("odebrana_at") or w.get("wyslana_at") or "")[:16].replace("T", " ") or "—"
     kierunek = {"in": "przychodząca", "out": "wychodząca"}.get(str(w.get("kierunek") or ""), w.get("kierunek") or "—")
-    linie = [f"Temat:  {w.get('temat') or '(bez tematu)'}",
-             f"Od:     {w.get('od') or '—'}",
-             f"Do:     {', '.join(w.get('adresaci') or []) or '—'}"]
+    linie = [f"Temat:  {jedna_linia(w.get('temat')) or '(bez tematu)'}",
+             f"Od:     {jedna_linia(w.get('od')) or '—'}",
+             f"Do:     {jedna_linia(', '.join(w.get('adresaci') or [])) or '—'}"]
     if w.get("dw"):
-        linie.append(f"DW:     {', '.join(w.get('dw') or [])}")
+        linie.append(f"DW:     {jedna_linia(', '.join(w.get('dw') or []))}")
     linie += [f"Data:   {kiedy} · {kierunek} · stan {w.get('stan') or '—'}",
               f"Sprawa: {w.get('ticket_id') or '— (poza sprawą)'}",
               f"id:     {w.get('id') or '—'}"]
