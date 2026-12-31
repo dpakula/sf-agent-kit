@@ -123,7 +123,7 @@ sf-kit nastepne --po-end-task     # to samo, ale TYLKO w trybie kolejka (hak po 
   - termin (wcześniejszy pierwszy, bez terminu na końcu);
   - priorytet sprawy-matki (tylko przy remisie na czele);
   - data zlecenia.
-- **Tor agenta (od wydania po 0.25.83):** `nastepne` i demon zadań (`worker`) biorą najpierw zadania instant-urgent
+- **Tor agenta (od 0.25.83):** `nastepne` i demon zadań (`worker`) biorą najpierw zadania instant-urgent
   (z całej kolejki), potem zadania ze spraw swojego toru, a dopiero potem resztę, w każdej grupie w kolejności wyżej.
   Zadanie toru o niższym priorytecie wyprzedza zadanie spoza toru, ale nie instant-urgent.
   - Skąd tor: najpierw flota w SF (sprawy torów statków, na których masz fotel zapięty albo zarezerwowany); gdy SF
