@@ -8,8 +8,13 @@ Cofnięcie do wcześniejszej wersji (macOS / Linux): `curl -fsSL https://raw.git
 
 <!-- Rekord: „## X.Y.Z” i linie „- pole: wartość” (data, zakres, jak cofnąć). Bez nazw osób, serwerów i wersji niewydanych. -->
 
+## 0.25.82
+- data: dzień tagu v0.25.82
+- zakres: treść wpisu bez wykonania przez powłokę: Kit wykrywa treść z dziurami po podstawieniu poleceń (np. po heredoku `<<EOF` bez apostrofów albo `--tresc "$(…)"`: pogrubienie ze spacją, pusty nawias, spacja przed znakiem, dwie spacje w zdaniu, błąd powłoki wklejony w treść) i zanim cokolwiek zapisze — bez terminala odmawia (kod 2, nic nie wysłane), w terminalu pyta, z `--tak` wysyła z ostrzeżeniem; `alert` zawsze wysyła z ostrzeżeniem; `--tak` mają polecenia z treścią (także `raport`, `opis-sprawy`, `tresc-wersja`, `wpis-edytuj`); kod, tabele, wcięcia i cytaty po `>` nie są sprawdzane; pomoc: treść tylko z pliku albo `--tresc -` z `<<'EOF'` (temat „Treść wpisu”), przykłady notek w apostrofach
+- jak cofnąć: do 0.25.81 (`SF_KIT_REF=v0.25.81`)
+
 ## 0.25.81
-- data: dzień tagu v0.25.81
+- data: 2026-12-31
 - zakres: moduł Stron: `strony <serwis> pola` (pola serwisu: domena, adres wydania, nazwa, repozytorium szablonu, tryb, status; zmiana `--ustaw pole=wartość` z `--sprawa` i `--sucho`, odmowa przed wysłaniem przy braku prawa administrowania i przy pustej nazwie albo nieznanym trybie lub statusie), `strony <serwis> obrazy` i `obraz-wgraj <plik> [--alt]` (obrazy w zasobach serwisu, kontrola formatu i rozmiaru przed wysłaniem, odwołanie `asset:<id>` do treści strony), `strony <serwis> podglad <strona> [--telefon] [--do plik.html]` (pełny dokument wersji roboczej; `--telefon` dokłada ramkę 390 px i polecenie zrzutu Playwright); `--sprawa` w `strony` znajduje sprawę także w innej Organizacji (numer z prefiksem albo link z `?org=`; kilka trafień albo nieodczytana Organizacja = odmowa, serwis bez zmian); pomoc: `robots.txt` zależy od adresu wydania, `canonical` od manifestu; maskowanie: identyfikator obrazu, ścieżki domowe i pliki stanu Kita nie są brane za sekret, adres z `/login` i hasło po ukośniku dalej tak; ponowne wgranie obrazu z innym opisem mówi, że opis pozostał
 - jak cofnąć: do 0.25.80 (`SF_KIT_REF=v0.25.80`)
 
