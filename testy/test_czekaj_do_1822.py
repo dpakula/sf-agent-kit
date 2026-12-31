@@ -78,7 +78,7 @@ def _k(tresc, kiedy=RANO):
 
 
 class TestPowodNotki(unittest.TestCase):
-    ZN = "CZEKA DO: 2026-12-31T19:05Z · czeka na wieczór, część 2"
+    ZN = "CZEKA DO: 2026-12-31T19:05Z · część 2 wieczorem. Wstrzymane do 20:05"   # zdanie wstrzymania: po terminie i tak biorę
 
     def test_przed_i_po_terminie(self):
         przed = kolejka.powod_notki([_k(self.ZN)], teraz=RANO + timedelta(hours=1))
