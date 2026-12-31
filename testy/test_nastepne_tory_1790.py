@@ -131,8 +131,8 @@ class _Flota:
 
 class TestToryZeStatkow(unittest.TestCase):
     def test_fotel_stan_i_priorytet(self):
-        statki = [_statek("B-1", "s-b", [("wykonawca:1", "zapiety", "ag")], prio=3),
-                  _statek("A-1", "s-a", [("wykonawca:1", "zarezerwowany", "ag")], prio=1),
+        statki = [_statek("A-1", "s-b", [("wykonawca:1", "zapiety", "ag")], prio=3),      # znak A, ale priorytet 3
+                  _statek("Z-1", "s-a", [("wykonawca:1", "zarezerwowany", "ag")], prio=1),
                   _statek("C-1", "s-c", [("wykonawca:1", "wolny", "ag")]),
                   _statek("D-1", None, [("wykonawca:1", "zapiety", "ag")]),
                   _statek("E-1", "s-e", [("wykonawca:1", "zapiety", "inny")]),
