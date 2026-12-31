@@ -8,8 +8,13 @@ Cofnięcie do wcześniejszej wersji (macOS / Linux): `curl -fsSL https://raw.git
 
 <!-- Rekord: „## X.Y.Z” i linie „- pole: wartość” (data, zakres, jak cofnąć). Bez nazw osób, serwerów i wersji niewydanych. -->
 
+## 0.25.86
+- data: dzień tagu v0.25.86
+- zakres: `sf-kit zlec` z nieznanym `--agent-slug`: zdanie nazywa Organizację i podpowiada podobne slugi, w `--json` pole `podobne`; `zlec --decyzja` z nieznanym slugiem = kod 2 zamiast błędu programu; `sf-kit sprawa <sprawa> --zadania`: zadania sprawy (status, wykonawca, tytuł, id), to samo co `zadania <sprawa>`; `zlec` ostrzega przed dublem — otwarte zadanie tego samego wykonawcy o tym samym tytule na sprawie (zadanie i tak powstaje); alert w Organizacji bez adresatów eskalacji, wysłany do Organizacji zapasowej: liczba bloków oraz jak sprawdzić i ustawić adresatów na stałe — na wyjściu, we wpisie na sprawie alertu i w `--json` (`podpowiedz`)
+- jak cofnąć: do 0.25.85 (`SF_KIT_REF=v0.25.85`)
+
 ## 0.25.85
-- data: dzień tagu v0.25.85
+- data: 2026-12-31
 - zakres: `sf-kit zadanie <id> --status queued --czekaj-do CZAS --notka …`: zadanie czeka do podanej chwili („20:05” dziś, „jutro 9:00”, „2026-12-31 20:05”, czas polski, najdalej 14 dni) — `nastepne`, demon zadań i czujka kolejki nie podają go wcześniej, a potem zwracają od razu, bez 24 h karencji oddania; przeszły, pusty albo nieczytelny czas = kod 2, nic nie zmienione; powód pominięcia w czasie polskim
 - jak cofnąć: do 0.25.84 (`SF_KIT_REF=v0.25.84`)
 
