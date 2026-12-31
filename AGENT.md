@@ -1136,7 +1136,9 @@ sf-kit status --kolejka           # kim jestem + kolejka floty (do 0.17: samo `s
 - **GO wydania Kita to decyzja w SF z SHA w tytule.** Zgoda zapisana we wpisie, w wiadomości albo w dzienniku audytu nie
   wystarcza: `wydaj.sh` sprawdza ją przez `sf-kit wydania --sprawdz-go <SHA>` i bez decyzji kończy się „brak zgody …
   nie ma zakończonej decyzji z tym SHA w tytule”. Decyzję wystawia konto z listy `wydania_konta_go`, nie autor wydania;
-  wybrana opcja musi mieć etykietę dokładnie `GO`. Szczegóły: § 10q.
+  wybrana opcja musi mieć etykietę dokładnie `GO`. Decyzja musi być na sprawie wydań (`wydania_sprawa`), a w dzienniku
+  wydań musi już być rekord tego SHA z bramką ZIELONA; inaczej kod 2 mimo decyzji. Liczy się najnowsza decyzja dla SHA.
+  Gdy wydanie daje agentom nowe uprawnienia, decyduje konto z listy `wydania_konta_uprawnien` (kod 3). Szczegóły: § 10q.
   ```bash
   sf-kit decyzja ABC-1601 --pytanie "GO: wydanie Kita 0.25.86 @ 2e134e9" --opcja A=GO --opcja B=STOP --wybrana A \
     --uzasadnienie "bramka kandydata zielona; uprawnienia agentów: nie"
