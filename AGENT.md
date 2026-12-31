@@ -3122,6 +3122,8 @@ sf-kit --org moja-org strony moj-serwis podglad /kontakt/ --do kontakt.html --te
   (`npx playwright screenshot --full-page --viewport-size=390,844 …`). Playwright nie jest częścią Kita.
 - Obrazy w dokumencie wskazują trasę podglądu z tokenem ważnym około 2 godzin. Widać na nich także obraz wgrany po
   ostatnim wydaniu. Po tym czasie pobierz podgląd jeszcze raz.
+- **Pliku podglądu nie przekazuj dalej przez te 2 godziny.** Token w adresach obrazów otwiera pliki wersji roboczej
+  każdemu, kto ma plik, bez logowania. Klientowi pokazuj stronę po wydaniu albo zrzut ekranu.
 - To podgląd tego, co **wejdzie** do wydania tej podstrony. Strona w sieci zmienia się dopiero po `zatwierdz` i `wydaj`.
 - Kody: 0 zapisane, 1 SF odmówił, brak podstrony albo SF nie oddał dokumentu, 2 złe wejście (np. brak podstrony).
 

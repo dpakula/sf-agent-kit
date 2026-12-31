@@ -8087,7 +8087,17 @@ def polecenie_strony(args) -> int:
         serwisy = klient.strony()
         if not args.serwis:
             return _wynik(serwisy, sm.linie_serwisow(serwisy))
-        s = sm.znajdz_serwis(serwisy, args.serwis)
+        try:
+            s = sm.znajdz_serwis(serwisy, args.serwis)
+        except sm.ZleWejscie as blad:
+            if str(blad).startswith("Nie znalazłem serwisu"):
+                # Uwaga bramki 795: link w --sprawa nie ustawia już Organizacji serwisu — powiedz, gdzie szukałem.
+                raise sm.ZleWejscie(
+                    f"{blad} Serwisy czytam w Organizacji {org.slug}"
+                    f"{'' if getattr(args, 'org', None) else ' (domyślnej — nie podano --org)'}. Serwis w innej "
+                    f"Organizacji: `sf-kit --org <slug> strony {args.serwis} …` — `--org` wskazuje Organizację serwisu, "
+                    f"link w `--sprawa` jej nie zmienia.") from None
+            raise
         sid = str(s["id"])
         if zapis:
             return _strony_zapis(klient, org, s, akcja, args)
@@ -8165,6 +8175,7 @@ def _strony_podglad(klient, s: dict, args) -> int:
     print(f"{slug} {p.get('sciezka') or ''}: podgląd wersji roboczej ({odp.get('blokow', '?')} bloków, "
           f"{round(len(html.encode('utf-8')) / 1024)} KB) → {plik}")
     print("  Obrazy wskazują trasę podglądu z tokenem ważnym ok. 2 h — po tym czasie pobierz podgląd ponownie.")
+    print("  Pliku nie przekazuj dalej przez te 2 h: token otwiera pliki wersji roboczej każdemu, kto ma plik.")
     if ramka:
         print(f"  Telefon ({sm.SZEROKOSC_TELEFONU} px): otwórz {ramka}")
         print(f"  Playwright: {sm.polecenie_playwright(plik)}")
@@ -8434,6 +8445,26 @@ def _sprawa_dla_stron(klient, wskazanie: str) -> dict:
         return {**karta, "_klient": kl, "_org_slug": o.slug}
 
 
+def _brak_prawa_wpisu(klient, org, sprawa: dict) -> str | None:
+    """Uwaga bramki 795: ślad na sprawie wymaga `tickets:comment` w Organizacji SPRAWY — sprawdzane PRZED zmianą serwisu
+    (inaczej serwis się zmienia, a wpis dostaje odmowę: kod 3). Z nadań klucza (`GET /me`); nadania nieznane, rola
+    owner/admin albo błąd odczytu = nie blokuję (rozstrzyga SF, jak dotąd). Zwraca zdanie odmowy albo None."""
+    try:
+        toz = _tozsamosc(sprawa.get("_klient") or klient)
+    except (SystemExit, Exception):                      # noqa: BLE001 — kontrola pomocnicza, nie bramka
+        return None
+    cel = sprawa.get("_org_slug") or getattr(org, "slug", None) or ""
+    o = next((x for x in getattr(toz, "organizacje", None) or [] if x.pasuje(cel)), None)
+    if o is None or not o.uprawnienia or (o.rola or "").lower() in ("owner", "admin"):
+        return None
+    if "tickets:comment" in o.uprawnienia:
+        return None
+    numer = asystent.numer_sprawy(sprawa) or str(sprawa.get("id"))
+    return (f"Nic nie zmieniłem: na sprawie {numer} (Organizacja {o.slug}) nie możesz dopisać śladu — brak nadania "
+            f"`tickets:comment`. Zmiana serwisu bez śladu na sprawie jest niedozwolona. Podaj sprawę, na której możesz "
+            f"pisać, albo poproś właściciela Organizacji o nadanie.")
+
+
 def _wpis_na_sprawie_stron(klient, sprawa: dict, tresc: str) -> str:
     """Wpis śladu kluczem Organizacji SPRAWY (SF-794) → „ABC-77 (Organizacja agencja-org)” do wydruku."""
     (sprawa.get("_klient") or klient).wpis(str(sprawa["id"]), tresc)
@@ -8456,6 +8487,10 @@ def _strony_zapis(klient, org, s: dict, akcja: str, args) -> int:
             sprawa = _sprawa_dla_stron(klient, args.sprawa)
         except (ValueError, BladAPI, tozsamosc.BrakWyboru) as blad:
             print(f"Nie znalazłem sprawy {args.sprawa} — nic nie zmieniłem: {blad}", file=sys.stderr)
+            return 1
+        brak = _brak_prawa_wpisu(klient, org, sprawa)
+        if brak:
+            print(brak, file=sys.stderr)
             return 1
 
     if akcja in sm.USTAWIENIA:
