@@ -182,6 +182,39 @@ def tozsamosc(odpowiedzial) -> str:
     return t
 
 
+#: Adres konta w tekście (`odpowiedzial` bywa „api:adres@…”, a bywa etykietą klucza bez adresu).
+_ADRES = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+def tozsamosci_odpowiadajacego(zadanie: dict) -> tuple[set[str], str]:
+    """(tożsamości, do pokazania) osoby, która odpowiedziała na decyzję — porównanie z listami kont PO ADRESIE.
+
+    SF podaje w `decyzja.odpowiedzial` adres konta („api:agent@firma.pl”) ALBO etykietę klucza API, która adresu nie ma
+    i może mieć przecinek („api:koordynator klucz osobisty (okno, rozmowy)”) — wtedy lista „po przecinku”
+    rozbijała etykietę i zgoda nie przechodziła (wydanie 0.25.79). Adres z etykiety bierzemy z `created_by` zadania,
+    ale TYLKO gdy nie da się go pomylić z kimś innym:
+      * decyzja skierowana do samej siebie: adresat (`assigned_agent_slug`) = część adresu twórcy przed „@”;
+      * etykieta klucza zaczyna się od tej samej nazwy (pierwsze słowo).
+    Twórca bloku to nie zawsze odpowiadający (blok do kogoś innego, cudzy klucz zamyka blok) — wtedy zostaje sama
+    etykieta i adres twórcy się NIE liczy. Surowa etykieta zostaje w zbiorze (zgodność z listą podaną jako JSON).
+    Właściwe źródło: adres odpowiadającego w odpowiedzi SF (do zgłoszenia po stronie SF)."""
+    d = zadanie.get("decyzja") or {}
+    surowa = tozsamosc(d.get("odpowiedzial"))
+    if not surowa:
+        return set(), ""
+    m = _ADRES.fullmatch(surowa) or _ADRES.search(surowa)
+    if m:
+        return {surowa, m.group(0).lower()}, m.group(0).lower()
+    tworca = tozsamosc(zadanie.get("created_by"))
+    adresat = str(zadanie.get("assigned_agent_slug") or "").strip().lower()
+    if _ADRES.fullmatch(tworca):
+        lokalna = tworca.split("@", 1)[0]
+        pierwsze = re.split(r"[\s,(]+", surowa, maxsplit=1)[0]
+        if adresat and adresat == lokalna and pierwsze == lokalna:
+            return {surowa, tworca}, f"{tworca} (klucz „{surowa}”)"
+    return {surowa}, surowa
+
+
 def lista_kont(tekst) -> set[str]:
     if isinstance(tekst, (list, tuple, set)):
         return {tozsamosc(x) for x in tekst if str(x).strip()}
@@ -225,10 +258,10 @@ def sprawdz_go(sha: str, zadania: list[dict], rekordy: list[dict], *, konta_go="
     klucz, etykieta = wybor(d)
     if (etykieta or klucz or "").strip().upper() != "GO":
         return GO_BRAK, f"najnowsza decyzja dla {krotki} to nie GO („{etykieta or klucz or '?'}”, {d.get('odpowiedziano_at')})", None
-    kto = tozsamosc(d.get("odpowiedzial"))
+    kim, kto = tozsamosci_odpowiadajacego(ostatnia)
     if not kto:
         return GO_BRAK, "zgoda bez wskazanej osoby (`odpowiedzial` puste) — nie liczy się", None
-    if autor and kto == tozsamosc(autor):
+    if autor and tozsamosc(autor) in kim:
         return GO_BRAK, f"zgodę dał autor wydania ({kto}) — autor nie zatwierdza własnego wydania", None
     uprawnieni = lista_kont(konta_go)
     if not uprawnieni:
@@ -238,10 +271,10 @@ def sprawdz_go(sha: str, zadania: list[dict], rekordy: list[dict], *, konta_go="
         if not lista_upr:
             return GO_UPRAWNIENIA, (f"wydanie może zmieniać uprawnienia agentów (pole „{pole_uprawnien(rekord)}” ≠ „nie”) — "
                                     "zgoda tylko z konta z listy `wydania_konta_uprawnien`, a lista jest pusta"), None
-        if kto not in lista_upr:
+        if not kim & lista_upr:
             return GO_UPRAWNIENIA, (f"wydanie może zmieniać uprawnienia agentów (pole „{pole_uprawnien(rekord)}” ≠ „nie”) — "
                                     f"zgoda od {kto}, a wymagane konto z listy `wydania_konta_uprawnien`"), None
-    elif kto not in uprawnieni:
+    elif not kim & uprawnieni:
         return GO_BRAK, f"zgodę dał {kto}, którego nie ma na liście `wydania_konta_go`", None
     opis = (f"zadanie decide {ostatnia.get('id')} (blok #{d.get('numer')}, {kto}, {d.get('odpowiedziano_at')}): "
             f"„{_uzasadnienie(d) or 'bez uzasadnienia'}”")

@@ -147,8 +147,9 @@ class Konfiguracja:
     bramka_reguly: str = ""
     #: 0.25.53: sprawa, na której zakłada się decyzję „GO: wydanie Kita X @ SHA7” (`wydania --sprawdz-go`).
     wydania_sprawa: str = "ADVERTPR-1601"
-    #: 0.25.53: konta, które mogą dać zgodę na wydanie (po przecinku; porównanie w całości z `decyzja.odpowiedzial` bez
-    #: prefiksu „api:”). Pusty = brak zgody (kod 2).
+    #: 0.25.53: konta, które mogą dać zgodę na wydanie — ADRESY kont po przecinku (np. „koordynator@firma.pl”);
+    #: porównanie w całości z adresem odpowiadającego (`wydania.tozsamosci_odpowiadajacego`; po 0.25.79 także, gdy SF
+    #: podaje etykietę klucza). Pusty = brak zgody (kod 2).
     wydania_konta_go: str = ""
     #: 0.25.53: konta, które mogą zatwierdzić wydanie mogące zmienić uprawnienia agentów (pole dziennika ≠ „nie”).
     #: Pusty = takie wydanie nie przejdzie (kod 3).

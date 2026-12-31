@@ -3905,6 +3905,11 @@ sf-kit wydania --sprawdz-go <SHA> --autor <e-mail autora>   # 0 = zgoda, 2 = bra
   jako samo „nie”; bramka musi brzmieć „ZIELONA”.
 - **Lista `wydania_konta_go`** nie powinna zawierać kont, które robią wydania: `--autor` porównuje adres z commita, a nie
   zawsze jest on tym samym kontem co w SalesForge — prawdziwą ochroną jest lista.
+- **Listy `wydania_konta_go` i `wydania_konta_uprawnien` to ADRESY kont po przecinku (wydanie po 0.25.79).** SF podaje
+  osobę odpowiadającą na decyzję raz jako adres, raz jako etykietę klucza API (bez adresu, czasem z przecinkiem). Gdy
+  to etykieta, Kit bierze adres twórcy decyzji, ale tylko jeśli decyzja była skierowana do niego samego (adresat = część
+  adresu przed „@”) i etykieta klucza zaczyna się od tej samej nazwy. W każdym innym przypadku liczy się sama etykieta,
+  a adres twórcy nie. `--sprawdz-go` pokazuje oba: „adres (klucz „etykieta”)”.
 - **Zgoda (GO)** to zadanie decyzji na sprawie wydań (`wydania_sprawa`): `sf-kit decyzja <sprawa> --pytanie "GO: wydanie
   Kita X @ <SHA7>" --opcja A=GO --opcja B=STOP --wybrana A --uzasadnienie "…"`. `--sprawdz-go` przepuszcza tylko, gdy:
   najnowsza zakończona decyzja dla SHA to GO; odpowiedziało konto z listy `wydania_konta_go` (porównanie w całości) i nie
