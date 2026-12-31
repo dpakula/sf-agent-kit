@@ -8317,6 +8317,59 @@ def _strony_zle_wejscie_zapisu(akcja: str, args) -> str | None:
     return None
 
 
+def _sprawa_dla_stron(klient, wskazanie: str) -> dict:
+    """SF-794: sprawa do śladu `strony … --sprawa` — także w INNEJ Organizacji agenta niż serwis.
+
+    Kolejność: link z `?org=` (uuid albo numer) → ta Organizacja, wprost (`wybierz_dla_zapisu`: członkostwo z nadaniami);
+    numer / uuid → najpierw Organizacja serwisu, a gdy tam jej nie ma — pozostałe Organizacje klucza (`_sprawa_w_innych_org`):
+    jedno trafienie = ta, kilka = odmowa z listą (zgadywanie = wpis w złej sprawie). Zwraca kartę z `_klient` (klient
+    Organizacji sprawy — nim idzie wpis) i `_org_slug` (gdy inna niż serwisu)."""
+    w = (wskazanie or "").strip()
+    id_z_linku, numer_z_linku = flow.sprawa_z_linku(w), flow.numer_z_linku(w)
+    org_z_linku = flow.organizacja_z_linku(w) if (id_z_linku or numer_z_linku) else None
+    if id_z_linku or numer_z_linku:
+        kl, slug = klient, None
+        if org_z_linku:
+            o = tozsamosc.wybierz_dla_zapisu(_tozsamosc(klient), z_linku=org_z_linku)
+            if o.uuid != getattr(klient, "organizacja", None):
+                kl, slug = klient.w_organizacji(o.uuid), o.slug
+        if id_z_linku:
+            karta = dict(_karta_bez_wpisow(kl, id_z_linku) or {})
+            karta.setdefault("id", id_z_linku)
+        else:
+            karta = dict(asystent.znajdz_sprawe(kl, numer_z_linku))
+        return {**karta, "_klient": kl, "_org_slug": slug}
+    try:
+        karta = dict(asystent.znajdz_sprawe(klient, w))
+        if asystent.WZORZEC_UUID.match(w):
+            karta = {**dict(_karta_bez_wpisow(klient, w) or {}), "id": w}     # uuid: sprawdź, że jest TU (404 = szukaj dalej)
+        return {**karta, "_klient": klient, "_org_slug": None}
+    except (ValueError, BladAPI) as blad:
+        if not _nie_znaleziono_sprawy(blad):
+            raise
+        trafienia = _sprawa_w_innych_org(klient, w)
+        if not trafienia:
+            raise
+        if len(trafienia) > 1:
+            raise ValueError(f"„{w}” nie ma w Organizacji serwisu, a pasuje w kilku innych: "
+                             + ", ".join(o.slug for o, _ in trafienia)
+                             + ". Podaj link do sprawy z ?org=… (wpis pójdzie dokładnie tam).") from None
+        o, kl = trafienia[0]
+        karta = dict(asystent.znajdz_sprawe(kl, w))
+        if asystent.WZORZEC_UUID.match(w):
+            karta = {**dict(_karta_bez_wpisow(kl, w) or {}), "id": w}
+        print(f"(sprawa {asystent.numer_sprawy(karta) or w} jest w Organizacji {o.slug} — ślad dopiszę tam)",
+              file=sys.stderr)
+        return {**karta, "_klient": kl, "_org_slug": o.slug}
+
+
+def _wpis_na_sprawie_stron(klient, sprawa: dict, tresc: str) -> str:
+    """Wpis śladu kluczem Organizacji SPRAWY (SF-794) → „ABC-77 (Organizacja agencja-org)” do wydruku."""
+    (sprawa.get("_klient") or klient).wpis(str(sprawa["id"]), tresc)
+    nazwa = asystent.numer_sprawy(sprawa) or str(sprawa["id"])
+    return f"{nazwa} (Organizacja {sprawa['_org_slug']})" if sprawa.get("_org_slug") else nazwa
+
+
 def _strony_zapis(klient, org, s: dict, akcja: str, args) -> int:
     """ADVERTPR-1435 etap B: treść (`tresc --z`), zatwierdzenie, przywrócenie wersji, wydanie, cofnięcie, wycofanie.
     Każdy zapis ma `--sucho` i kończy się odczytem skutku. Wydanie/cofnięcie/wycofanie: wpis na `--sprawa` (Q1 b)."""
@@ -8329,8 +8382,8 @@ def _strony_zapis(klient, org, s: dict, akcja: str, args) -> int:
     if (sm.ZAPISY.get(akcja) or akcja in sm.USTAWIENIA or akcja == "pola"
             or (akcja == "obraz-wgraj" and getattr(args, "sprawa", None))):
         try:
-            sprawa = asystent.znajdz_sprawe(klient, args.sprawa)
-        except (ValueError, BladAPI) as blad:
+            sprawa = _sprawa_dla_stron(klient, args.sprawa)
+        except (ValueError, BladAPI, tozsamosc.BrakWyboru) as blad:
             print(f"Nie znalazłem sprawy {args.sprawa} — nic nie zmieniłem: {blad}", file=sys.stderr)
             return 1
 
@@ -8488,8 +8541,7 @@ def _strony_zapis(klient, org, s: dict, akcja: str, args) -> int:
                            ponowienie=f"`sf-kit --org {org.slug} strony {slug} wydaj --sprawa <ta sprawa>`"
                            if akcja == "wycofaj" else None)
     try:
-        klient.wpis(str(sprawa["id"]), tresc)
-        print(f"✓ Ślad na sprawie {asystent.numer_sprawy(sprawa)}.")
+        print(f"✓ Ślad na sprawie {_wpis_na_sprawie_stron(klient, sprawa, tresc)}.")
     except BladAPI as blad:
         print(f"UWAGA: zmiana JEST, ale wpisu na sprawie nie dopisałem ({blad}). Treść śladu:\n{tresc}", file=sys.stderr)
         return 3
@@ -8587,8 +8639,7 @@ def _strony_ustawienia(klient, org, s: dict, akcja: str, args, sprawa: dict) -> 
         tresc += (f"\n\n**⚠ Wersja tekstu zgód: {podbicie[1]} → {wersja_po or '?'}** (świadomie: `--podbij-wersje`) — "
                   f"{sm.zdanie_podbicia(podbicie)} Cofnięcie pliku nie przywraca starych zgód.")
     try:
-        klient.wpis(str(sprawa["id"]), tresc)
-        print(f"✓ Ślad na sprawie {asystent.numer_sprawy(sprawa)}.")
+        print(f"✓ Ślad na sprawie {_wpis_na_sprawie_stron(klient, sprawa, tresc)}.")
     except BladAPI as blad:
         print(f"UWAGA: zmiana JEST, ale wpisu na sprawie nie dopisałem ({blad}). Treść śladu:\n{tresc}", file=sys.stderr)
         return 3
@@ -8659,8 +8710,7 @@ def _strony_pola(klient, org, s: dict, args, sprawa: dict) -> int:
     tresc = sm.tresc_sladu_pol(serwis=s, org=org.slug, przed=przed, zmiany=zmiany, po=po, plik_przed=str(plik_przed),
                                cofniecie=cofniecie)
     try:
-        klient.wpis(str(sprawa["id"]), tresc)
-        print(f"✓ Ślad na sprawie {asystent.numer_sprawy(sprawa)}.")
+        print(f"✓ Ślad na sprawie {_wpis_na_sprawie_stron(klient, sprawa, tresc)}.")
     except BladAPI as blad:
         print(f"UWAGA: zmiana JEST, ale wpisu na sprawie nie dopisałem ({blad}). Treść śladu:\n{tresc}", file=sys.stderr)
         return 3
@@ -8716,8 +8766,7 @@ def _strony_obraz_wgraj(klient, org, s: dict, args, sprawa: dict | None) -> int:
         return 0
     tresc = sm.tresc_sladu_obrazu(serwis=s, org=org.slug, obraz=obraz, nowy=not byl)
     try:
-        klient.wpis(str(sprawa["id"]), tresc)
-        print(f"✓ Ślad na sprawie {asystent.numer_sprawy(sprawa)}.")
+        print(f"✓ Ślad na sprawie {_wpis_na_sprawie_stron(klient, sprawa, tresc)}.")
     except BladAPI as blad:
         print(f"UWAGA: obraz JEST, ale wpisu na sprawie nie dopisałem ({blad}). Treść śladu:\n{tresc}", file=sys.stderr)
         return 3
@@ -12003,7 +12052,9 @@ def _klucz_po_cichu() -> str | None:
 
 
 def _uruchom(args) -> int:
-    flow.rozwin_link_numeru(args)
+    # SF-794: w `strony` `--org` to Organizacja SERWISU, a `--sprawa` (link z ?org=) może być w innej — link zostaje
+    # w całości i rozwiązuje go `_sprawa_dla_stron`, zamiast przestawiać Organizację serwisu na tę z linku.
+    flow.rozwin_link_numeru(args, ("lead",) if getattr(args, "funkcja", None) is polecenie_strony else ("sprawa", "lead"))
     from .sekrety import SekretWTresci
     try:
         return args.funkcja(args)

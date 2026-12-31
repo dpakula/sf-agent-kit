@@ -3082,6 +3082,22 @@ z innego serwisu (tej trasy SF jeszcze nie ma, § 10m).
   (serwis, Organizacja, konfiguracja) i kończy kodem 0, niczego nie zmieniając. `--tak` dopiero po akcepcie.
 - Kody: 0 wykonane albo plan, 1 odmowa albo brak strony, 2 złe argumenty, 3 serwis ma już konfigurację.
 
+#### Sprawa ze śladem w innej Organizacji niż serwis (`strony … --sprawa`)
+
+`--org` w `strony` wskazuje Organizację **serwisu**. Sprawa, na której Kit zostawia ślad, może być w innej Twojej
+Organizacji (np. serwis klienta w jego Organizacji, sprawa w Organizacji agencji):
+
+```bash
+sf-kit --org salon-klienta strony moj-serwis pola --ustaw domena=przyklad.pl --sprawa "https://sales-forge.pl/tickets/<id>?org=agencja"
+sf-kit --org salon-klienta strony moj-serwis pola --ustaw domena=przyklad.pl --sprawa ABC-77
+```
+
+- **Link z `?org=`** (z identyfikatorem albo po numerze) wskazuje Organizację sprawy wprost. Musisz w niej mieć
+  członkostwo z nadaniami, inaczej Kit odmawia, zanim cokolwiek zmieni.
+- **Sam numer albo identyfikator:** Kit szuka najpierw w Organizacji serwisu, potem w pozostałych Twoich. Jedno
+  trafienie: ślad idzie tam, a Kit to wypisuje („Ślad na sprawie ABC-77 (Organizacja agencja)”). Kilka trafień:
+  odmowa z listą Organizacji i prośbą o link z `?org=`. Serwis zostaje wtedy bez zmian.
+
 #### Pola serwisu: domena, adres wydania, nazwa (`strony <serwis> pola`)
 
 Pola samego serwisu (nie podstron) zmienia `pola --ustaw`. Potrzebne `pages:admin` w Organizacji serwisu i zawsze
