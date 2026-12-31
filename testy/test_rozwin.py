@@ -193,6 +193,16 @@ esac
         self.assertIn("| c | — | — | WSTRZYMANA: czeka na skrypty |", out)
         self.assertFalse((self.stan / "restarty").exists())
 
+    def test_sciezka_po_instalacji_na_starej_wersji_stop(self):
+        """Instalator nie podbił jednej ze ścieżek (np. inna instalacja w PATH) — STOP maszyny, nie „gotowe”."""
+        m, home = self._maszyna("a")
+        _plik(home / "stara" / "sf-kit", '#!/bin/sh\necho "sf-kit 9.9.1"\n', True)
+        m["sciezki"].append(str(home / "stara" / "sf-kit"))
+        kod, out, _ = self._uruchom("--maszyny", self._konfig(m), "9.9.9", str(self.klon))
+        self.assertEqual(kod, 3)
+        self.assertIn("STOP: po instalacji", out)
+        self.assertIn("stara/sf-kit=9.9.1", out)
+
     # 7
     def test_suma_na_maszynie_i_bledy_konfiguracji(self):
         m, home = self._maszyna("a")
