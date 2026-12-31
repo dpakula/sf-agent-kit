@@ -10673,7 +10673,7 @@ def zbuduj_parser() -> argparse.ArgumentParser:
         p.add_argument("--tytul", required=True, help="jednym zdaniem: co jest gotowe")
         p.add_argument("--opis", default=None, metavar="PLIK",
                        help="plik z opisem (albo `-` = ze standardowego wejścia)")
-        p.add_argument("--tresc", default=None, metavar="TEKST|PLIK|-", help="opis wprost zamiast --opis")
+        p.add_argument("--tresc", default=None, metavar="TEKST|PLIK|-", help="opis zamiast --opis" + _POMOC_TRESCI)
         p.add_argument("--tag", action="append", default=[], metavar="TAG",
                        help="tag sprawy (nazwa z `sf-kit tag lista`; powtarzalne). Nazwa spoza taksonomii = "
                             "kategoria sprawy: bug, feature, question, feedback, other (wielkość liter bez znaczenia)")
@@ -10858,7 +10858,7 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     wp.add_argument("--opis", default=None, metavar="PLIK",
                     help="plik z treścią (albo `-` = ze standardowego wejścia)")
     wp.add_argument("--tresc", default=None, metavar="TEKST|PLIK|-",
-                    help="treść wprost (krótki wpis; zła ścieżka = błąd, nie wpis z nazwą pliku)")
+                    help="treść wpisu (zła ścieżka = błąd, nie wpis z nazwą pliku)" + _POMOC_TRESCI)
     wp.add_argument("--zalacz", nargs="*", action="extend", default=[], metavar="PLIK",
                     help="pliki przy wpisie (jeden wpis; powtórzone --zalacz dokłada pliki: --zalacz A --zalacz B = A i B)")
     wp.add_argument("--json", action="store_true", help="wynik jako JSON (id wpisu, sprawa)")
@@ -11036,7 +11036,7 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                                    "Organizację podaj przez --org")
     od.add_argument("--opis", default=None, metavar="PLIK",
                     help="treść odpowiedzi (albo `-` = ze standardowego wejścia)")
-    od.add_argument("--tresc", default=None, metavar="TEKST|PLIK|-", help="treść odpowiedzi wprost")
+    od.add_argument("--tresc", default=None, metavar="TEKST|PLIK|-", help="treść odpowiedzi" + _POMOC_TRESCI)
     od.add_argument("--obietnica-do", dest="obietnica_do", metavar="DATA",
                     help="bramka obietnic (SF-7): w wiadomości jest nasza obietnica, a w treści brak daty — Kit założy zadanie-bramkę z tym terminem (2026-10-02, \"2026-10-02 14:00\", dziś, jutro; sam dzień = 16:00)")
     od.add_argument("--mimo-sekretu", action="store_true", dest="mimo_sekretu",
@@ -11717,7 +11717,7 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                     help="numer (AUT-12) albo identyfikator sprawy — WYMAGANE")
     zl.add_argument("--opis", default=None, metavar="PLIK",
                     help="treść zadania z pliku albo `-` dla standardowego wejścia")
-    zl.add_argument("--tresc", default=None, metavar="TEKST|PLIK|-", help="treść zadania wprost")
+    zl.add_argument("--tresc", default=None, metavar="TEKST|PLIK|-", help="treść zadania" + _POMOC_TRESCI)
     zl.add_argument("--priorytet", default="medium", choices=["low", "medium", "high", "urgent"],
                     help="kolejność wewnątrz trybu; `urgent` = dawna nazwa (SF go nie zna) → high + --tryb instant")
     zl.add_argument("--tryb", default=None, choices=list(TRYBY_WYKONANIA),
@@ -11788,7 +11788,7 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     kr_pod = kr.add_subparsers(dest="krok_polecenie", required=True)
     krn = kr_pod.add_parser("nowy", help="nowy krok (POST /kroki/dzis — numer nadaje SF)")
     krn.add_argument("--opis", default=None, metavar="PLIK", help="sedno kroku (`-` = stdin)")
-    krn.add_argument("--tresc", default=None, metavar="TEKST|PLIK|-", help="sedno kroku wprost")
+    krn.add_argument("--tresc", default=None, metavar="TEKST|PLIK|-", help="sedno kroku" + _POMOC_TRESCI)
     krn.add_argument("--tytul", default=None, metavar="TYTUL",
                      help="tytuł z rozgrywki, np. „KROK V · Rozgrywka 03.11.2026” (bez opcji zostaje tytuł nadany przez SF)")
     krn.add_argument("--tag", default="Krok", metavar="TAG", help="tag kroku (domyślnie „Krok”; pusty = bez tagu)")
@@ -11802,7 +11802,7 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     krz.add_argument("sprawa", help="sprawa kroku: numer, uuid albo link z ?org=…")
     krz.add_argument("--opis", default=None, metavar="PLIK", help="co domknięte / co przechodzi")
     krz.add_argument("--tresc", "--wpis", dest="tresc", default=None, metavar="TEKST|PLIK|-",
-                     help="treść wpisu zamykającego wprost (zamiast --opis)")
+                     help="treść wpisu zamykającego (zamiast --opis)" + _POMOC_TRESCI)
     krz.add_argument("--status", default="closed", choices=["closed", "resolved"])
     krz.add_argument("--widocznosc", default="internal", choices=["internal", "external", "team"])
     krz.set_defaults(funkcja=polecenie_krok_zamknij)
@@ -11944,7 +11944,32 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     w.add_argument("--once", action="store_true", help="jeden przebieg zamiast pętli")
     w.set_defaults(funkcja=polecenie_worker)
 
+    _dodaj_tak_do_tresci(parser)
     return parser
+
+
+#: ADVERTPR-1825: dopisek do pomocy `--tresc` — treść z pliku albo z heredoca w apostrofach (temat „Treść wpisu”).
+_POMOC_TRESCI = " — plik albo `-` z <<'EOF' (w apostrofach); tekst wprost tylko w '…', bez ` i $"
+
+#: ADVERTPR-1825: opcje, którymi polecenie przyjmuje TREŚĆ (`nawyki.tresc`) — tam `--tak` przepuszcza treść ze śladami powłoki.
+#: Treść = metavar z TEKST albo PLIK (`sprawa --wpis ID`, `readme --tresc` to nie treść).
+_OPCJE_TRESCI = ("--tresc", "--odpowiedz", "--stan", "--wpis", "--opis")
+
+
+def _dodaj_tak_do_tresci(parser: argparse.ArgumentParser) -> None:
+    """Każde polecenie z opcją treści (metavar TEKST|PLIK|-) dostaje `--tak`, jeśli go nie ma."""
+    for akcja in parser._actions:
+        if not isinstance(akcja, argparse._SubParsersAction):
+            continue
+        for pod in set(akcja.choices.values()):
+            opcje = pod._option_string_actions
+            z_trescia = any(o in opcje and re.search(r"TEKST|PLIK", str(opcje[o].metavar or ""))
+                            for o in _OPCJE_TRESCI)
+            if z_trescia and "--tak" not in opcje:
+                pod.add_argument("--tak", action="store_true",
+                                 help="treść ze śladami powłoki („**x **”, „(commit )”) wyślij mimo to — sprawdziłeś ją; "
+                                      "bez --tak Kit pyta (terminal) albo odmawia, kod 2")
+            _dodaj_tak_do_tresci(pod)
 
 
 #: 0.25.68 (ADVERTPR-1775): strażnik czasu CAŁEGO polecenia. `pomoc --tematy` wisiało 56 min bez sieci i bez pracy
@@ -12028,6 +12053,8 @@ def _wykonaj_z_limitem(args, argv: list[str] | None) -> int:
     bramka_wyjscia.OPCJE["bez_obietnicy"] = bool(getattr(args, "bez_obietnicy", False))   # SF-7 E2 (0.25.59)
     from . import sekrety as _sekrety
     _sekrety.OPCJE["mimo_sekretu"] = bool(getattr(args, "mimo_sekretu", False))            # sekret w treści (po 0.25.77)
+    from . import powloka as _powloka
+    _powloka.OPCJE["tak"] = bool(getattr(args, "tak", False))                              # ślady powłoki (1825)
     bramka_wyjscia.OPCJE["obietnica_do"] = None
     if getattr(args, "obietnica_do", None):                                                # SF-7 (0.25.60)
         if bramka_wyjscia.OPCJE["bez_obietnicy"]:

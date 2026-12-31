@@ -1,5 +1,7 @@
 """Nawyki koordynatorki w Kicie: treść inline, `blok nowy`, krok z rozgrywki, zamknięcie bloku z notką, błędy z kodem.
 
+v0.2 (31.12.2026) - APro Agents / ireneusz-localhost · ADVERTPR-1825: `tresc` sprawdza ślady powłoki (`powloka.sprawdz`)
+
 v0.1 (04.11.2026) - APro Agents / klaudiusz-general · SF-496 (Kit 0.19, pkt 1–5 i 11)
 
 SKĄD TO SIĘ WZIĘŁO
@@ -134,7 +136,7 @@ def czytaj_stdin(stdin=None, rola: str = "treść") -> str:
         print(f"Wpisz albo wklej {rola} i zakończ Ctrl-D (Windows: Ctrl-Z, Enter).", file=sys.stderr)
     elif not wejscie_gotowe(stdin):
         raise ZleWejscie(f"`-` = {rola} ze standardowego wejścia, a nic na nie nie przyszło — nic nie wysłałem. "
-                         "Podaj treść potokiem (`… | sf-kit …` albo `<<'EOF'`), plikiem albo --tresc \"…\"")
+                         "Podaj treść potokiem (`--tresc - <<'EOF'`, w apostrofach) albo plikiem (`--tresc plik.md`)")
     return stdin.read()
 
 
@@ -180,6 +182,13 @@ def tresc(*, opis: str | None = None, tresc_arg: str | None = None, rola: str = 
         return None
     if wymagana and not wynik.strip():
         raise ZleWejscie("pusta treść — nic nie wysłałem")
+    # ADVERTPR-1825: treść z dziurami po powłoce („**Plik **”, „(commit )”) — polecenia w `…` mogły się wykonać przy jej
+    # składaniu. Przed JAKIMKOLWIEK żądaniem: --tak = ostrzeżenie, terminal = pytanie, bez terminala = odmowa (kod 2).
+    from . import powloka
+    try:
+        powloka.sprawdz(wynik)
+    except powloka.TrescZPowloki as blad:
+        raise ZleWejscie(str(blad)) from None
     return wynik
 
 

@@ -52,6 +52,28 @@ Instrukcja dla ludzi (instalacja, pierwsze kroki) jest w [README.md](README.md).
 
 **Treść ze standardowego wejścia.** `--opis -` / `--tresc -` czyta treść z potoku albo heredoca (`<<'EOF'`). Gdy nic nie przyjdzie w ciągu 10 s (narzędzie agenta zostawia stdin otwarte i puste), Kit kończy się kodem 2 i niczego nie wysyła. Limit ustawia zmienna `SF_KIT_STDIN_CZEKAJ` (sekundy).
 
+#### Treść wpisu: tylko z pliku albo z `<<'EOF'`
+
+Treść składasz plikiem (`--tresc wpis.md`, `--opis wpis.md`) albo przez `--tresc -` z heredokiem **w apostrofach**:
+
+```bash
+sf-kit wpis "<link>" --tresc - <<'EOF'
+Polecenie dla Ciebie: `narzedzie --wykonaj`
+EOF
+```
+
+**Dlaczego:** w `<<EOF` bez apostrofów i w `--tresc "$(…)"` powłoka **wykonuje** wszystko między znakami `` ` `` i w
+`$(…)`, a do treści wstawia wynik. Gotowe polecenie dla człowieka uruchamia się wtedy przy składaniu wpisu, a w treści
+zostają dziury.
+
+Kit wyłapuje takie dziury przed wysłaniem, np. `**Plik **`, `(commit )`, „GO 1.1.0 : …”, dwie spacje w zdaniu albo błąd
+powłoki wklejony w treść. Wtedy:
+- w terminalu Kit pyta, czy wysłać;
+- bez terminala odmawia z kodem 2 i nic nie wysyła;
+- z `--tak` (treść sprawdzona) wysyła z ostrzeżeniem na stderr.
+
+Kit nie zobaczy, że coś się wykonało, więc ostrzeżenie nie zastępuje składania treści z pliku.
+
 **Organizacja.** Podawaj ją przy każdym zapisie jawnie: `sf-kit --org <slug> <polecenie>` (opcja stoi przed poleceniem) albo link do sprawy z `?org=`. Bez tego Kit odmówi (od v0.13.0) — nie obchodź odmowy, zapytaj użytkownika, o którą Organizację chodzi.
 
 **Treść.** Gdy rozwijasz dłuższą treść (analizę, umowę, plan), oddawaj ją w wersjach: `sf-kit --org <slug> tresc-wersja <sprawa> <plik.md>`. Opisu sprawy nie nadpisuj długim tekstem — Kit zatrzyma takie polecenie.
@@ -166,7 +188,7 @@ Ty nie wybierasz z kolejki — **zgłaszasz się do pracy**, a `sf-kit nastepne`
 ### Ściąga: zadanie → komenda → przykład → co zobaczysz (0.20)
 
 Zasady wspólne: sprawę wskazujesz **linkiem z `?org=…`** (Organizację Kit weźmie z linku) albo numerem + `--org <slug>`.
-Treść: `--tresc "tekst"` albo `--opis plik.md` (`-` = stdin). Kody wyjścia: `0` zrobione · `1` SF odmówił / częściowo ·
+Treść: `--tresc plik.md`, `--opis plik.md` albo `--tresc - <<'EOF'` (temat „Treść wpisu”). Kody wyjścia: `0` zrobione · `1` SF odmówił / częściowo ·
 `2` złe wejście, nic nie wysłane · `3` (krok) główna rzecz jest, czegoś nie dołożono — Kit wypisze co. Każda komenda ma
 `--help`; `--json` = jeden obiekt na stdout. Nie używaj curla do SF — czego nie ma w tej tabeli, zgłoś jako lukę Kita.
 
@@ -177,12 +199,12 @@ Treść: `--tresc "tekst"` albo `--opis plik.md` (`-` = stdin). Kody wyjścia: `
 | sprawdzić klucz i Organizacje | `whoami` | `sf-kit whoami` | konto, Organizacje, uprawnienia klucza |
 | znaleźć sprawy | `sprawy` | `sf-kit --org moja-org sprawy --tylko-moje` | lista: numer, tytuł, status |
 | przeczytać sprawę z wpisami | `sprawa` | `sf-kit sprawa "<link>" --json` | karta sprawy z oknem 50 ostatnich wpisów (`wpisy_strona`: razem, zwrócono); cała oś: `--json --wszystkie` |
-| odpowiedzieć klientowi w sprawie | `odpowiedz` | `sf-kit odpowiedz "<link>" --tresc "Dzień dobry, …"` | „Wiadomość wysłana do klienta (widoczna na zewnątrz).” + link |
+| odpowiedzieć klientowi w sprawie | `odpowiedz` | `sf-kit odpowiedz "<link>" --tresc odpowiedz.md` | „Wiadomość wysłana do klienta (widoczna na zewnątrz).” + link |
 | wysłać klientowi pliki | `odpowiedz --zalacz` | `sf-kit odpowiedz "<link>" --opis tresc.md --zalacz lista.xlsx lista.pdf` | jedna wiadomość z plikami; klient dostaje mail z nazwami plików (pobranie w SF) |
-| notatka wewnętrzna | `odpowiedz --wewn` / `wpis` | `sf-kit wpis "<link>" --tresc "Sprawdziłem: …"` | `id wpisu: …` (stderr); domyślnie widzi tylko zespół |
-| odpowiedź **w wątku** pod wpisem | `wpis --w-odpowiedzi` | `sf-kit wpis "<link>" --w-odpowiedzi 40b86129 --tresc "Wysłane."` | wpis pod wskazanym (id, jego początek albo link `#wpis-…`) |
+| notatka wewnętrzna | `odpowiedz --wewn` / `wpis` | `sf-kit wpis "<link>" --tresc wpis.md` | `id wpisu: …` (stderr); domyślnie widzi tylko zespół |
+| odpowiedź **w wątku** pod wpisem | `wpis --w-odpowiedzi` | `sf-kit wpis "<link>" --w-odpowiedzi 40b86129 --tresc odpowiedz.md` | wpis pod wskazanym (id, jego początek albo link `#wpis-…`) |
 | dołożyć pliki do sprawy (dla zespołu) | `zalacz` | `sf-kit zalacz "<link>" raport.pdf zrzut.png --notka "Raport i zrzut"` | „Wysłane pliki: 2” — jedna notatka wewnętrzna; **klient tych plików nie widzi** |
-| zgłosić nową sprawę z plikiem | `nowa-sprawa` | `sf-kit --org moja-org nowa-sprawa --tytul "Oferta dla X gotowa" --tresc "…" --zalacz oferta.pdf` | „✓ …” numer i link nowej sprawy |
+| zgłosić nową sprawę z plikiem | `nowa-sprawa` | `sf-kit --org moja-org nowa-sprawa --tytul "Oferta dla X gotowa" --tresc opis.md --zalacz oferta.pdf` | „✓ …” numer i link nowej sprawy |
 | nowa wersja treści (dokument) | `tresc-wersja` | `sf-kit tresc-wersja "<link>" oferta.md --zmiany zmiany.md` | załącznik `oferta-vN.md` + wpis „co się zmieniło” |
 | dodać obserwującego | `obserwujacy --dodaj` | `sf-kit obserwujacy "<link>" --dodaj anna@firma.pl` | „Obserwujący (N): …” |
 | odpowiedzieć na blok decyzji | `odpowiedz --blok` | `sf-kit odpowiedz "<link>" --blok #2440 --opcja A` | odpowiedź przy bloku |
@@ -206,40 +228,41 @@ Treść: `--tresc "tekst"` albo `--opis plik.md` (`-` = stdin). Kody wyjścia: `
 
 | zadanie | komenda | przykład | co zobaczysz |
 |---|---|---|---|
-| blok decyzji dla człowieka z kotwicą | `konsola blok` (= `blok nowy`) | `sf-kit --org moja-org konsola blok --rodzaj action --prio high --effort 2min --sprawa "<link>" --tresc "…" --opcja A="Wysyłamy" --opcja B="Poprawiam" --rekomendowana A` | numer bloku `#2456`; dubel (otwarty, ta sama sprawa, < 2 h) = numer istniejącego |
+| blok decyzji dla człowieka z kotwicą | `konsola blok` (= `blok nowy`) | `sf-kit --org moja-org konsola blok --rodzaj action --prio high --effort 2min --sprawa "<link>" --tresc blok.md --opcja A="Wysyłamy" --opcja B="Poprawiam" --rekomendowana A` | numer bloku `#2456`; dubel (otwarty, ta sama sprawa, < 2 h) = numer istniejącego |
 | blok zastępujący poprzedni | `konsola blok --zastepuje #N` | `… konsola blok … --zastepuje #2440` | nowy numer; `#2440` zamknięty |
 | odpowiedzi człowieka (bloki **i wątki**) | `konsola odpowiedzi` | `sf-kit --org moja-org konsola odpowiedzi --osoba wlasciciel@example.com "Jan Kowalski"` | bloki z odpowiedzią + „Odpowiedzi w wątkach bez Twojej reakcji” z gotową komendą odpowiedzi |
 | odebrać odpowiedź na blok | `konsola odpowiedzi --odebrane` | `… konsola odpowiedzi --odebrane #2454 --notka "Wdrożone"` | „✓ #2454: odpowiedź odebrana” + notka na sprawie kotwicy |
-| odebrać odpowiedź w wątku | `wpis --w-odpowiedzi` | `sf-kit wpis "<link>" --w-odpowiedzi 40b86129 --tresc "Wysłane Janowi 15:05"` | wątek znika z `konsola odpowiedzi` |
-| zamknąć blok | `konsola zamknij` | `… konsola zamknij #2422 --odpowiedz "Makiety przyjęte"` | status closed + wpis na sprawie kotwicy |
-| nowa sprawa (koordynator) | `nowa-sprawa` | `sf-kit --org moja-org nowa-sprawa --tytul "…" --tresc "…" --prio med --przypisz koordynator@example.com --obserwujacy wlasciciel@example.com --tag Krok --zalacz plan.md --json` | jeden obiekt: `ticket_id`, numer, url, co weszło |
+| odebrać odpowiedź w wątku | `wpis --w-odpowiedzi` | `sf-kit wpis "<link>" --w-odpowiedzi 40b86129 --tresc odpowiedz.md` | wątek znika z `konsola odpowiedzi` |
+| zamknąć blok | `konsola zamknij` | `… konsola zamknij #2422 --odpowiedz 'Makiety przyjęte'` | status closed + wpis na sprawie kotwicy |
+| nowa sprawa (koordynator) | `nowa-sprawa` | `sf-kit --org moja-org nowa-sprawa --tytul "…" --tresc opis.md --prio med --przypisz koordynator@example.com --obserwujacy wlasciciel@example.com --tag Krok --zalacz plan.md --json` | jeden obiekt: `ticket_id`, numer, url, co weszło |
 | slugi agentów Organizacji | `flota` | `sf-kit --org sf flota --json` | lista: slug, nazwa, czy da się zlecić — każdy członek (0.25.x); zlecanie dalej wymaga `plans:write` |
-| zadanie dla agenta | `zlec` | `sf-kit --org sf zlec --tytul "…" --agent-slug agent-sf --sprawa ABC-123 --tresc "…" --szacunek-h 3 --dostarcz` | „Zlecone: SF-T-… → agent-sf” + sprawa |
+| zadanie dla agenta | `zlec` | `sf-kit --org sf zlec --tytul "…" --agent-slug agent-sf --sprawa ABC-123 --tresc zadanie.md --szacunek-h 3 --dostarcz` | „Zlecone: SF-T-… → agent-sf” + sprawa |
 | odebrać wynik agenta | `odbierz` | `sf-kit --org sf odbierz SF-T-123` | kontrola wyniku na sprawie, potem zamknięcie zadania |
-| nowy krok rozgrywki | `krok nowy` | `sf-kit --org moja-org krok nowy --tytul "KROK V · Rozgrywka 03.11.2026" --tresc "Sedno: …" --obserwujacy wlasciciel@example.com --zalacz plan.md` | numer + tytuł + link; tag „Krok” domyślnie (`--tag ""` = bez) |
+| nowy krok rozgrywki | `krok nowy` | `sf-kit --org moja-org krok nowy --tytul "KROK V · Rozgrywka 03.11.2026" --tresc sedno.md --obserwujacy wlasciciel@example.com --zalacz plan.md` | numer + tytuł + link; tag „Krok” domyślnie (`--tag ""` = bez) |
 | zamknąć turę (stan, kickoffy, pomiar, decyzje, closed) | `tura zamknij` | `sf-kit --org sf tura zamknij --opis stan.md` | jedna linia „zapisane: … \| następny krok: …”; kod 3 = zapisane z brakami |
 | tag / obserwujący | `tag nadaj`, `obserwujacy --dodaj` | `sf-kit tag nadaj "<link>" Rozwojowe --typ "Rodzaj pracy" --zamien` | lista nadanych tagów |
-| widoczność wpisu | `wpis --widocznosc` | `sf-kit wpis "<link u klienta>" --widocznosc konsola --tresc "…"` | `konsola` = notatka floty u klienta (klient nie widzi) |
+| widoczność wpisu | `wpis --widocznosc` | `sf-kit wpis "<link u klienta>" --widocznosc konsola --tresc wpis.md` | `konsola` = notatka floty u klienta (klient nie widzi) |
 | status sprawy | `sprawa --status` | `sf-kit sprawa "<link>" --status resolved` | odmowa, gdy w sprawie jest otwarte zadanie (`--mimo-to` świadomie) |
 | poczta (szkic/wysyłka maila z sprawy) | — | **jeszcze nie w Kicie** (kontrakt treści txt/md/html) | — |
 
 ### Koordynator: konsola, wiadomości, tagi 
 
 - **0.19  — skróty koordynatorki, kody wyjścia:** każda komenda z treścią przyjmuje obok `--opis PLIK|-` także
-  `--tresc "tekst"` (albo plik / `-`); napis wyglądający na plik, którego nie ma, to **błąd z kodem 2**, nie wpis z nazwą
-  pliku. Kody: `0` zrobione · `1` SF odmówił / częściowo (sprawa jest, załącznik nie) · `2` złe wejście, nic nie wysłane.
+  `--tresc PLIK|-` (krótki tekst wprost tylko w apostrofach, bez `` ` `` i `$`; temat „Treść wpisu”); napis wyglądający
+  na plik, którego nie ma, to **błąd z kodem 2**, nie wpis z nazwą pliku. Kody: `0` zrobione · `1` SF odmówił / częściowo (sprawa jest, załącznik nie) · `2` złe wejście, nic nie wysłane.
   Z `--json`: jeden obiekt `{"ok": …}` na stdout, narracja na stderr.
-  - `sf-kit --org moja-org blok nowy --sprawa <nr|uuid|link> --rodzaj action|info --prio high|med|low --effort 2min|15min|30min+|decyzja --tresc "…"|PLIK|- [--krok <nr>] [--zastepuje #N]`
+  - `sf-kit --org moja-org blok nowy --sprawa <nr|uuid|link> --rodzaj action|info --prio high|med|low --effort 2min|15min|30min+|decyzja --tresc PLIK|- [--krok <nr>] [--zastepuje #N]`
     = `konsola blok`. Krok domyślnie z `tracking/rozgrywka.json` → `ostatni_ticket_id` (jak `sf_box_sprawa`; inna ścieżka:
     `SF_KIT_ROZGRYWKA`, wyłącz: `--bez-kroku`). `--zastepuje #N` zamyka stary blok po założeniu nowego. Dedup jak niżej.
   - `konsola bloki [--otwarte|--wszystkie] [--sprawa <nr|uuid|link>] [--json]` — numer, rodzaj, prio, wysiłek, wiek, kotwica.
-  - `konsola zamknij #N… --odpowiedz "co zrobiono"` — status closed + odpowiedź odebrana + wpis wewnętrzny na sprawie
+  - `konsola zamknij #N… --odpowiedz 'co zrobiono'` (albo `--odpowiedz notka.md`) — status closed + odpowiedź odebrana + wpis wewnętrzny na sprawie
     kotwicy (blok nie ma pola na treść zamknięcia). `konsola odpowiedzi --odebrane #N --notka "…"` — to samo bez zamykania.
-  - `nowa-sprawa --org <slug> --tytul … --tresc "…"|--opis PLIK --prio med --przypisz <e-mail> --obserwujacy a@x,b@y --tag Krok --zalacz plik… [--json]`
+  - `nowa-sprawa --org <slug> --tytul … --tresc PLIK|- --prio med --przypisz <e-mail> --obserwujacy a@x,b@y --tag Krok --zalacz plik… [--json]`
     — jedna komenda zamiast pięciu wywołań. `--tag` z taksonomii (`tag lista`) jest nadawany; nazwa spoza = kategoria.
   - `sprawa <nr> --rodzaj document|message|lead|case` (= `--kind`, ślad na osi), `--status …`, `sprawa <nr> --id`
     → `uuid  numer  uuid-Organizacji` (z `--json` obiekt).
-  - `wpis <nr> --tresc "…"`, `krok zamknij <nr> --wpis "…"`, `odpowiedz … --tresc "…"`, `zlec … --tresc "…"`.
+  - `wpis <nr> --tresc wpis.md`, `krok zamknij <nr> --wpis zamkniecie.md`, `odpowiedz … --tresc odpowiedz.md`,
+    `zlec … --tresc zadanie.md` (albo `--tresc -` z `<<'EOF'`).
 
 - **Blok dla człowieka (Konsola A):** `sf-kit --org <org konsoli> konsola blok --rodzaj action|info|uwaga --prio high|med|low --effort 2min --opis plik.md --sprawa <link sprawy z ?org=…> [--krok <sprawa kroku>] [--do e-mail]`. Wynik na stdout: numer bloku (`#2365`). Otwarty blok tego samego rodzaju z tą samą sprawą sprzed < 2 h Kit oddaje zamiast zakładać drugi (`--bez-dedupu` = świadomie drugi). Opcje decyzji: „A) … · B) …” w treści albo `--opcja A="…" --rekomendowana A`. „Zastępuje …” zostaje w treści tylko z numerem istniejącego bloku (`--zastepuje #N`). Domyślny adresat: `sf-kit ustawienia konsola_adresat <e-mail>`.
 - **Bloki:** `konsola lista [--status open|wszystkie] [--sprawa …]`, `konsola pokaz #N`, `konsola zamknij #N…`, `konsola odpowiedzi` (odpowiedzi człowieka, jeszcze nieodebrane) → po wykonaniu `konsola odpowiedzi --odebrane #N…`.
@@ -255,7 +278,7 @@ Treść: `--tresc "tekst"` albo `--opis plik.md` (`-` = stdin). Kody wyjścia: `
 - **Doręczenie zlecenia:** `zlec … --dostarcz` — wiadomość do sesji agenta przez skrzynkę SF (link sprawy + polecenie odczytu kontekstu).
 - **Kroki rozgrywki:** `krok nowy --opis sedno.md` (numer nadaje SF, `POST /kroki/dzis`), `krok zamknij <sprawa> --opis zamkniecie.md`.
 - **Zamknięcie tury (0.21) — `tura zamknij`:** jedno polecenie zamiast lokalnej komendy koordynatora (dawne `/next-turn`).
-  `sf-kit --org <org konsoli> tura zamknij --opis stan.md` (albo `--tresc "…"` / `--tresc -`). Stan to markdown: co robione,
+  `sf-kit --org <org konsoli> tura zamknij --opis stan.md` (albo `--tresc -` z `<<'EOF'`). Stan to markdown: co robione,
   status, zrobione, delegowane, plus dwie sekcje, które Kit czyta:
   ```
   ## Następny krok
@@ -1631,7 +1654,7 @@ sf-kit --org <slug> profil <adres|org> [--jako NADAWCA]           # jak pisać d
 sf-kit --org <slug> profil <adres|org> [--jako …] [pola…] [--sucho]   # ustaw warstwę (tylko podane pola, blokada wersji)
 sf-kit odpowiedz <link> --opis odp.md --adresat jan@…           # forma sprawdzona przed wysyłką; „odmów” = kod 4
 sf-kit sprawy [--limit 50]
-sf-kit wpis-edytuj <sprawa> <wpis> (--plik plik.md|- | --tresc "…") [--powod "…"]   # v0.11
+sf-kit wpis-edytuj <sprawa> <wpis> --plik plik.md|- [--powod "…"]           # v0.11 (treść z pliku albo <<'EOF')
 sf-kit wpis-wersje <sprawa> <wpis> [--pelne] [--json]                                 # v0.11
 ```
 
@@ -3282,7 +3305,7 @@ kotwica bloku. Odpowiedź albo zamknięcie bloku = zadanie `completed` (decyzja 
 - Pole `decyzja` w zadaniu: numer i status bloku, pytanie, odpowiedź, kto i kiedy odpowiedział. Opcji, wybranej opcji,
   skutku i terminu SF jeszcze nie oddaje (schemat uzupełnia zespół SF).
 
-**Nowa decyzja do podjęcia:** `sf-kit zlec --decyzja --sprawa NR --tytul "Sedno" --tresc "Pytanie…" --do EMAIL
+**Nowa decyzja do podjęcia:** `sf-kit zlec --decyzja --sprawa NR --tytul "Sedno" --tresc pytanie.md --do EMAIL
 --opcja A="…" --opcja B="…" [--rekomendowana A] [--termin DATA]`.
 - Kit zakłada blok ACTION, a SF sam zakłada zadanie decide.
 - `--agent-slug SLUG` zamiast `--do` = decydentem jest agent.
