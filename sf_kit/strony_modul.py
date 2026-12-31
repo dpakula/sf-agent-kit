@@ -779,12 +779,14 @@ def wczytaj_meta_hurtem(tekst: str, nazwa: str = "") -> list[dict]:
 # SF (`modules/strony/schemas.py` `SiteZmiana`, `service.zmien_site`, `POLA_EDYTOWALNE_SITE`): pole pominięte = bez zmian;
 # `publikacja_base` "" = adres wydania SF (`{STRONY_PUBLIC_BASE}/{slug}/`), ukośnik na końcu dopisuje SF. Z
 # `publikacja_base` (a NIE z `domena`) liczą się w następnym wydaniu `robots.txt` (`Disallow: /`, dopóki adres nie równa
-# się `strona.base_url` manifestu), `canonical`, `og:url` i mapa strony. `domena` służy tylko `stan-sieci`.
+# się `strona.base_url` manifestu). `canonical`, `og:url` i mapa strony idą z manifestu (`strona.base_url`), NIE z tego pola
+# (`service.znormalizuj_publikacja_base`). `domena` służy tylko `stan-sieci`.
 #: pole → kiedy zmiana działa (do wydruku i do wpisu na sprawie)
 POLA_SERWISU = {
     "nazwa": "od razu (nazwa serwisu w panelu i na liście)",
     "publikacja_base": ("w NASTĘPNYM wydaniu: robots.txt (`Disallow: /`, dopóki adres nie równa się `strona.base_url` "
-                        "manifestu), canonical, og:url, mapa strony; ruchu na domenę NIE przełącza (to serwer WWW domeny)"),
+                        "manifestu); canonical, og:url i mapa strony idą z manifestu, nie stąd; ruchu na domenę NIE przełącza "
+                        "(to serwer WWW domeny)"),
     "domena": ("od razu w `strony <serwis> stan` (co odpowiada pod https://<domena>/); wydania, robots.txt ani ruchu "
                "nie zmienia"),
     "repo_url": "przy następnym imporcie manifestu i wydaniu (repozytorium szablonu)",
@@ -796,6 +798,8 @@ POLA_SERWISU = {
     "style_version_id": "od razu (wersja stylu serwisu)",
 }
 _POLA_UUID = ("deck_id", "project_id", "style_version_id")
+#: Wartości z więzów bazy SF (`sites_tryb_check`, `sites_status_check`): inną SF odrzuca dziś błędem 500, nie 422 — Kit odmawia sam.
+WARTOSCI_POL = {"tryb": ("generowana", "aplikacja", "obca"), "status": ("aktywna", "wstrzymana", "archiwalna")}
 
 
 def _sam_host(wartosc: str) -> str:
@@ -838,6 +842,10 @@ def wczytaj_ustawienia_pol(lista: list[str] | None) -> dict:
         elif pole == "domena" and wartosc and "/" in _sam_host(wartosc):
             raise ZleWejscie(f"--ustaw domena: sam host, bez ścieżki (np. przyklad.pl), a nie „{wartosc}” — z adresem "
                              f"ze ścieżką SF nie sprawdzi stanu w sieci.")
+        elif pole == "nazwa" and not wartosc:
+            raise ZleWejscie("--ustaw nazwa: nazwa serwisu nie może być pusta (SF by ją skasował w panelu i na liście).")
+        elif pole in WARTOSCI_POL and wartosc not in WARTOSCI_POL[pole]:
+            raise ZleWejscie(f"--ustaw {pole}: „{wartosc}” — dozwolone: {', '.join(WARTOSCI_POL[pole])}.")
         wynik[pole] = wartosc
     if not wynik:
         raise ZleWejscie("pola: podaj co najmniej jedno --ustaw pole=wartość.")

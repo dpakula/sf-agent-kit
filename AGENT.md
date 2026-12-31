@@ -3095,18 +3095,18 @@ sf-kit --org moja-org strony moj-serwis pola --ustaw domena=przyklad.pl --ustaw 
 
 | pole | co znaczy | kiedy działa |
 |---|---|---|
-| `publikacja_base` | adres, pod którym stoi wydanie serwisu (`https://…`, ukośnik na końcu dopisuje SF). Pusto (`publikacja_base=`) = adres wydania SF | w **następnym wydaniu**: z niego liczą się `robots.txt` (`Disallow: /`, dopóki adres nie równa się `strona.base_url` manifestu), `canonical`, `og:url` i mapa strony. Ruchu na domenę nie przełącza |
+| `publikacja_base` | adres, pod którym stoi wydanie serwisu (`https://…`, ukośnik na końcu dopisuje SF). Pusto (`publikacja_base=`) = adres wydania SF | w **następnym wydaniu**: `robots.txt` (`Disallow: /`, dopóki adres nie równa się `strona.base_url` manifestu); od razu: adresy stron, które podaje SF. `canonical`, `og:url` i mapa strony NIE zależą od tego pola, tylko od `strona.base_url` manifestu. Ruchu na domenę nie przełącza (to serwer WWW domeny) |
 | `domena` | domena własna jako sam host, np. `przyklad.pl` (bez ścieżki) | od razu w `strony <serwis> stan` (co odpowiada pod `https://<domena>/`). Wydania ani `robots.txt` nie zmienia |
 | `nazwa` | nazwa serwisu w panelu | od razu |
 | `repo_url`, `repo_ref` | repozytorium i gałąź szablonu | przy następnym imporcie manifestu i wydaniu |
-| `tryb`, `status` | tryb serwisu (generowany wymaga `repo_url`) i status | od razu |
+| `tryb`, `status` | `tryb`: `generowana` (wymaga `repo_url`), `aplikacja`, `obca`; `status`: `aktywna`, `wstrzymana`, `archiwalna` | od razu |
 | `deck_id`, `project_id`, `style_version_id` | powiązania (UUID); pusto = usuń powiązanie | od razu |
 
 - **Otwarcie strony dla wyszukiwarek** to `publikacja_base` równe `strona.base_url` manifestu, a potem wydanie
   (`wydaj`). Samo `domena` nie zdejmuje `Disallow: /`.
 - Kit najpierw czyta kartę serwisu. Gdy wszystkie pola mają już podane wartości, nic nie wysyła (kod 0). Gdy SF mówi,
   że nie masz prawa administrowania serwisem, kończy kodem 1 bez żądania zapisu i mówi, kto nadaje `pages:admin`.
-- Nieznane pole, pole podane dwa razy, `publikacja_base` bez `https://`, `domena` ze ścieżką i id niebędące UUID Kit
+- Pusta `nazwa`, nieznany `tryb` albo `status`, nieznane pole, pole podane dwa razy, `publikacja_base` bez `https://`, `domena` ze ścieżką i id niebędące UUID Kit
   odrzuca przed żądaniem (kod 2).
 - Przed zapisem Kit zapisuje kartę „przed” w `strony-<serwis>-przed-pola-<czas>.json`. Po zapisie czyta kartę jeszcze
   raz i dopisuje do sprawy: pole, starą i nową wartość, kiedy działa i gotowe polecenie cofnięcia (to samo `pola` ze

@@ -159,6 +159,25 @@ class TestPolaWejscie(ZAtrapa):
         self.assertIn("pages:admin — Twoje: tak", out)
 
 
+class TestPolaLatkaBramki(unittest.TestCase):
+    """Bramka 31.12 na prawdziwym SF: pusta nazwa kasowała nazwę, zły tryb/status dawał 500 z radą „odczekaj”."""
+
+    def test_pusta_nazwa_i_zly_tryb_albo_status_odrzucone_przed_zadaniem(self):
+        from sf_kit import strony_modul as sm
+        for zle in ("nazwa=", "nazwa=  ", "tryb=", "tryb=podpieta", "status=", "status=xyz"):
+            with self.subTest(zle), self.assertRaises(sm.ZleWejscie):
+                sm.wczytaj_ustawienia_pol([zle])
+        for ok in ("tryb=obca", "status=wstrzymana", "nazwa=Nowa"):
+            self.assertEqual(len(sm.wczytaj_ustawienia_pol([ok])), 1)
+
+    def test_canonical_nie_zalezy_od_publikacja_base(self):
+        from pathlib import Path
+        from sf_kit import strony_modul as sm
+        self.assertIn("idą z manifestu, nie stąd", sm.POLA_SERWISU["publikacja_base"])
+        agent = (Path(__file__).resolve().parents[1] / "AGENT.md").read_text(encoding="utf-8")
+        self.assertIn("`canonical`, `og:url` i mapa strony NIE zależą od tego pola", agent)
+
+
 class TestPolaZapis(ZAtrapa):
     def test_bez_zmian_nic_nie_wysyla(self):
         self.kl.karta["domena"] = "przyklad.pl"
@@ -184,7 +203,7 @@ class TestPolaZapis(ZAtrapa):
 
     def test_422_kod_1(self):
         self.kl.pada = BladAPI("zła wartość", kod=422)
-        kod, _, err = self.wolaj("pola", ustaw=["status=xyz"], sprawa="A-9")
+        kod, _, err = self.wolaj("pola", ustaw=["repo_url=xyz"], sprawa="A-9")
         self.assertEqual((kod, self.kl.wpisy), (1, []))
         self.assertIn("SF odrzucił wartość (422)", err)
 
