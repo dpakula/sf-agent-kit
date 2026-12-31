@@ -2072,6 +2072,15 @@ def polecenie_zlec(args) -> int:
             return None
         return next((a for a in lista if isinstance(a, dict) and str(a.get("user_id")) == agent.user_id), None) \
             if isinstance(lista, list) else None
+    # 31.12 (zadanie 3c0d0937): dubel przed założeniem — otwarte zadanie tego samego wykonawcy o tym samym tytule na tej
+    # sprawie. Ostrzeżenie, nie odmowa (zlecający decyduje); błąd odczytu = brak ostrzeżenia, nie błąd `zlec`.
+    try:
+        for z in koordynator.dublety_zlecenia(klient.zadania_sprawy_stronami(str(sprawa["id"]))["zadania"],
+                                               tytul=args.tytul, slug=agent.slug):
+            print(f"  UWAGA (dubel?): na tej sprawie jest już otwarte zadanie {agent.slug} o tym tytule — "
+                  f"[{z.get('status')}] id {z.get('id')}. Lista: {_jak_wolac()} zadania {args.sprawa}", file=sys.stderr)
+    except Exception:                               # noqa: BLE001 — odczyt pomocniczy nie zatrzymuje zlecenia
+        pass
     surowy, lustro = _wiersz(lambda: klient.agenci()), _wiersz(lambda: klient.lustro_agentow())
     dostep = koordynator.ostrzezenia_dostepu(surowy, lustro) if surowy is not None else []
     for o in dostep:
@@ -3465,8 +3474,13 @@ def polecenie_alert(args) -> int:
             return nawyki.blad(args, tekst, kod)
     ok, zdanie = alerty.podsumowanie(odp, len(cialo["adresaci"]))
     org_slug = getattr(org, "slug", "") or "?"
-    uwaga_zapasowej = (f"Organizacja {org_slug} nie ma adresatów eskalacji — wysłane do adresatów {zapasowa}. "
-                       f"Na stałe: {alerty.podpowiedz_braku(org_slug, jak_wolac=_jak_wolac()).split('na stałe: ', 1)[-1]}"
+    # 31.12 (zadanie 3c0d0937): ślad dla koordynatora — ILU adresatów i z której Organizacji, plus naprawa na stałe;
+    # to samo zdanie idzie na stderr, do wpisu na sprawie alertu i do JSON (`podpowiedz`).
+    ile = len((odp or {}).get("bloki") or []) if isinstance(odp, dict) else 0
+    uwaga_zapasowej = (f"Organizacja {org_slug} nie ma adresatów eskalacji — wysłane do adresatów {zapasowa} "
+                       f"({ile} {'blok' if ile == 1 else 'bloków' if ile >= 5 or ile == 0 else 'bloki'} w ich Konsoli). "
+                       f"Sprawdź: `{_jak_wolac()} --org {org_slug} alert-ustawienia`; na stałe: "
+                       f"{alerty.podpowiedz_braku(org_slug, jak_wolac=_jak_wolac()).split('na stałe: ', 1)[-1]}"
                        if zapasowa else "")
     if zapasowa and ok:
         zdanie = zdanie.replace("(z ustawień eskalacji Organizacji)", f"(adresaci eskalacji {zapasowa})")
@@ -3474,7 +3488,7 @@ def polecenie_alert(args) -> int:
     wpis_id = None
     if ok and sprawa_id and not args.bez_wpisu:
         # Wpis po alercie: alert jest ważniejszy; brak wpisu = kod 3 (częściowo), nie cofanie alertu.
-        tresc_wpisu = alerty.tresc_wpisu(cialo) + (f"\n\n_{uwaga_zapasowej.split(' Na stałe:')[0]}_"
+        tresc_wpisu = alerty.tresc_wpisu(cialo) + (f"\n\n**Gdzie poszedł alert:** {uwaga_zapasowej}"
                                                    if zapasowa else "")
         try:
             wpis_id = (klient.wpis(sprawa_id, tresc_wpisu, widocznosc="internal") or {}).get("id")
@@ -3482,7 +3496,8 @@ def polecenie_alert(args) -> int:
             braki.append(f"wpis na sprawie: {blad}")
     if args.json:
         print(json.dumps({**(odp if isinstance(odp, dict) else {}), "autor": cialo["autor"], "wpis_id": wpis_id,
-                          "braki": braki, "organizacja_zapasowa": zapasowa}, ensure_ascii=False, indent=2,
+                          "braki": braki, "organizacja_zapasowa": zapasowa,
+                          **({"podpowiedz": uwaga_zapasowej} if zapasowa else {})}, ensure_ascii=False, indent=2,
                          default=str))
     else:
         print(("✓ " if ok else "✗ ") + zdanie + f" · {cialo['autor']}")
@@ -6639,6 +6654,12 @@ def polecenie_sprawa(args) -> int:
         return _sprawa_zmien(konf, args)
     if getattr(args, "sucho", False):
         return nawyki.blad(args, "--sucho działa z --tytul albo --priorytet (podgląd zmiany sprawy).", 2)
+    if getattr(args, "zadania", False):
+        # 31.12 (zadanie 3c0d0937): koordynator przed `zlec` szukał dubla w `zadania-org --json` — lista zadań sprawy
+        # jest od 0.22 (`zadania <sprawa>`); tu ta sama funkcja pod nazwą, której szuka się przy karcie sprawy.
+        return polecenie_zadania(argparse.Namespace(
+            sprawa=args.sprawa, org=getattr(args, "org", None), json=getattr(args, "json", False), status=None,
+            agent_slug=None, kind=None, kto=None, pelne=False, limit=None))
     klient = _klient(konf, args)
     if getattr(args, "wpis", None):
         return _sprawa_jeden_wpis(klient, args)
@@ -11285,6 +11306,9 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     ile_sa.add_argument("--wszystkie", action="store_true", help="wszystkie wpisy, nie ostatnie 15 (pełna oś — cięższe żądanie)")
     ile_sa.add_argument("--ostatnie", type=_dodatnia, default=None, metavar="N",
                         help="N najnowszych wpisów (domyślnie 15; z --json przycina wszystkie rodzaje wpisów)")
+    sa.add_argument("--zadania", action="store_true",
+                    help="zadania tej sprawy: status, wykonawca, tytuł, id (to samo co `sf-kit zadania <sprawa>`) — "
+                         "sprawdź dubel przed `zlec`")
     sa.add_argument("--historia", action="store_true",
                     help="historia statusów i wykonawców: odcinki z czasem trwania, kto i kiedy zmieniał (SF-365); "
                          "na sprawie z obciętym dziennikiem Kit mówi, od kiedy historia jest pełna")

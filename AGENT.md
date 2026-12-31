@@ -1159,6 +1159,9 @@ zmieniono, podjeto, zakonczono, wersja` (z `--pelne` rekord SF z treścią). Kit
 `liczby` dotyczą całej sprawy, filtry tylko listy `zadania`. Kod 3 i `kompletne: false` = zadania zmieniały się w trakcie
 czytania, ponów. `zlec --json` oddaje `{ok, task_id, external_id, …, doreczone, uwagi[]}`: `uwagi` niepuste przy kodzie 0
 znaczą, że zadanie JEST, a nie wyszedł dodatek (tag, doręczenie) — nie ponawiaj `zlec`.
+Ta sama lista jest pod `sf-kit sprawa <sprawa> --zadania` (od wydania po 0.25.85). `zlec` sam ostrzega przed dublem:
+gdy na sprawie jest już otwarte zadanie tego samego wykonawcy o tym samym tytule, wypisuje `UWAGA (dubel?)` z id
+i podpowiedzią `zadania <sprawa>`, ale zadanie zakłada (decydujesz Ty). Błąd odczytu listy niczego nie zatrzymuje.
 
 **`zlec` zawsze wymaga sprawy.** To twarda strona zasady „twardo przy zakładaniu, miękko przy
 wykonaniu": zadanie bez sprawy da się wykonać, ale jego wynik nie ma gdzie wylądować. Jeśli
@@ -2383,7 +2386,11 @@ początku treści są numer i link sprawy; gdy z nimi treść przekroczy limit S
 (nie nagłówek) i kończy ją znacznikiem „… (skrócone — całość we wpisie na sprawie ABC-123)”, a bez sprawy albo z
 `--bez-wpisu` samym „… (skrócone)”. Blok nie kotwiczy na sprawie innej Organizacji, a wpis wewnętrzny zostaje
 na sprawie u klienta i mówi, dokąd alert poszedł. Wynik mówi to wprost: `UWAGA Organizacja X nie ma adresatów
-eskalacji — wysłane do adresatów advertpro-co` na stderr, w `--json` pole `organizacja_zapasowa`. Kod wyjścia 0.
+eskalacji — wysłane do adresatów advertpro-co (N bloków w ich Konsoli)` na stderr, w `--json` pole
+`organizacja_zapasowa`. Kod wyjścia 0. Od wydania po 0.25.85 to samo zdanie, z poleceniem sprawdzenia
+(`sf-kit --org X alert-ustawienia`) i naprawy na stałe (`… alert-ustawienia --adresaci <e-mail>`, właściciel albo
+administrator X), trafia do wpisu na sprawie alertu („Gdzie poszedł alert:”) i do `--json` (`podpowiedz`), żeby
+koordynator floty widział je bez terminala agenta.
 
 Przekierowania nie ma, gdy SF odmówił z innego powodu (eskalacja wyłączona, adresat spoza Organizacji) albo podałeś
 `--do`. Gdy ponowienie też zawiedzie (brak adresatów i tam, brak członkostwa, odmowa SF), kod 1 i podpowiedź:

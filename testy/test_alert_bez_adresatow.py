@@ -169,8 +169,10 @@ class Ponowienie(unittest.TestCase):
         self.assertEqual(len(wpisy), 1)                     # wpis w Organizacji KLIENTA, nie w zapasowej
         self.assertEqual(zap.ile("wpis"), 0)
         self.assertEqual(wpisy[0][1], TICKET)
-        self.assertIn("wysłane do adresatów advertpro-co", wpisy[0][2])
-        self.assertNotIn("alert-ustawienia", wpisy[0][2])
+        self.assertIn("wysłane do adresatów advertpro-co (1 blok w ich Konsoli)", wpisy[0][2])
+        # 31.12 (zadanie 3c0d0937): wpis (wewnętrzny) mówi też koordynatorowi, jak to naprawić na stałe
+        self.assertIn("alert-ustawienia --adresaci", wpisy[0][2])
+        self.assertIn("Gdzie poszedł alert:", wpisy[0][2])
 
     def test_json_mowi_o_zapasowej(self):
         zap = _Klient()
@@ -178,9 +180,12 @@ class Ponowienie(unittest.TestCase):
         kod, wyj, _ = _uruchom(["alert", "--tytul", "T", "--json"], k)
         self.assertEqual(kod, 0)
         self.assertEqual(json.loads(wyj)["organizacja_zapasowa"], "advertpro-co")
+        self.assertIn("alert-ustawienia", json.loads(wyj)["podpowiedz"])
         self.assertNotIn("Sprawa:", zap.ciala()[0]["tresc"])     # bez sprawy: bez numeru i linku
         ok = _Klient()
-        self.assertIsNone(json.loads(_uruchom(["alert", "--tytul", "T", "--json"], ok)[1])["organizacja_zapasowa"])
+        bez = json.loads(_uruchom(["alert", "--tytul", "T", "--json"], ok)[1])
+        self.assertIsNone(bez["organizacja_zapasowa"])
+        self.assertNotIn("podpowiedz", bez)
 
     def test_ustawienie_innej_zapasowej(self):
         inna_uuid = "cccccccc-0000-4000-8000-000000000003"

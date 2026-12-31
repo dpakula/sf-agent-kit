@@ -163,6 +163,17 @@ def z_organizacja(odmowa: Exception, org) -> str:
     return tekst.replace("W tej Organizacji", f"W Organizacji {slug}", 1) if slug else tekst
 
 
+def dublety_zlecenia(zadania: list[dict], *, tytul: str, slug: str | None) -> list[dict]:
+    """Otwarte (W_TOKU) zadania tego samego wykonawcy o tym samym tytule (bez wielkości liter i nadmiarowych odstępów)."""
+    def _n(t) -> str:
+        return " ".join(str(t or "").split()).casefold()
+    cel = _n(tytul)
+    if not cel or not slug:
+        return []
+    return [z for z in zadania or [] if isinstance(z, dict) and z.get("status") in W_TOKU
+            and z.get("assigned_agent_slug") == slug and _n(z.get("title")) == cel]
+
+
 def znajdz_agenta(agenci: list[Agent], wskazanie: str) -> Agent:
     """Agent po slugu albo identyfikacie konta. Rzuca `Odmowa` z listą do wyboru.
 
