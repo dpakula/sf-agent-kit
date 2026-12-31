@@ -78,8 +78,10 @@ class Atrapa:
              "bytes": 242000, "mime": "image/webp", "nazwa_pliku": Path(plik).name,
              "sciezka_publikacji": f"/assets/img/{aid}.webp",
              "warianty": [{"szerokosc": 480, "szerokosc_pliku": 480, "sciezka_publikacji": f"/assets/img/w480/{aid}.webp"}]}
-        if not any(o["id"] == aid for o in self.obrazy):
-            self.obrazy.append(a)
+        byl = next((o for o in self.obrazy if o["id"] == aid), None)
+        if byl:
+            return dict(byl)          # jak SF: ten sam plik = ten sam obraz, opis bez zmian (200)
+        self.obrazy.append(a)
         return a
 
     def wpis(self, ticket_id, tresc, **kw):
@@ -349,6 +351,42 @@ class TestKlient(unittest.TestCase):
         self.assertIn(b'name="plik"; filename="baner.webp"', dane)
         self.assertIn('name="alt"\r\n\r\nOpis ąę'.encode("utf-8"), dane)
         self.assertIn(WEBP, dane)
+
+
+class TestUwagiBramki(ZAtrapa):
+    """Uwagi bramki 31.12 (nie warunki): fałszywy alarm sekretu w śladzie Stron i pominięty po cichu nowy --alt."""
+
+    def test_slad_obrazu_i_pol_bez_falszywego_alarmu(self):
+        from sf_kit import sekrety
+        p = self.plik("baner.webp", WEBP)
+        self.wolaj("obraz-wgraj", p, alt="Nowy salon", sprawa="A-9")
+        self.wolaj("pola", ustaw=["domena=przyklad.pl"], sprawa="A-9")
+        self.assertEqual(len(self.kl.wpisy), 2)
+        for _, tresc in self.kl.wpisy:
+            self.assertEqual(sekrety.fragmenty_z_sekretem(tresc), [], tresc)
+        self.assertEqual(sekrety.fragmenty_z_sekretem(
+            "Stan: `/Users/jan/strony-salon-przyklad-przed-pola-20261231T101010Z.json`"), [])
+        for sciezka in ("katalog Users/jan/plik.txt", "plik /home/user/docs/plik.txt", r"C:\Users\jan\plik.txt"):
+            with self.subTest(sciezka=sciezka):
+                self.assertEqual(sekrety.maskuj(sciezka), sciezka)
+
+    def test_prawdziwe_sekrety_dalej_maskowane(self):
+        from sf_kit import sekrety
+        h = hashlib.sha256(b"x").hexdigest()[:32]
+        for t in (f"token {h}", f"asset:{h}0", "asset:A8f3k2L9q0Zx7Yt5Wm1Np4Rs6Uv8Bc2D", f"wartość {h}",
+                  f"/assets/img/{hashlib.sha256(b'y').hexdigest()[:40]}", "login jan / Tajne123", "user jan/Tajne1"):
+            with self.subTest(t=t):
+                self.assertIn("[sekret]", sekrety.maskuj(t))
+
+    def test_alt_pominiety_mowi_wprost(self):
+        p = self.plik("baner.webp", WEBP)
+        self.wolaj("obraz-wgraj", p, alt="Stary opis")
+        kod, _, err = self.wolaj("obraz-wgraj", p, alt="Nowy opis")
+        self.assertEqual(kod, 0)
+        self.assertIn("nowy --alt pominięty", err)
+        self.assertIn("Stary opis", err)
+        kod, _, err = self.wolaj("obraz-wgraj", p, alt="Stary opis")
+        self.assertNotIn("pominięty", err)
 
 
 class TestModul(unittest.TestCase):

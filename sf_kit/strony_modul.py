@@ -948,10 +948,11 @@ def lista_obrazow(dane) -> list[dict]:
 
 
 def linie_obrazu(a: dict) -> list[str]:
-    out = [f"{a.get('id')}  {a.get('nazwa_pliku') or '—'} · {a.get('width', '?')}×{a.get('height', '?')} · "
+    # Id zawsze jako `asset:<id>` (postać do treści strony) — gołe 32 hex wyglądałyby na sekret w śladzie (bramka SF-792).
+    out = [f"asset:{a.get('id')}  {a.get('nazwa_pliku') or '—'} · {a.get('width', '?')}×{a.get('height', '?')} · "
            f"{round((a.get('bytes') or 0) / 1024)} KB · {a.get('mime') or '?'}",
            f"  opis (alt): {a.get('alt') or '(brak — dodaj --alt przy wgraniu)'}",
-           f"  w treści: asset:{a.get('id')}  →  na stronie: {a.get('sciezka_publikacji') or '—'}"]
+           f"  na stronie: {a.get('sciezka_publikacji') or '—'}"]
     warianty = [w.get("sciezka_publikacji") for w in a.get("warianty") or [] if isinstance(w, dict)]
     if warianty:
         out.append(f"  srcset: {', '.join(str(w) for w in warianty)}")

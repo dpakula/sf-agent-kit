@@ -8809,6 +8809,10 @@ def _strony_obraz_wgraj(klient, org, s: dict, args, sprawa: dict | None) -> int:
               f"{slug} obrazy`.", file=sys.stderr)
     print(("✓ Wgrany." if not byl else "✓ Ten sam plik już był — SF go nie zdublował.") + "\n"
           + "\n".join(sm.linie_obrazu(obraz)))
+    if byl and alt and (obraz.get("alt") or "") != alt:
+        # Bramka SF-792: SF przy ponownym wgraniu tego samego pliku zostawia stary opis — mówimy to, zamiast przemilczeć.
+        print(f"Uwaga: obraz już był z opisem „{obraz.get('alt') or ''}” — SF go nie zmienia przy ponownym wgraniu, nowy "
+              f"--alt pominięty. Opis zmienisz w panelu SF.", file=sys.stderr)
     print("Widać go w podglądzie od razu; na stronie po najbliższym wydaniu, tam gdzie treść ma asset:<id>.")
     if not sprawa:
         return 0
