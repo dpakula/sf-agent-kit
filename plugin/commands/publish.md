@@ -4,7 +4,7 @@ argument-hint: "<sprawa> --zgoda WPIS"
 allowed-tools: "Bash(sf-kit:*), PowerShell(sf-kit *)"
 disable-model-invocation: true
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.84; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.85; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit publikuj $ARGUMENTS`
 

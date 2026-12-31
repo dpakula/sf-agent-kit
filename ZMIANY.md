@@ -8,8 +8,13 @@ Cofnięcie do wcześniejszej wersji (macOS / Linux): `curl -fsSL https://raw.git
 
 <!-- Rekord: „## X.Y.Z” i linie „- pole: wartość” (data, zakres, jak cofnąć). Bez nazw osób, serwerów i wersji niewydanych. -->
 
+## 0.25.85
+- data: dzień tagu v0.25.85
+- zakres: `sf-kit zadanie <id> --status queued --czekaj-do CZAS --notka …`: zadanie czeka do podanej chwili („20:05” dziś, „jutro 9:00”, „2026-12-31 20:05”, czas polski, najdalej 14 dni) — `nastepne`, demon zadań i czujka kolejki nie podają go wcześniej, a potem zwracają od razu, bez 24 h karencji oddania; przeszły, pusty albo nieczytelny czas = kod 2, nic nie zmienione; powód pominięcia w czasie polskim
+- jak cofnąć: do 0.25.84 (`SF_KIT_REF=v0.25.84`)
+
 ## 0.25.84
-- data: dzień tagu v0.25.84
+- data: 2026-12-31
 - zakres: `sf-kit poczta wiadomosc <id>`: jedna wiadomość e-mail — temat, od, do, DW, data, kierunek, stan, sprawa i lista plików z numerami do `poczta zalacznik`, bez treści maila (także w `--json`); temat, nadawca i adresaci z obcego maila w jednej linii, bez znaków sterujących; `poczta zalacznik`: odmowy pobrania po ludzku z kodem i komunikatem serwera (404 brak albo brak dostępu, 409 skrzynka odpięta, 410 pliku nie ma na serwerze poczty, 413 limit Organizacji, 422 plik niewpuszczony przy kontroli typu, 502 serwer poczty); pomoc: kody odmów i przeniesienie pliku na inną sprawę (przepina się całą wiadomość w Poczcie SF)
 - jak cofnąć: do 0.25.83 (`SF_KIT_REF=v0.25.83`)
 
