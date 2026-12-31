@@ -3372,6 +3372,9 @@ def _alert_w_org_zapasowej(konf, klient: Klient, org, cialo: dict, sprawa: dict 
 def polecenie_alert(args) -> int:
     """`sf-kit alert [SPRAWA] --tytul …` — alert z eskalacją (SF-607 e1 nad SF-598); opis w `alerty.py`."""
     konf = konfiguracja.wczytaj()
+    from . import powloka
+    # Alarm czujki nie może przepaść przez dziurę w treści (1825): ostrzeżenie i wysyłka, nigdy odmowa.
+    powloka.OPCJE["tak"] = powloka.OPCJE.get("tak") or "alert wysyłam zawsze"
     tresc = _opis_z_wejscia(args)          # PRZED siecią: zła ścieżka / pusty stdin = kod 2 bez ruchu w SF
     org_z_linku = flow.organizacja_z_linku(args.sprawa) or "" if args.sprawa and flow.sprawa_z_linku(args.sprawa) else ""
     klient, org = _klient_dla_zapisu(konf, args, org_z_linku)
@@ -5755,6 +5758,11 @@ def polecenie_wpis_edytuj(args) -> int:
     # `_opis_z_wejscia` zna plik i `-` (stdin) — ta sama droga co przy `wpis --opis`.
     tresc = args.tresc if args.tresc is not None else _opis_z_wejscia(
         SimpleNamespace(opis=args.plik))
+    try:
+        nawyki.bez_dziur(tresc or "")
+    except nawyki.ZleWejscie as blad:
+        print(f"Błąd: {blad}", file=sys.stderr)
+        return 2
     try:
         cialo = wpisy.cialo_edycji(tresc or "", args.powod)
     except wpisy.ZlyWpis as blad:
@@ -11954,6 +11962,8 @@ _POMOC_TRESCI = " — plik albo `-` z <<'EOF' (w apostrofach); tekst wprost tylk
 #: ADVERTPR-1825: opcje, którymi polecenie przyjmuje TREŚĆ (`nawyki.tresc`) — tam `--tak` przepuszcza treść ze śladami powłoki.
 #: Treść = metavar z TEKST albo PLIK (`sprawa --wpis ID`, `readme --tresc` to nie treść).
 _OPCJE_TRESCI = ("--tresc", "--odpowiedz", "--stan", "--wpis", "--opis")
+#: Treść z pliku podanego inaczej (argument, `--plik`, `--zmiany`), ale czytana tym samym `nawyki.tresc`.
+_Z_TRESCIA_INACZEJ = ("raport", "opis-sprawy", "tresc-wersja")
 
 
 def _dodaj_tak_do_tresci(parser: argparse.ArgumentParser) -> None:
@@ -11963,7 +11973,7 @@ def _dodaj_tak_do_tresci(parser: argparse.ArgumentParser) -> None:
             continue
         for pod in set(akcja.choices.values()):
             opcje = pod._option_string_actions
-            z_trescia = any(o in opcje and re.search(r"TEKST|PLIK", str(opcje[o].metavar or ""))
+            z_trescia = pod.prog.rsplit(None, 1)[-1] in _Z_TRESCIA_INACZEJ or any(o in opcje and re.search(r"TEKST|PLIK", str(opcje[o].metavar or ""))
                             for o in _OPCJE_TRESCI)
             if z_trescia and "--tak" not in opcje:
                 pod.add_argument("--tak", action="store_true",

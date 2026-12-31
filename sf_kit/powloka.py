@@ -19,7 +19,7 @@ Po podstawieniu znikają backticki RAZEM z zawartością. Zostaje proza z dziura
 * błędy powłoki wklejone w treść (`zsh: command not found: x`, `bash: x: command not found`), pusty blok ``` i pusty
   kod w linii — te dwa zdarzają się, gdy część backticków była escapowana.
 Proza = treść BEZ bloków kodu, kodu w linii, tabel i wcięć: tam podwójne spacje i nawiasy są normalne.
-Pomiar 31.12: 2134 wpisy z 4 spraw floty — 0 trafień; te same wpisy „zjedzone” symulacją — 96 % wykrytych.
+Pomiar bramki 31.12: 9172 wpisy z 13 spraw floty — 5 trafień; 2858 z nich „zjedzonych” symulacją — 96 % wykrytych.
 
 CO ROBI KIT (nawyki.tresc → `sprawdz`)
 ════════════════════════════════════
@@ -37,24 +37,26 @@ OPCJE: dict = {"tak": False}
 _BLEDY = re.compile(
     r"(?im)(?:(?:zsh|bash|sh|dash|ksh)(?::\s*line\s*\d+|:\d+)?:\s*(?:\S+:\s*)?"
     r"(?:command not found|no such file or directory|bad substitution|parse error)|"
-    r"command not found:\s*\S+|\S+:\s*command not found\b)")
+    r"command not found:\s*\S+|(?<!\S)\S{1,80}:\s*command not found\b)")
 _PUSTY_BLOK = re.compile(r"(?m)^[ \t]*```[\w+-]*[ \t]*\n(?:[ \t]*\n)*[ \t]*```[ \t]*$")
 _PODWOJNY_KOD = re.compile(r"``(?!`).+?(?<!`)``(?!`)")
 _PUSTY_KOD = re.compile(r"(?<![`\w])`[ \t]*`(?![`\w])")
 _PUSTY_NAWIAS = re.compile(r"\((?:[^()\n]*?[^\s(])?[ \t]+\)|(?<![\w.\]])\(\s*\)|[^\s(,][ \t]+,(?=\s)")
 #: „GO 1.1.0 : CZERWONA”, „**za** .” — spacja przed znakiem po słowie, pogrubieniu albo nawiasie
-_PRZED_ZNAKIEM = re.compile(r"(?<=[\w*)])[ \t]+[:;.,](?=\s|$)", re.M)
+#: Bez średnika: listy składane przez automaty z uciętych nazw („… paczka poprawek ; agent@M1: …”) dały 6 z 11 fałszywych
+#: trafień na 9172 wpisach (bramka 1825); bez niego wykrywa tyle samo zjedzonych (96,1 %).
+_PRZED_ZNAKIEM = re.compile(r"(?<=[\w*)])[ \t]+[:.,](?=\s|$)", re.M)
 _DZIURA = re.compile(r"(?<=[\w,).])[ ]{2,}(?=[\w(@])")
 
 
 def _bez_kodu(t: str, *, kod_w_linii: bool) -> str:
-    """Treść bez bloków kodu, tabel i wcięć; `kod_w_linii` = także kod w linii (→ „x”)."""
-    t = re.sub(r"(?ms)^[ \t]*```.*?^[ \t]*```[^\n]*$", "", t)
+    """Treść bez bloków kodu, tabel, cytatów („> ” = cudzy tekst 1:1) i wcięć; `kod_w_linii` = także kod w linii (→ „x”)."""
+    t = re.sub(r"(?ms)^[ \t]*(```|~~~).*?^[ \t]*\1[^\n]*$", "", t)
     t = _PODWOJNY_KOD.sub("x", t)
     if kod_w_linii:
         t = re.sub(r"`[^`\n]+`", "x", t)
     return "\n".join(linia for linia in t.splitlines()
-                     if not linia.lstrip().startswith("|") and not linia.startswith(("    ", "\t")))
+                     if not linia.lstrip().startswith(("|", ">")) and not linia.startswith(("    ", "\t")))
 
 
 def _proza(t: str) -> str:
@@ -83,14 +85,14 @@ def slady(tresc: str | None, ile: int = 4) -> list[str]:
     if not t.strip():
         return []
     wynik: list[str] = []
-    for m in _BLEDY.finditer(t):
+    p = _proza(t)
+    for m in _BLEDY.finditer(p):                  # tylko proza: log w bloku albo w `…` to zwykły opis usterki
         wynik.append(f"błąd powłoki w treści: „{m.group(0).strip()[:80]}”")
     for m in _PUSTY_BLOK.finditer(t):
         wynik.append("pusty blok kodu ```")
     bez_blokow = _bez_kodu(t, kod_w_linii=False)
     for m in _PUSTY_KOD.finditer(bez_blokow):
         wynik.append(f"pusty kod w linii: „{_fragment(bez_blokow, m.start(), m.end())}”")
-    p = _proza(t)
     for wzor, opis in ((_PUSTY_NAWIAS, "nawias albo przecinek z dziurą"), (_PRZED_ZNAKIEM, "spacja przed znakiem"),
                        (_DZIURA, "dwie spacje w zdaniu")):
         for m in wzor.finditer(p):
@@ -120,13 +122,16 @@ def sprawdz(tresc: str | None, *, stdin=None, stderr=None, pytaj=None) -> list[s
     stdin, stderr = stdin or sys.stdin, stderr or sys.stderr
     lista = "\n".join(f"  · {z}" for z in znalezione)
     if OPCJE.get("tak"):
-        print(f"UWAGA: treść wygląda, jakby przeszła przez powłokę (wysyłam, bo --tak):\n{lista}", file=stderr)
+        print(f"UWAGA: treść wygląda, jakby przeszła przez powłokę ({OPCJE['tak'] if isinstance(OPCJE['tak'], str) else 'wysyłam, bo --tak'}):\n{lista}", file=stderr)
         return znalezione
     naglowek = f"Treść wygląda, jakby przeszła przez powłokę i straciła fragmenty:\n{lista}\n{RADA}"
     terminal = all(getattr(s, "isatty", lambda: False)() for s in (stdin, stderr))
     if terminal:
         print(naglowek, file=stderr)
-        odp = (pytaj or input)("Wysłać mimo to? [t/N] ").strip().lower()
+        try:
+            odp = (pytaj or input)("Wysłać mimo to? [t/N] ").strip().lower()
+        except (EOFError, KeyboardInterrupt):      # Ctrl-D po `--tresc -`, Ctrl-C = nie
+            odp = ""
         if odp in ("t", "tak", "y", "yes"):
             return znalezione
     raise TrescZPowloki(f"NIC NIE WYSŁAŁEM. {naglowek}")

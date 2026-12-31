@@ -139,7 +139,7 @@ class TestPodpowiedziIPomoc(unittest.TestCase):
     def test_pomoc_ma_akapit_o_odkladaniu(self):
         tekst = (KORZEN / "AGENT.md").read_text(encoding="utf-8")
         self.assertIn("**Jak odłożyć własne zadanie, gdy czekasz na kogoś:**", tekst)
-        self.assertIn('--notka "czeka:', tekst)
+        self.assertIn("--notka 'czeka:", tekst)
 
 
 if __name__ == "__main__":

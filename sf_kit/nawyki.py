@@ -184,6 +184,11 @@ def tresc(*, opis: str | None = None, tresc_arg: str | None = None, rola: str = 
         raise ZleWejscie("pusta treść — nic nie wysłałem")
     # ADVERTPR-1825: treść z dziurami po powłoce („**Plik **”, „(commit )”) — polecenia w `…` mogły się wykonać przy jej
     # składaniu. Przed JAKIMKOLWIEK żądaniem: --tak = ostrzeżenie, terminal = pytanie, bez terminala = odmowa (kod 2).
+    return bez_dziur(wynik)
+
+
+def bez_dziur(wynik: str) -> str:
+    """`powloka.sprawdz` jako `ZleWejscie` (kod 2) — także dla treści czytanej poza `tresc` (`wpis-edytuj --tresc`)."""
     from . import powloka
     try:
         powloka.sprawdz(wynik)

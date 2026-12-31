@@ -175,6 +175,78 @@ class TestParser(unittest.TestCase):
         self.assertEqual(widziane, [True, False])
 
 
+class TestBramka1825(unittest.TestCase):
+    """Łatka bramki: log w kodzie, cytat klienta, alert zawsze wychodzi, `--tak` wszędzie, gdzie Kit odmawia."""
+
+    def setUp(self):
+        self.addCleanup(powloka.OPCJE.update, dict(powloka.OPCJE))
+        powloka.OPCJE["tak"] = False
+
+    def test_zwykla_tresc_bez_alarmu(self):
+        for t in ("Log:\n```\nzsh: command not found: node\n```\nBrakuje Node.", "Błąd `bash: x: command not found` na serwerze.",
+                  "> Dzień dobry ,\n> cena : 100  zł\n\nOdpisałem.", "~~~\na  b\n~~~\nKoniec.",
+                  "Pracują: a@M1: tabela + paczka poprawek ; b@M1: testy"):
+            with self.subTest(t=t[:30]):
+                self.assertEqual(powloka.slady(t), [])
+        self.assertTrue(powloka.slady("Wynik: zsh: command not found: node"))
+
+    def test_dlugi_ciag_bez_spacji_szybko(self):
+        import time
+        s = time.monotonic()
+        powloka.slady("a" * 60000)
+        self.assertLess(time.monotonic() - s, 1.0)
+
+    def test_ctrl_d_w_terminalu_to_nie(self):
+        tty = SimpleNamespace(isatty=lambda: True, write=lambda s: None, flush=lambda: None)
+        for blad in (EOFError, KeyboardInterrupt):
+            def pytaj(_, b=blad):
+                raise b
+            with self.subTest(blad=blad.__name__), self.assertRaises(powloka.TrescZPowloki):
+                powloka.sprawdz("Plik **x ** gotowy.", stdin=tty, stderr=tty, pytaj=pytaj)
+
+    def test_alert_z_dziura_wychodzi(self):
+        class Dalej(Exception):
+            pass
+
+        def stop(*a, **k):
+            raise Dalej
+
+        for modul, nazwa, atrapa in ((cli.konfiguracja, "wczytaj", lambda: SimpleNamespace(slug="a", maszyna="m")),
+                                     (cli, "_klient_dla_zapisu", stop), (cli, "_klient_i_organizacja", stop)):
+            self.addCleanup(setattr, modul, nazwa, getattr(modul, nazwa))
+            setattr(modul, nazwa, atrapa)
+        stare, err = __import__("sys").stderr, io.StringIO()
+        __import__("sys").stderr = err
+        try:
+            with self.assertRaises(Dalej):          # doszedł do klienta SF, czyli nie odmówił na treści
+                cli.polecenie_alert(SimpleNamespace(opis=None, tresc="Dysk **x ** pełny (commit ).", json=False, tytul="t",
+                                                    sprawa="A-1", do=[], org=None, autor=None))
+        finally:
+            __import__("sys").stderr = stare
+        self.assertIn("alert wysyłam zawsze", err.getvalue())
+
+    def test_edycja_wpisu_sprawdza_tresc(self):
+        args = SimpleNamespace(plik=None, tresc="Plik **x ** gotowy.", powod=None, sprawa="A-1", wpis="w", json=False)
+        stare, err = __import__("sys").stderr, io.StringIO()
+        __import__("sys").stderr = err
+        try:
+            self.assertEqual(cli.polecenie_wpis_edytuj(args), 2)
+        finally:
+            __import__("sys").stderr = stare
+        self.assertIn("NIC NIE WYSŁAŁEM", err.getvalue())
+
+    def test_tak_gdzie_kit_odmawia(self):
+        p = cli.zbuduj_parser()
+        pod = next(a for a in p._actions if isinstance(a, __import__("argparse")._SubParsersAction)).choices
+        for n in ("raport", "opis-sprawy", "tresc-wersja", "wpis-edytuj", "alert"):
+            with self.subTest(n=n):
+                self.assertIn("--tak", pod[n]._option_string_actions)
+
+    def test_notki_w_pomocy_w_apostrofach(self):
+        agent = (Path(cli.__file__).resolve().parents[1] / "AGENT.md").read_text(encoding="utf-8")
+        self.assertEqual([l for l in agent.splitlines() if '--notka "' in l], [])
+
+
 class TestPomoc(unittest.TestCase):
     def setUp(self):
         self.agent = (Path(cli.__file__).resolve().parents[1] / "AGENT.md").read_text(encoding="utf-8")
