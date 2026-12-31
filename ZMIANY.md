@@ -8,8 +8,13 @@ Cofnięcie do wcześniejszej wersji (macOS / Linux): `curl -fsSL https://raw.git
 
 <!-- Rekord: „## X.Y.Z” i linie „- pole: wartość” (data, zakres, jak cofnąć). Bez nazw osób, serwerów i wersji niewydanych. -->
 
+## 0.25.87
+- data: dzień tagu v0.25.87
+- zakres: pomoc dla koordynatora: nowy temat `sf-kit pomoc "Ściąga koordynatora"` — przed `zlec` sprawdź zadania sprawy (`sf-kit zadania <sprawa>` albo `sprawa <sprawa> --zadania`, z przykładem), czego nie wyłapie ostrzeżenie o dublu, zły slug wykonawcy, zgoda na wydanie Kita jako decyzja w SF z SHA w tytule (warunki `wydania --sprawdz-go`: sprawa wydań, rekord wersji z zielonym przeglądem w dzienniku, najnowsza decyzja, osobna lista kont przy nowych uprawnieniach); w temacie o wydaniach Kita ostrzeżenie, że zgoda zapisana wpisem albo w dzienniku nie wystarcza; `zlec --help` odsyła do listy zadań sprawy i ściągi
+- jak cofnąć: do 0.25.86 (`SF_KIT_REF=v0.25.86`)
+
 ## 0.25.86
-- data: dzień tagu v0.25.86
+- data: 2026-12-31
 - zakres: `sf-kit zlec` z nieznanym `--agent-slug`: zdanie nazywa Organizację i podpowiada podobne slugi, w `--json` pole `podobne`; `zlec --decyzja` z nieznanym slugiem = kod 2 zamiast błędu programu; `sf-kit sprawa <sprawa> --zadania`: zadania sprawy (status, wykonawca, tytuł, id), to samo co `zadania <sprawa>`; `zlec` ostrzega przed dublem — otwarte zadanie tego samego wykonawcy o tym samym tytule na sprawie (zadanie i tak powstaje); alert w Organizacji bez adresatów eskalacji, wysłany do Organizacji zapasowej: liczba bloków oraz jak sprawdzić i ustawić adresatów na stałe — na wyjściu, we wpisie na sprawie alertu i w `--json` (`podpowiedz`)
 - jak cofnąć: do 0.25.85 (`SF_KIT_REF=v0.25.85`)
 
