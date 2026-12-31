@@ -8,8 +8,13 @@ Cofnięcie do wcześniejszej wersji (macOS / Linux): `curl -fsSL https://raw.git
 
 <!-- Rekord: „## X.Y.Z” i linie „- pole: wartość” (data, zakres, jak cofnąć). Bez nazw osób, serwerów i wersji niewydanych. -->
 
+## 0.25.81
+- data: dzień tagu v0.25.81
+- zakres: moduł Stron: `strony <serwis> pola` (pola serwisu: domena, adres wydania, nazwa, repozytorium szablonu, tryb, status; zmiana `--ustaw pole=wartość` z `--sprawa` i `--sucho`, odmowa przed wysłaniem przy braku prawa administrowania i przy pustej nazwie albo nieznanym trybie lub statusie), `strony <serwis> obrazy` i `obraz-wgraj <plik> [--alt]` (obrazy w zasobach serwisu, kontrola formatu i rozmiaru przed wysłaniem, odwołanie `asset:<id>` do treści strony), `strony <serwis> podglad <strona> [--telefon] [--do plik.html]` (pełny dokument wersji roboczej; `--telefon` dokłada ramkę 390 px i polecenie zrzutu Playwright); `--sprawa` w `strony` znajduje sprawę także w innej Organizacji (numer z prefiksem albo link z `?org=`; kilka trafień albo nieodczytana Organizacja = odmowa, serwis bez zmian); pomoc: `robots.txt` zależy od adresu wydania, `canonical` od manifestu; maskowanie: identyfikator obrazu, ścieżki domowe i pliki stanu Kita nie są brane za sekret, adres z `/login` i hasło po ukośniku dalej tak; ponowne wgranie obrazu z innym opisem mówi, że opis pozostał
+- jak cofnąć: do 0.25.80 (`SF_KIT_REF=v0.25.80`)
+
 ## 0.25.80
-- data: dzień tagu v0.25.80
+- data: 2026-12-31
 - zakres: dla organizacji wydającej Kita: `wydaj.sh` zapisuje wynik zegara (zielony albo jawne pominięcie) w rekordzie wersji w dzienniku wydań przed tagiem, a `ustaw-wersje.sh` bez tej linii nie ogłasza wersji; zgoda na wydanie porównywana po adresie konta (`wydania_konta_go` i `wydania_konta_uprawnien` to adresy), także gdy SalesForge podaje etykietę klucza; testy niezależne od pory doby i strefy czasowej; pomoc: jak zachowują się linki w szkicu maila Poczty (zewnętrzne w nowej karcie, wewnętrzne w aplikacji, bez dodawania `target`)
 - jak cofnąć: do 0.25.79 (`SF_KIT_REF=v0.25.79`)
 
