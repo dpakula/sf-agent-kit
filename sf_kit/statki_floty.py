@@ -55,30 +55,31 @@ _pamiec_toru: dict[str, tuple[float, tuple[str, str] | None]] = {}
 
 
 def _tory_z_floty(klienci, slug: str) -> tuple[str, str] | None:
-    """`(tory, źródło)` z `GET /flota/statki` albo None (floty nie ma, błąd, agent bez fotela na statku z torem)."""
+    """`(tory, źródło)` z `GET /flota/statki` albo None (floty nie ma, błąd, agent bez fotela na statku z torem).
+    Pytamy KAŻDĄ Organizację (łatka bramki): `nastepne` bierze zadania ze wszystkich, a fotel bywa w drugiej — pierwsza
+    flota bez fotela albo z odmową nie kończy szukania. Slug = ten z członkostwa danej Organizacji, bez niego z ustawień."""
     from . import kolejka
+    tory, zrodla = [], []
     for org, kl in klienci:
         statki_ = getattr(kl, "flota_statki", None)
         if statki_ is None:
             continue
         try:
-            sprawy = kolejka.tory_ze_statkow(statki_(), slug)
-        except BladAPI as blad:
-            if blad.kod in (404, 503):
-                continue
-            return None
-        except Exception:                         # noqa: BLE001 — tor to podpowiedź kolejności, nie bramka
-            return None
-        return (", ".join(sprawy), f"flota SF ({getattr(org, 'slug', org)})") if sprawy else None
-    return None
+            sprawy = kolejka.tory_ze_statkow(statki_(), (getattr(org, "agent_slug", None) or "").strip() or slug)
+        except Exception:                         # noqa: BLE001 — tor to podpowiedź kolejności, nie bramka (też 403/404/503)
+            continue
+        if sprawy:
+            tory += [s for s in sprawy if s not in tory]
+            zrodla.append(str(getattr(org, "slug", org)))
+    return (", ".join(tory), f"flota SF ({', '.join(zrodla)})") if tory else None
 
 
 def tory_agenta(klienci, slug: str, ustawienie: str = "", *, pamiec: bool = False) -> tuple[str, str]:
     """Tor agenta dla `nastepne` i workera (ADVERTPR-1790): `(tory, źródło)`; `("", "")` = brak toru.
 
     Kolejność źródeł (oba Kit już czyta, nowego nie ma):
-      1. flota w SF — `GET /flota/statki`: sprawy torów statków, na których agent zajmuje fotel (pierwsza Organizacja,
-         która odpowie; 404/503 = floty tam nie ma, następna);
+      1. flota w SF — `GET /flota/statki`: sprawy torów statków, na których agent zajmuje fotel, ze wszystkich Organizacji
+         (404/403/503 albo brak fotela = następna);
       2. ustawienie `tory` (tymczasowe, dopóki na PROD nie ma floty z torem statku).
     Odczyt floty nie zatrzymuje brania: każdy błąd = przejście do ustawienia (fail-open). `pamiec=True` (worker):
     odpowiedź FLOTY trzymana `PAMIEC_TORU_S` sekund na slug (demon nie pyta SF co takt); ustawienie czytane zawsze."""

@@ -130,6 +130,17 @@ class _Flota:
 
 
 class TestToryZeStatkow(unittest.TestCase):
+    def test_fotel_w_drugiej_organizacji(self):
+        """Łatka bramki: pierwsza Organizacja ma flotę bez fotela agenta albo odmawia — tor z drugiej i tak się liczy."""
+        o1, o2 = SimpleNamespace(slug="o1", agent_slug="ag"), SimpleNamespace(slug="o2", agent_slug="ag-w-o2")
+        obcy, moj = [_statek("A-1", "s-obca", [("w:1", "zapiety", "inny")])], [_statek("B-1", "s-moja", [("w:1", "zapiety", "ag-w-o2")])]
+        for pierwsza in (_Flota(obcy), _Flota([]), _Flota(blad=BladAPI("Missing permission", kod=403)), _Flota(blad=OSError("sieć"))):
+            self.assertEqual(statki_floty.tory_agenta([(o1, pierwsza), (o2, _Flota(moj))], "ag", "X-1"),
+                             ("s-moja", "flota SF (o2)"))
+        dwa = [_statek("A-1", "s-pierwsza", [("w:1", "zapiety", "ag")])]
+        self.assertEqual(statki_floty.tory_agenta([(o1, _Flota(dwa)), (o2, _Flota(moj))], "ag"),
+                         ("s-pierwsza, s-moja", "flota SF (o1, o2)"))
+
     def test_fotel_stan_i_priorytet(self):
         statki = [_statek("A-1", "s-b", [("wykonawca:1", "zapiety", "ag")], prio=3),      # znak A, ale priorytet 3
                   _statek("Z-1", "s-a", [("wykonawca:1", "zarezerwowany", "ag")], prio=1),
