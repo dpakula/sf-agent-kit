@@ -133,6 +133,36 @@ class TestSprawaWInnejOrg(ZAtrapa):
         self.assertIn("trzecia-org", err)
         self.assertIn("?org=", err)
 
+    def test_sam_numer_nie_szuka_w_innych(self):
+        self.sprawy["24"] = {"org-agencja": {"id": "t-24", "ticket_prefix": "ABC", "ticket_number": 24}}
+        for nr in ("24", "#24"):
+            with self.subTest(nr=nr):
+                self.sprawy[nr] = self.sprawy["24"]
+                kod, _, err = self.wolaj(nr)
+                self.assertEqual((kod, self.rejestr), (1, []))
+                self.assertIn("z prefiksem", err)
+        self.sprawy["24"]["org-salon"] = {"id": "s-24", "ticket_prefix": "SAL", "ticket_number": 24}
+        self.assertEqual(self.wolaj("24")[0], 0)
+        self.assertEqual(self.rejestr[-1], ("WPIS", "org-salon", "s-24"))
+
+    def test_nieodczytana_organizacja_to_odmowa(self):
+        self.inne = [ORG_SPRAWY, SimpleNamespace(uuid="org-trzecia", slug="trzecia-org")]
+        zwykle = cli.asystent.znajdz_sprawe
+        for kod_bledu, oczekiwany in ((504, 1), (None, 1), (403, 0)):
+            with self.subTest(kod=kod_bledu):
+                self.rejestr.clear()
+
+                def znajdz(kl, nr, k=kod_bledu):
+                    if kl.organizacja == "org-trzecia":
+                        raise BladAPI("nie odpowiada", kod=k)
+                    return zwykle(kl, nr)
+                cli.asystent.znajdz_sprawe = znajdz
+                kod, _, err = self.wolaj("ABC-24")
+                self.assertEqual(kod, oczekiwany, err)
+                if oczekiwany:
+                    self.assertEqual(self.rejestr, [])
+                    self.assertIn("nie udało się sprawdzić: trzecia-org", err)
+
     def test_brak_wszedzie(self):
         kod, _, err = self.wolaj("ABC-7")
         self.assertEqual((kod, self.rejestr), (1, []))

@@ -4197,10 +4197,11 @@ def _nie_znaleziono_sprawy(blad) -> bool:
     return isinstance(blad, ValueError) and str(blad).startswith("nie znalazłem sprawy")
 
 
-def _sprawa_w_innych_org(klient: Klient, wskazanie: str) -> list[tuple]:
+def _sprawa_w_innych_org(klient: Klient, wskazanie: str, niesprawdzone: list | None = None) -> list[tuple]:
     """Po 0.25.77 (przegląd floty 30.12: 13× 404 przy `sprawa` w 3 dni, sprawa w innej Organizacji niż domyślna): numer
     albo uuid sprawy w POZOSTAŁYCH Organizacjach klucza (z nadaniami), wzorem `zadanie` (ADVERTPR-1561). Tylko odczyt.
-    → lista `(Organizacja, klient_tej_Organizacji)`; błąd odczytu w jednej Organizacji = jej pominięcie."""
+    → lista `(Organizacja, klient_tej_Organizacji)`; błąd odczytu w jednej Organizacji = jej pominięcie.
+    `niesprawdzone` (dla ZAPISU): tu trafiają slugi Organizacji, których nie dało się odczytać (inaczej niż 403/404)."""
     try:
         toz = _tozsamosc(klient)
         inne = [o for o in toz.z_nadaniami if o.uuid != klient.organizacja]
@@ -4218,9 +4219,11 @@ def _sprawa_w_innych_org(klient: Klient, wskazanie: str) -> list[tuple]:
             if jest_uuid:
                 _karta_bez_wpisow(kl, wskazanie.strip())     # uuid nie jest sprawdzany przez `znajdz_sprawe`
             return (o, kl)
-        except (ValueError, BladAPI):
+        except ValueError:
             return None
-        except Exception:                          # noqa: BLE001 — jedna Organizacja nie wywraca szukania
+        except Exception as blad:                  # noqa: BLE001 — jedna Organizacja nie wywraca szukania
+            if niesprawdzone is not None and getattr(blad, "kod", None) not in (403, 404):
+                niesprawdzone.append(o.slug)
             return None
 
     with ThreadPoolExecutor(max_workers=max(1, min(4, len(inne)))) as pula:
@@ -8134,7 +8137,7 @@ def _strony_podglad(klient, s: dict, args) -> int:
         print(f"SF nie oddał pełnego dokumentu podglądu dla {p.get('sciezka') or args.cel} "
               f"(pelny={odp.get('pelny') if isinstance(odp, dict) else '?'}) — nic nie zapisałem.", file=sys.stderr)
         return 1
-    if args.json:
+    if args.json and not args.do:
         print(json.dumps(odp, ensure_ascii=False, indent=2, default=str))
         return 0
     plik = Path(args.do).expanduser() if args.do else Path.cwd() / sm.nazwa_pliku_podgladu(slug, p)
@@ -8148,6 +8151,9 @@ def _strony_podglad(klient, s: dict, args) -> int:
     except OSError as blad:
         print(f"Nie zapisałem podglądu ({blad}).", file=sys.stderr)
         return 1
+    if args.json:                                  # z --do: dokument w pliku, odpowiedź SF na ekranie (jak inne akcje)
+        print(json.dumps(odp, ensure_ascii=False, indent=2, default=str))
+        return 0
     print(f"{slug} {p.get('sciezka') or ''}: podgląd wersji roboczej ({odp.get('blokow', '?')} bloków, "
           f"{round(len(html.encode('utf-8')) / 1024)} KB) → {plik}")
     print("  Obrazy wskazują trasę podglądu z tokenem ważnym ok. 2 h — po tym czasie pobierz podgląd ponownie.")
@@ -8370,7 +8376,8 @@ def _sprawa_dla_stron(klient, wskazanie: str) -> dict:
 
     Kolejność: link z `?org=` (uuid albo numer) → ta Organizacja, wprost (`wybierz_dla_zapisu`: członkostwo z nadaniami);
     numer / uuid → najpierw Organizacja serwisu, a gdy tam jej nie ma — pozostałe Organizacje klucza (`_sprawa_w_innych_org`):
-    jedno trafienie = ta, kilka = odmowa z listą (zgadywanie = wpis w złej sprawie). Zwraca kartę z `_klient` (klient
+    jedno trafienie = ta, kilka = odmowa z listą (zgadywanie = wpis w złej sprawie). Sam numer bez prefiksu („24”) szuka TYLKO
+    w Organizacji serwisu, a nieodczytana Organizacja = odmowa (mogła mieć drugie trafienie). Zwraca kartę z `_klient` (klient
     Organizacji sprawy — nim idzie wpis) i `_org_slug` (gdy inna niż serwisu)."""
     w = (wskazanie or "").strip()
     id_z_linku, numer_z_linku = flow.sprawa_z_linku(w), flow.numer_z_linku(w)
@@ -8395,7 +8402,15 @@ def _sprawa_dla_stron(klient, wskazanie: str) -> dict:
     except (ValueError, BladAPI) as blad:
         if not _nie_znaleziono_sprawy(blad):
             raise
-        trafienia = _sprawa_w_innych_org(klient, w)
+        if w.lstrip("#").isdigit():
+            raise ValueError(f"w Organizacji serwisu nie ma sprawy {w}, a samego numeru nie szukam w innych (każda może mieć "
+                             f"swoją {w}). Podaj numer z prefiksem (np. ABC-{w.lstrip('#')}) albo link z ?org=….") from None
+        niesprawdzone: list = []
+        trafienia = _sprawa_w_innych_org(klient, w, niesprawdzone)
+        if niesprawdzone:
+            raise ValueError(f"„{w}” nie ma w Organizacji serwisu, a nie udało się sprawdzić: "
+                             + ", ".join(sorted(niesprawdzone))
+                             + ". Podaj link do sprawy z ?org=… albo ponów.") from None
         if not trafienia:
             raise
         if len(trafienia) > 1:

@@ -78,7 +78,10 @@ _WYGLADA_BEZ = (r"(?!(?-i:[A-Z]{2,5}|OAuth)" + _KONIEC + r")(?!(?-i:(?:[A-Z]?[a-
 #: 1.5.0: człon `20261231T101010Z` (znacznik czasu UTC w nazwach plików Kita, np. `strony-…-przed-pola-<czas>.json`).
 _CZLON = r"(?-i:\d{8}T\d{6}Z|[a-z]+|[A-Z][a-z]*|[A-Z]+|\d{1,8}|v\d+)"
 _NIE_NAZWA = r"(?!-)(?!" + _CZLON + r"(?:[-_]+" + _CZLON + r"){2,40}(?![A-Za-z0-9_\-]))"
-_NIE_ID_OBRAZU = (r"(?!(?:(?<=asset:)|(?<=/assets/img/)|(?<=/img/w\d{3}/)|(?<=/img/w\d{4}/))[0-9a-f]{32}"
+#: 1.5.0: plik stanu, który Kit sam zapisuje (`strony-<serwis>-przed-pola-<czas>.json`) — nazwa serwisu bywa z cyfrą („mg4-lodz”).
+#: Człony do 20 znaków i końcówka z czasem; wzorzec pasuje też od środka nazwy serwisu (skan rusza po każdym łączniku).
+_NIE_PLIK_STANU = r"(?!(?:[a-z0-9]{1,20}-){1,12}(?:przed|cofnij)-[a-z\-]{2,30}-\d{8}T\d{6}Z(?![A-Za-z0-9_\-]))"
+_NIE_ID_OBRAZU = (r"(?!(?:(?<=asset:)|(?<=/assets/img/)|(?<=/assets/img/w\d{3}/)|(?<=/assets/img/w\d{4}/))[0-9a-f]{32}"
                   r"(?![A-Za-z0-9_\-]))")
 
 #: 1.6.0: sekrety, które nie mogą trafić do śladu (zdanie wiadomości bywa z hasłem albo kluczem): klucze SF, Stripe,
@@ -99,7 +102,8 @@ _SEKRETY = [
                 + _NIE_WARTOSC + r"(?(kl)" + _ZDANIE + r"|)(?![A-Z]{2,12}-\d+\b)(?![0-9a-f]{8}-[0-9a-f]{4}-)(\"[^\"]*\"|'[^']*'|\S+)"), r"\1[sekret]"),
     # „login jan / X”, „użytkownik: jan / X”, „user jan/X” — część po ukośniku to hasło
     # 1.5.0: granica słowa po nazwie pola — `/Users/jan/plik` (ścieżka domowa macOS) to nie „user jan / hasło”
-    (re.compile(r"(?i)(?<![/\\])\b((?:login|loginem|użytkownik|uzytkownik|user(?:name)?)\b\s*[:=]?\s*\S+?\s*/\s*)(\S+)"),
+    # Po ukośniku nazwa pola liczy się tylko ze spacją albo `:`/`=` za nią: „https://x.example/login jan / X” to dalej hasło.
+    (re.compile(r"(?i)(?:(?<![/\\])\b|(?<=[/\\])(?=[^\W\d_]+\s*[\s:=]))((?:login|loginem|użytkownik|uzytkownik|user(?:name)?)\b\s*[:=]?\s*\S+?\s*/\s*)(\S+)"),
      r"\1[sekret]"),
     # bez dwukropka, ZAWSZE (jak 0.25.65): „hasło to/jest/brzmi X”, „hasłem X”, „PIN to/jest X” — wprost zapowiedź wartości;
     # 1.1.0: także z opisem między słowem a „to/jest/brzmi” (do 4 słów: „hasło do Wi-Fi to X”) i bez słów NIE_WARTOSC
@@ -128,7 +132,7 @@ _SEKRETY = [
     # i nazwa ze słów i liczb („oferta-2026-12-kampania-noworoczna-v2” w adresie albo nazwie pliku) — to nie jest ciąg losowy
     # 1.5.0 (bramka SF-792): id obrazu SF (32 hex = skrót zawartości) po `asset:` i w ścieżce `/assets/img/[wN/]` — adres
     # pliku w serwisie, nie sekret; wyjątek TYLKO dla dokładnie 32 małych hex w tych miejscach.
-    (re.compile(r"\b(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b)" + _NIE_NAZWA + _NIE_ID_OBRAZU +
+    (re.compile(r"\b(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b)" + _NIE_NAZWA + _NIE_PLIK_STANU + _NIE_ID_OBRAZU +
                 r"(?=[A-Za-z0-9_\-]*\d)(?=[A-Za-z0-9_\-]*[A-Za-z])[A-Za-z0-9_\-]{32,}\b"), "[sekret]"),
 ]
 

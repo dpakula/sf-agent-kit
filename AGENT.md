@@ -3092,7 +3092,8 @@ sf-kit --org moja-org strony moj-serwis podglad /kontakt/                       
 sf-kit --org moja-org strony moj-serwis podglad /kontakt/ --do kontakt.html --telefon
 ```
 
-- Plik zapisuje się w bieżącym katalogu albo pod `--do`. `--json` wypisuje całą odpowiedź SF (`html`, `blokow`).
+- Plik zapisuje się w bieżącym katalogu albo pod `--do`. `--json` wypisuje całą odpowiedź SF (`html`, `blokow`), a razem
+  z `--do` także zapisuje dokument.
 - **`--telefon`** dokłada obok plik `<nazwa>-telefon.html`: dokument w ramce 390 × 844 px do otwarcia w przeglądarce.
   Kit wypisuje też polecenie Playwright, które robi zrzut całej strony przy szerokości 390 px
   (`npx playwright screenshot --full-page --viewport-size=390,844 …`). Playwright nie jest częścią Kita.
@@ -3113,9 +3114,11 @@ sf-kit --org salon-klienta strony moj-serwis pola --ustaw domena=przyklad.pl --s
 
 - **Link z `?org=`** (z identyfikatorem albo po numerze) wskazuje Organizację sprawy wprost. Musisz w niej mieć
   członkostwo z nadaniami, inaczej Kit odmawia, zanim cokolwiek zmieni.
-- **Sam numer albo identyfikator:** Kit szuka najpierw w Organizacji serwisu, potem w pozostałych Twoich. Jedno
+- **Numer z prefiksem albo identyfikator:** Kit szuka najpierw w Organizacji serwisu, potem w pozostałych Twoich. Jedno
   trafienie: ślad idzie tam, a Kit to wypisuje („Ślad na sprawie ABC-77 (Organizacja agencja)”). Kilka trafień:
-  odmowa z listą Organizacji i prośbą o link z `?org=`. Serwis zostaje wtedy bez zmian.
+  odmowa z listą Organizacji i prośbą o link z `?org=`. Tak samo, gdy którejś Organizacji nie udało się odczytać.
+  Serwis zostaje wtedy bez zmian.
+- **Sam numer bez prefiksu** (`24`) Kit szuka tylko w Organizacji serwisu, bo każda Organizacja może mieć swoją 24.
 
 #### Pola serwisu: domena, adres wydania, nazwa (`strony <serwis> pola`)
 

@@ -366,6 +366,10 @@ class TestUwagiBramki(ZAtrapa):
             self.assertEqual(sekrety.fragmenty_z_sekretem(tresc), [], tresc)
         self.assertEqual(sekrety.fragmenty_z_sekretem(
             "Stan: `/Users/jan/strony-salon-przyklad-przed-pola-20261231T101010Z.json`"), [])
+        for nazwa in ("strony-mg4-lodz-przed-pola-20261231T101010Z.json",
+                      "strony-k5a1b2c3-cofnij-zgody-teksty-20261231T101010Z.json"):
+            with self.subTest(nazwa=nazwa):
+                self.assertEqual(sekrety.maskuj(f"Stan: `/tmp/{nazwa}`"), f"Stan: `/tmp/{nazwa}`")
         for sciezka in ("katalog Users/jan/plik.txt", "plik /home/user/docs/plik.txt", r"C:\Users\jan\plik.txt"):
             with self.subTest(sciezka=sciezka):
                 self.assertEqual(sekrety.maskuj(sciezka), sciezka)
@@ -374,7 +378,12 @@ class TestUwagiBramki(ZAtrapa):
         from sf_kit import sekrety
         h = hashlib.sha256(b"x").hexdigest()[:32]
         for t in (f"token {h}", f"asset:{h}0", "asset:A8f3k2L9q0Zx7Yt5Wm1Np4Rs6Uv8Bc2D", f"wartość {h}",
-                  f"/assets/img/{hashlib.sha256(b'y').hexdigest()[:40]}", "login jan / Tajne123", "user jan/Tajne1"):
+                  f"/assets/img/{hashlib.sha256(b'y').hexdigest()[:40]}", "login jan / Tajne123", "user jan/Tajne1",
+                  "https://sklep.example/login jan / Tajne123", "panel /user: jan / Tajne123", f"https://x.example/img/w320/{h}",
+                  "strony-A8f3k2L9q0Zx7Yt5Wm1Np4Rs6Uv8Bc2D-przed-pola-20261231T101010Z",
+                  f"wynik:{h}", f"start:{h}",
+                  f"strony-{h}-przed-pola-20261231T101010Z",
+                  "strony-mg4-przed-pola-20261231T101010Z-A8f3k2L9q0Zx7Yt5"):
             with self.subTest(t=t):
                 self.assertIn("[sekret]", sekrety.maskuj(t))
 

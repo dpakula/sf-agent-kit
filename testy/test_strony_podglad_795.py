@@ -123,6 +123,11 @@ class TestPodglad(ZAtrapa):
         self.assertEqual(json.loads(out)["blokow"], 7)
         self.assertEqual(list(Path(self._tmp.name).glob("*.html")), [])
 
+    def test_json_z_do_zapisuje_tez_dokument(self):
+        kod, out, _ = self.wolaj("podglad", "/kontakt/", json=True, do="k.html")
+        self.assertEqual((kod, json.loads(out)["blokow"]), (0, 7))
+        self.assertEqual((Path(self._tmp.name) / "k.html").read_text(encoding="utf-8"), DOKUMENT)
+
     def test_fragment_albo_pusty_to_kod_1(self):
         for odp in ({"html": "<section>x</section>", "blokow": 1, "pelny": False}, {"html": "  ", "pelny": True}, {}):
             with self.subTest(odp=odp):
