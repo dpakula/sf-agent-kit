@@ -53,6 +53,8 @@ class _Org:
 
     def moje_zadania(self, *, slug, status="queued"):
         self.w.czytane.append((self.uuid, slug))
+        if self.uuid in self.w.bez_odczytu:
+            raise BladAPI("Forbidden", kod=403)
         return [dict(z, assigned_agent_slug=slug) for z in self.w.kolejki.get(self.uuid, [])]
 
     def ustaw_status(self, id_, status, wersja=None):
@@ -65,7 +67,8 @@ class _Org:
 
 
 class _Klient:
-    def __init__(self, kolejki=None, bez_prawa=()):
+    def __init__(self, kolejki=None, bez_prawa=(), bez_odczytu=()):
+        self.bez_odczytu = set(bez_odczytu)
         self.kolejki = kolejki or {}
         self.bez_prawa = set(bez_prawa)
         self.czytane: list = []
@@ -137,6 +140,19 @@ class TestOrganizacje(unittest.TestCase):
         dane = json.loads(self._uruchom(_Klient(), json=True, sucho=False)[1])
         self.assertEqual(dane["organizacje"], ["org-a", "org-b"])
         self.assertEqual(dane["bez_nadan"], ["org-b"])
+
+    def test_nieudany_odczyt_to_nie_pusta_kolejka(self):
+        """Odczyt jednej albo obu Organizacji pada: nie „Kolejka pusta”, tylko „nie wiem” z nazwą nieodczytanej."""
+        for zle, dobre in ((("u2",), ["org-a"]), (("u1", "u2"), [])):
+            _, out, err = self._uruchom(_Klient(bez_odczytu=zle), sucho=False)
+            self.assertNotIn("pusta", out)
+            self.assertIn("org-b nie odczytałem", out)
+            dane = json.loads(self._uruchom(_Klient(bez_odczytu=zle), json=True, sucho=False)[1])
+            self.assertEqual((dane["powod"], dane["organizacje"]), ("nie_odczytano", dobre))
+            self.assertIn("org-b", dane["nieodczytane"])
+        k = _Klient({"u1": [_zad("A1")]}, bez_odczytu=("u2",))      # praca w odczytanej Organizacji idzie dalej
+        self._uruchom(k, sucho=False)
+        self.assertEqual(k.podjete, [("u1", "A1")])
 
     # 4
     def test_slug_z_czlonkostwa(self):

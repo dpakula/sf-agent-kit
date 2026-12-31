@@ -2477,6 +2477,7 @@ def polecenie_nastepne(args) -> int:
                                zdanie=f"Flota: {odp.get('statek')} — {statki_floty.opisz_powod(odp.get('powod'))}.")
             # brak_pracy → dalej kolejka 0.23 (zadania przypisane wprost, bez toru)
     kandydaci: list[dict] = []
+    nieodczytane: list[str] = []      # odczyt padł: o tej kolejce nic nie wiemy, więc nie wolno mówić „pusta”
     for org in do_kolejki:
         try:
             # Slug siedzi na członkostwie (SF-32) — w danej Organizacji pytamy o JEJ slug agenta; bez niego o slug
@@ -2485,11 +2486,18 @@ def polecenie_nastepne(args) -> int:
                 kandydaci.append({**z, "_org": org})
         except BladAPI as blad:
             print(f"  UWAGA: kolejki w {org.slug} nie odczytałem — {blad}", file=sys.stderr)
+            nieodczytane.append(org.slug)
     if tylko_id:
         kandydaci = [z for z in kandydaci if str(z.get("id")) == tylko_id]
         if not kandydaci:
             return _koniec("przydzial_niewidoczny", zdanie=f"Flota przydzieliła zadanie {tylko_id}, ale nie widzę go w "
                                                            f"Twoich kolejkach — sprawdź członkostwo w jego Organizacji.")
+    if not kandydaci and nieodczytane:
+        odczytane = [o.slug for o in do_kolejki if o.slug not in nieodczytane]
+        reszta = f" W pozostałych ({', '.join(odczytane)}) nie masz zadań w kolejce." if odczytane else ""
+        return _koniec("nie_odczytano", organizacje=odczytane, nieodczytane=nieodczytane, bez_nadan=bez_nadan,
+                       zdanie=f"Nie wiem, czy masz zadania: kolejki w {', '.join(nieodczytane)} nie odczytałem "
+                              f"(powód wyżej).{reszta} Spróbuj ponownie: sf-kit nastepne.")
     if not kandydaci:
         gdzie = ", ".join(o.slug for o in do_kolejki) or "—"
         return _koniec("pusta", zdanie=f"Kolejka pusta — {konf.slug} nie ma zadań w kolejce "
