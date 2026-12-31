@@ -553,6 +553,8 @@ def czas_czekania(tekst: str, teraz=None):
     for slowo, przesun in (("dziś ", 0), ("dzis ", 0), ("dzisiaj ", 0), ("jutro ", 1)):
         if w.startswith(slowo):
             dzien, w = dzien + timedelta(days=przesun), w[len(slowo):].strip()
+            if not re.fullmatch(r"\d{1,2}:\d{2}", w):         # „jutro 2027-01-05 10:00” — dwa różne dni naraz
+                raise ValueError(f"--czekaj-do: nie rozumiem „{tekst}”. {przyklad}")
             break
     kiedy = None
     m = re.fullmatch(r"(\d{1,2}):(\d{2})", w)
@@ -560,6 +562,7 @@ def czas_czekania(tekst: str, teraz=None):
         kiedy = datetime(dzien.year, dzien.month, dzien.day, int(m.group(1)), int(m.group(2)), tzinfo=strefa)
     elif re.fullmatch(r"\d{4}-\d{2}-\d{2}[ t]\d{1,2}:\d{2}(:\d{2})?([+-]\d{2}:?\d{2}|z)?", w):
         try:
+            w = re.sub(r"[ t](\d):", r"T0\1:", w)            # „2027-01-05 9:00” jak „jutro 9:00”
             kiedy = datetime.fromisoformat(w.upper().replace(" ", "T").replace("Z", "+00:00"))
         except ValueError:
             kiedy = None
@@ -602,7 +605,8 @@ def powod_notki(komentarze: Iterable[dict] | None, teraz=None, karencja_h: int =
         if do_kiedy is None:
             return f"znacznik „CZEKA DO” bez czytelnego czasu — nie biorę, popraw go nowym --czekaj-do: „{tresc[:120]}”"
         if (teraz or datetime.now(timezone.utc)) < do_kiedy:
-            return f"czeka do {do_kiedy.astimezone():%d.%m %H:%M} (potem wraca od razu): „{tresc[:120]}”"
+            from zoneinfo import ZoneInfo                  # serwery floty stoją w UTC, a termin podano po polsku
+            return f"czeka do {do_kiedy.astimezone(ZoneInfo('Europe/Warsaw')):%d.%m %H:%M} czasu polskiego (potem wraca od razu): „{tresc[:120]}”"
         return None
     # SF-786 (bramka 29.12): „ODDANE: czeka: …” czeka BEZ terminu — nie obiecujemy „wraca po …” z karencji oddania.
     if _ODDANIE_RE.match(_ZNACZNIKI_ZDANIA.sub("", surowa)) and not czy_wstrzymane(surowa):

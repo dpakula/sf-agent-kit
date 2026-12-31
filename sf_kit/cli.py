@@ -1308,7 +1308,7 @@ def _zadanie_tekst(args, zbior: dict) -> int:
               file=sys.stderr)
         return 2
     czekaj_do = None
-    if getattr(args, "czekaj_do", None):
+    if getattr(args, "czekaj_do", None) is not None:      # także pusty tekst (pusta zmienna w skrypcie) = błąd, nie zwykłe oddanie
         # ADVERTPR-1822: termin „nie wcześniej niż” — tylko z oddaniem do kolejki; czas sprawdzamy PRZED zmianą statusu.
         if getattr(args, "status", None) != "queued":
             print("--czekaj-do działa tylko z --status queued --notka \"…\" (zadanie wraca do kolejki i czeka do tej "

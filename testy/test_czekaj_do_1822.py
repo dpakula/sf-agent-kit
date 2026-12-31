@@ -163,5 +163,43 @@ class TestPolecenieZadanie(unittest.TestCase):
         self.assertEqual(kl.dodane[-1][1], "ODDANE: część 2 po 20:05")
 
 
+class TestLatkaBramki1822(unittest.TestCase):
+    TERAZ = datetime(2026, 12, 31, 18, 0, tzinfo=timezone.utc)
+
+    def test_godzina_jednocyfrowa_z_data(self):
+        self.assertEqual(kolejka.czas_czekania("2027-01-05 9:00", self.TERAZ),
+                         kolejka.czas_czekania("2027-01-05 09:00", self.TERAZ))
+
+    def test_slowo_z_data_to_blad(self):
+        for t in ("jutro 2027-01-05 10:00", "dziś 2027-01-05 10:00", "jutro"):
+            with self.subTest(t=t), self.assertRaises(ValueError):
+                kolejka.czas_czekania(t, self.TERAZ)
+
+    def test_powod_w_czasie_polskim_niezaleznie_od_serwera(self):
+        import os
+        import time
+        stara = os.environ.get("TZ")
+        try:
+            os.environ["TZ"] = "UTC"
+            if hasattr(time, "tzset"):
+                time.tzset()
+            k = [{"content": "CZEKA DO: 2026-12-31T19:05Z · x", "created_at": "2026-12-31T17:00:00+00:00"}]
+            self.assertIn("czeka do 31.12 20:05 czasu polskiego", kolejka.powod_notki(k, self.TERAZ))
+        finally:
+            os.environ.pop("TZ", None) if stara is None else os.environ.__setitem__("TZ", stara)
+            if hasattr(time, "tzset"):
+                time.tzset()
+
+    def test_pusty_czas_to_blad_przed_siecia(self):
+        from unittest import mock
+
+        from sf_kit import cli
+        args = cli.zbuduj_parser().parse_args(["zadanie", "t-1", "--status", "queued", "--notka", "x", "--czekaj-do", ""])
+        with mock.patch.object(cli, "_klient", side_effect=AssertionError("sieć")), \
+                mock.patch.object(cli, "_klient_i_organizacja", side_effect=AssertionError("sieć")), \
+                mock.patch("sys.stderr"):
+            self.assertEqual(args.funkcja(args), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
