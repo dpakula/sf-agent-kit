@@ -2423,19 +2423,22 @@ def polecenie_nastepne(args) -> int:
 
     klient = _klient_bez_organizacji(konf)
     toz = _tozsamosc(klient)
+    # ADVERTPR-1779 (31.12, na 0.25.82): kolejkę czytamy we WSZYSTKICH Organizacjach, w których klucz ma członkostwo —
+    # nie tylko z nadaniami. SF wpuszcza klucz osobisty do Organizacji po samym członkostwie, a `GET /tasks` nie wymaga
+    # żadnego nadania; do 0.25.82 Kit pomijał Organizacje bez nadań („odczyt i tak by odmówił” — nieprawda), więc agent
+    # z zadaniami w drugiej Organizacji meldował pustą kolejkę. Nadanie jest potrzebne dopiero do PODJĘCIA (zmiana
+    # statusu) — tam odmowę 403 mówimy wprost i bierzemy następne. Zgłoszenie do floty i ostrzeżenie o zaległych
+    # zostają przy Organizacjach z nadaniami (`organizacje`).
     organizacje = toz.z_nadaniami
-    # ADVERTPR-1779: agent widział „1 Organizacji” i zgłaszał pustą kolejkę, choć zadania leżały w innej Organizacji —
-    # tej, w której jego klucz nie ma nadań (Kit jej nie czyta: odczyt kolejki i tak by odmówił). Mówimy to wprost.
-    bez_nadan = [o.slug for o in toz.organizacje if o not in organizacje]
+    do_kolejki = [o for o in toz.organizacje if o.uuid]
     if getattr(args, "org", None):
         organizacje = [o for o in organizacje if o.pasuje(args.org)]
-        if not organizacje:
-            wskazana = toz.znajdz(args.org)
-            zdanie = (f"--org {args.org}: Twój klucz nie ma nadań w tej Organizacji — kolejki nie odczytam. "
-                      f"Nadania daje właściciel Organizacji (sprawdź: sf-kit whoami)." if wskazana else
-                      f"--org {args.org}: nie jesteś członkiem takiej Organizacji (sprawdź: sf-kit whoami).")
-            return _koniec("bez_nadan" if wskazana else "brak_organizacji", zdanie=zdanie,
-                           organizacje=[], bez_nadan=bez_nadan)
+        do_kolejki = [o for o in do_kolejki if o.pasuje(args.org)]
+        if not do_kolejki:
+            return _koniec("brak_organizacji", organizacje=[], bez_nadan=[],
+                           zdanie=f"--org {args.org}: nie jesteś członkiem takiej Organizacji (sprawdź: sf-kit whoami).")
+    bez_nadan = [o.slug for o in do_kolejki if not o.ma_nadania]
+    odmowy: list[str] = []
     try:
         # Zadanie kit-sf-kit-zalegle: jedna linia, nie blokuje brania (wiszące in_progress psują czujkę postoju).
         from .zalegle import PROG_DOMYSLNY_S
@@ -2474,9 +2477,11 @@ def polecenie_nastepne(args) -> int:
                                zdanie=f"Flota: {odp.get('statek')} — {statki_floty.opisz_powod(odp.get('powod'))}.")
             # brak_pracy → dalej kolejka 0.23 (zadania przypisane wprost, bez toru)
     kandydaci: list[dict] = []
-    for org in organizacje:
+    for org in do_kolejki:
         try:
-            for z in klient.w_organizacji(org.uuid).moje_zadania(slug=konf.slug):
+            # Slug siedzi na członkostwie (SF-32) — w danej Organizacji pytamy o JEJ slug agenta; bez niego o slug
+            # z ustawień. Jeden slug z ustawień dla wszystkich dawał „0 zadań” tam, gdzie członkostwo ma inny.
+            for z in klient.w_organizacji(org.uuid).moje_zadania(slug=(org.agent_slug or "").strip() or konf.slug):
                 kandydaci.append({**z, "_org": org})
         except BladAPI as blad:
             print(f"  UWAGA: kolejki w {org.slug} nie odczytałem — {blad}", file=sys.stderr)
@@ -2486,12 +2491,10 @@ def polecenie_nastepne(args) -> int:
             return _koniec("przydzial_niewidoczny", zdanie=f"Flota przydzieliła zadanie {tylko_id}, ale nie widzę go w "
                                                            f"Twoich kolejkach — sprawdź członkostwo w jego Organizacji.")
     if not kandydaci:
-        gdzie = ", ".join(o.slug for o in organizacje) or "—"
-        pominiete_org = (f"; pominięte, bo klucz nie ma w nich nadań: {', '.join(bez_nadan)} — zadania stamtąd "
-                         f"tu nie trafią (sf-kit whoami)" if bez_nadan else "")
+        gdzie = ", ".join(o.slug for o in do_kolejki) or "—"
         return _koniec("pusta", zdanie=f"Kolejka pusta — {konf.slug} nie ma zadań w kolejce "
-                                        f"({len(organizacje)} Organizacji: {gdzie}{pominiete_org}).",
-                       organizacje=[o.slug for o in organizacje], bez_nadan=bez_nadan)
+                                        f"({len(do_kolejki)} Organizacji: {gdzie}).",
+                       organizacje=[o.slug for o in do_kolejki], bez_nadan=bez_nadan)
     # ADVERTPR-1615: zadania z bramką startu („CZEKA NA START”) i spoza `queued` nie idą do brania.
     kandydaci, pominiete = kolejka.odsiej_bramki(kandydaci)
     for z, powod in pominiete:
@@ -2612,6 +2615,13 @@ def polecenie_nastepne(args) -> int:
             if blad.kod == 409:      # ktoś ruszył zadanie w międzyczasie (OCC) — bierzemy następne
                 print(f"  {z.get('external_id')}: zajęte w międzyczasie, biorę następne", file=sys.stderr)
                 continue
+            if blad.kod == 403:      # ADVERTPR-1779: widać je (członkostwo), ale klucz nie ma nadania do podjęcia
+                powod = (f"w {org.slug} klucz nie może zmienić statusu zadania ({blad}) — nadania daje właściciel "
+                         f"Organizacji (sf-kit whoami)")
+                print(f"  pomijam {z.get('external_id')}: {powod} — biorę następne", file=sys.stderr)
+                pominiete.append((z, powod))
+                odmowy.append(org.slug)
+                continue
             print(f"Nie udało się podjąć {z.get('external_id')}: {blad}", file=sys.stderr)
             return 1
         uwagi_: list[str] = []
@@ -2644,6 +2654,12 @@ def polecenie_nastepne(args) -> int:
         for u in uwagi_:
             print(f"  UWAGA: {u}", file=sys.stderr)
         return 0
+    if odmowy:
+        gdzie = ", ".join(dict.fromkeys(odmowy))
+        return _koniec("bez_nadan", bez_nadan=list(dict.fromkeys(odmowy)),
+                       pominiete=[{"external_id": z.get("external_id"), "powod": p} for z, p in pominiete],
+                       zdanie=f"Nic nie podjąłem: zadania w kolejce widzę, ale w {gdzie} Twój klucz nie ma nadania do "
+                              f"zmiany statusu (403). Nadania daje właściciel Organizacji (sprawdź: sf-kit whoami).")
     return _koniec("zajete", zdanie="Wszystkie dozwolone zadania zajęto w międzyczasie — spróbuj ponownie.")
 
 

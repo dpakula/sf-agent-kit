@@ -112,8 +112,13 @@ sf-kit nastepne                   # weź następne: in_progress + ślad pod zada
 sf-kit nastepne --po-end-task     # to samo, ale TYLKO w trybie kolejka (hak po /end-task); inaczej jedno zdanie
 ```
 
-- **Skąd zadania:** z kolejki (`queued`) agenta po slugu, ze **wszystkich** Organizacji, w których masz nadania.
-- **Kolejność:**
+- **Skąd zadania:** z kolejki (`queued`) agenta ze **wszystkich** Organizacji, w których Twój klucz ma członkostwo,
+  także tych bez nadań (od wydania po 0.25.83; do odczytu kolejki SF nie wymaga nadania). W każdej Organizacji Kit pyta o slug
+  agenta z tego członkostwa (`sf-kit whoami`), a gdy go nie ma, o slug z ustawień. `--org X` zawęża do jednej.
+  Nadanie potrzebne jest dopiero do podjęcia: przy odmowie 403 Kit wypisuje `pomijam <ext>: w <org> klucz nie może
+  zmienić statusu …` i bierze następne zadanie; gdy nic innego nie ma, kończy z `powod: bez_nadan` (kod 0).
+- **Kolejność** (wspólna dla wszystkich Organizacji):
+  - tryb (instant-urgent > instant > zwykły > niski);
   - priorytet (urgent > high > medium > low);
   - termin (wcześniejszy pierwszy, bez terminu na końcu);
   - priorytet sprawy-matki (tylko przy remisie na czele);

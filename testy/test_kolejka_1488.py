@@ -6,7 +6,7 @@ CZEGO PILNUJĄ
 · kolejność: priorytet → termin (brak na końcu) → priorytet sprawy (tylko remis na czele) → data zlecenia;
 · tryb: rejestr floty (`agents.json`, pole `tryb`) > ustawienia Kita > `zlecenia`; zła wartość = pominięta;
 · tempo: brak pliku / zepsuty = wolno; `wolno: false` hamuje wszystko poza `urgent`;
-· `nastepne`: zbiera ze WSZYSTKICH Organizacji z nadaniami, bierze pierwsze, przy 409 (OCC) bierze następne,
+· `nastepne`: zbiera ze WSZYSTKICH Organizacji z członkostwem (1779: także bez nadań), bierze pierwsze, przy 409 (OCC) bierze następne,
   zostawia ślad pod zadaniem, `--po-end-task` poza trybem `kolejka` nic nie robi, pusta kolejka = jedno zdanie.
 
 Uruchomienie: `python3 -m unittest discover -s testy`
@@ -117,6 +117,8 @@ class _Klient:
     def ustaw_status(self, zid, status, wersja=None):
         if zid in self.konflikty:
             raise BladAPI("konflikt wersji", kod=409)
+        if self.organizacja == "u3":                  # Organizacja bez nadań: odczyt tak, zmiana statusu = 403
+            raise BladAPI("Missing permission: tasks:own", kod=403)
         self.statusy.append((self.organizacja, zid, status, wersja))
 
     def komentarz_zadania(self, zid, tresc):
@@ -148,9 +150,10 @@ class TestNastepne(unittest.TestCase):
 
     def test_bierze_najwazniejsze_ze_wszystkich_organizacji_i_zostawia_slad(self):
         kl = _Klient({"u1": [_z(1, "medium", sprawa="t1")], "u2": [_z(2, "high", sprawa="t2")],
-                      "u3": [_z(3, "urgent", sprawa="t3")]})            # u3 bez nadań — pominięta
-        kod, out, _ = self._uruchom(kl)
+                      "u3": [_z(3, "urgent", sprawa="t3")]})            # u3 bez nadań — widać, 403 przy podjęciu
+        kod, out, err = self._uruchom(kl)
         self.assertEqual(kod, 0)
+        self.assertIn("pomijam z3: w bez-nadan klucz nie może zmienić statusu", err)
         self.assertEqual(kl.statusy, [("u2", "id-2", "in_progress", 1)])
         self.assertIn("Podjęte: z2 [high] w druga", out)
         self.assertIn("Nowe zadanie z2", out)                           # treść jak przy doręczeniu
