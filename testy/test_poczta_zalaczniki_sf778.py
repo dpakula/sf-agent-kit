@@ -158,7 +158,10 @@ class TestPolecenie(unittest.TestCase):
         self.assertEqual(kod, 1)
         self.assertEqual(len(k.pobrania), 4)
         wynik = {p["part"]: p for p in json.loads(out)["pobrane"]}
-        self.assertEqual((wynik["3"]["blad"], wynik["3"]["http"]), ("Plik wykonywalny — odrzucony", 422))
+        # 31.12 (zadanie a7822d8a): zdanie dla kodu po ludzku + komunikat serwera jako szczegół
+        self.assertEqual(wynik["3"]["http"], 422)
+        self.assertTrue(wynik["3"]["blad"].startswith("SF odrzucił plik przy kontroli typu"), wynik["3"]["blad"])
+        self.assertTrue(wynik["3"]["blad"].endswith("(422). SF: Plik wykonywalny — odrzucony"), wynik["3"]["blad"])
         self.assertEqual(wynik["2"]["bajty"], len(TRESC_PDF))
 
     def test_wszystkie_z_do_na_plik_kod_2(self):

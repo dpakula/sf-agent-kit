@@ -217,6 +217,46 @@ def komunikat_odmowy_pliku(szczegoly: str | None) -> str:
     return w.strip()[:300] if isinstance(w, str) else ""
 
 
+#: SF-778 (zadanie a7822d8a): odmowy trasy pliku maila — zdanie po ludzku i co zrobić. Kody i powody z SF-300
+#: (`poczta/router_odbior.py`, trasa `…/zalaczniki/{part}`); komunikat serwera Kit dokleja jako szczegół.
+ODMOWY_PLIKU = {
+    404: "nie ma takiego pliku albo wiadomości, albo Twój klucz jej nie widzi (klucz osobisty widzi tylko Twoje "
+         "skrzynki) — sprawdź id i numer: sf-kit poczta wiadomosc <id>",
+    409: "skrzynka tej wiadomości jest odpięta albo bez hasła (albo wiadomość nie przyszła z odbioru IMAP) — pliku nie "
+         "ma skąd pobrać; skrzynkę podpina jej właściciel w Poczcie SF",
+    410: "pliku nie ma już na serwerze poczty (wiadomość usunięta albo przeniesiona w skrzynce) — SF go nie pobierze",
+    413: "plik przekracza limit Organizacji (rozmiar pojedynczego pliku albo miejsce na pliki z poczty) — limity "
+         "zmienia administrator Organizacji",
+    422: "SF odrzucił plik przy kontroli typu (np. plik wykonywalny albo typ niezgodny z nazwą) — nie da się go pobrać",
+    502: "serwer poczty nie oddał pliku (sieć albo logowanie do skrzynki) — spróbuj ponownie za chwilę",
+}
+
+
+def opis_odmowy_pliku(kod: int | None, szczegoly: str | None = None, *, rezerwa: str = "") -> str:
+    """Odmowa pliku maila po ludzku: zdanie dla kodu (z nim w nawiasie) + komunikat serwera, gdy coś dodaje.
+    Kod spoza słownika = komunikat serwera albo `rezerwa` (tekst błędu Kita)."""
+    serwer = komunikat_odmowy_pliku(szczegoly)
+    zdanie = ODMOWY_PLIKU.get(kod or 0)
+    if not zdanie:
+        return serwer or rezerwa or f"SF odmówił ({kod})"
+    return f"{zdanie} ({kod})" + (f". SF: {serwer}" if serwer else "")
+
+
+def naglowki_wiadomosci(w: dict) -> list[str]:
+    """SF-778: nagłówki wiadomości do `poczta wiadomosc` — bez treści (maile klientów niosą dane osobowe)."""
+    kiedy = str(w.get("odebrana_at") or w.get("wyslana_at") or "")[:16].replace("T", " ") or "—"
+    kierunek = {"in": "przychodząca", "out": "wychodząca"}.get(str(w.get("kierunek") or ""), w.get("kierunek") or "—")
+    linie = [f"Temat:  {w.get('temat') or '(bez tematu)'}",
+             f"Od:     {w.get('od') or '—'}",
+             f"Do:     {', '.join(w.get('adresaci') or []) or '—'}"]
+    if w.get("dw"):
+        linie.append(f"DW:     {', '.join(w.get('dw') or [])}")
+    linie += [f"Data:   {kiedy} · {kierunek} · stan {w.get('stan') or '—'}",
+              f"Sprawa: {w.get('ticket_id') or '— (poza sprawą)'}",
+              f"id:     {w.get('id') or '—'}"]
+    return linie
+
+
 # ── SF-633: skrzynka dla wskazanego członka ───────────────────────────────────────────────────
 
 _UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")

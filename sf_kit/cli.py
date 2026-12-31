@@ -9454,6 +9454,56 @@ def polecenie_poczta_wiadomosci(args) -> int:
     return 0
 
 
+def _linie_plikow(w: dict, wid: str, pliki: list[dict], osadzone: int) -> list[str]:
+    """Lista plików maila (numer w nawiasie) + podpowiedź pobrania — wspólna dla `poczta wiadomosc` i `zalacznik`."""
+    linie = [f"  [{z.get('part')}] {mod_poczta.wiersz_pliku(z)}" for z in pliki]
+    if not pliki:
+        linie.append("  (brak plików" + (f"; {osadzone} osadzonych w treści — --osadzone" if osadzone else "") + ")")
+    elif osadzone:
+        linie.append(f"  (+{osadzone} osadzonych w treści — --osadzone)")
+    if pliki:
+        linie.append(f"Pobierz: sf-kit poczta zalacznik {wid} <numer> [--do katalog/]  albo  --wszystkie --do katalog/")
+    return linie
+
+
+def _wiadomosc_albo_zdanie(klient, wid: str) -> tuple[dict | None, str]:
+    """Karta wiadomości (`GET /poczta/wiadomosci/{id}`) albo zdanie odmowy po ludzku (SF-778)."""
+    try:
+        return klient.wiadomosc_poczty(wid), ""
+    except BladAPI as blad:
+        if blad.kod == 404:
+            return None, ("Nie ma takiej wiadomości albo Twój klucz jej nie widzi (klucz osobisty widzi tylko Twoje "
+                          "skrzynki osobiste; Organizacja: --org albo link sprawy). Id: sf-kit poczta wiadomosci <sprawa>.")
+        return None, f"Nie odczytałem wiadomości: {mod_poczta.opis_odmowy_pliku(blad.kod, blad.szczegoly, rezerwa=str(blad))}"
+
+
+def polecenie_poczta_wiadomosc(args) -> int:
+    """SF-778 (zadanie a7822d8a): jedna wiadomość e-mail — nagłówki i lista plików, bez treści (dane osobowe).
+
+    Uzupełnia `poczta wiadomosci <sprawa>` (lista wiadomości sprawy) dla wiadomości znanej z id — także spoza sprawy."""
+    wid = (args.wiadomosc or "").strip()
+    if not mod_poczta.to_uuid(wid):
+        print(f"„{args.wiadomosc}” nie jest id wiadomości. Id stoi pod wiadomością w `sf-kit poczta wiadomosci <sprawa>`.",
+              file=sys.stderr)
+        return 2
+    klient = _klient(konfiguracja.wczytaj(), args)
+    w, zdanie = _wiadomosc_albo_zdanie(klient, wid)
+    if w is None:
+        print(zdanie, file=sys.stderr)
+        return 1
+    pliki, osadzone = mod_poczta.zalaczniki_do_pokazania(w, osadzone=args.osadzone)
+    if args.json:
+        pola = ("id", "temat", "od", "adresaci", "dw", "kierunek", "stan", "ticket_id", "odebrana_at", "message_id",
+                "watek_id", "konto_id")
+        print(json.dumps({**{k: w.get(k) for k in pola}, "zalaczniki": pliki, "osadzone_pominiete": osadzone},
+                         ensure_ascii=False, indent=2, default=str))
+        return 0
+    print("\n".join(mod_poczta.naglowki_wiadomosci(w)))
+    print("Pliki:")
+    print("\n".join(_linie_plikow(w, wid, pliki, osadzone)))
+    return 0
+
+
 def polecenie_poczta_zalacznik(args) -> int:
     """SF-778: załączniki maila z Poczty SF — lista (bez `part`), jeden plik (`part`) albo wszystkie (`--wszystkie`).
 
@@ -9476,10 +9526,9 @@ def polecenie_poczta_zalacznik(args) -> int:
               f"`sf-kit poczta zalacznik {wid}`.", file=sys.stderr)
         return 2
     klient = _klient(konfiguracja.wczytaj(), args)
-    try:
-        w = klient.wiadomosc_poczty(wid)
-    except BladAPI as blad:
-        print(f"Nie odczytałem wiadomości: {blad}", file=sys.stderr)
+    w, zdanie = _wiadomosc_albo_zdanie(klient, wid)
+    if w is None:
+        print(zdanie, file=sys.stderr)
         return 1
     pliki, osadzone = mod_poczta.zalaczniki_do_pokazania(w, osadzone=args.osadzone)
     if not args.part and not args.wszystkie:
@@ -9488,14 +9537,7 @@ def polecenie_poczta_zalacznik(args) -> int:
                              ensure_ascii=False, indent=2, default=str))
             return 0
         print(f"{w.get('temat') or '(bez tematu)'} · {w.get('od') or '?'}")
-        for z in pliki:
-            print(f"  [{z.get('part')}] {mod_poczta.wiersz_pliku(z)}")
-        if not pliki:
-            print("  (brak plików" + (f"; {osadzone} osadzonych w treści — --osadzone" if osadzone else "") + ")")
-        elif osadzone:
-            print(f"  (+{osadzone} osadzonych w treści — --osadzone)")
-        if pliki:
-            print(f"Pobierz: sf-kit poczta zalacznik {wid} <numer> [--do katalog/]  albo  --wszystkie --do katalog/")
+        print("\n".join(_linie_plikow(w, wid, pliki, osadzone)))
         return 0
     if args.part:
         wybrane = [z for z in mod_poczta.zalaczniki_do_pokazania(w, osadzone=True)[0] if str(z.get("part")) == args.part]
@@ -9522,7 +9564,7 @@ def polecenie_poczta_zalacznik(args) -> int:
             cel.parent.mkdir(parents=True, exist_ok=True)
             poz["bajty"] = klient.pobierz_zalacznik_maila(wid, str(z.get("part")), cel, limit_bajtow=kontekst.LIMIT_PLIKU)
         except BladAPI as blad:
-            poz["blad"], kod = mod_poczta.komunikat_odmowy_pliku(blad.szczegoly) or str(blad), 1
+            poz["blad"], kod = mod_poczta.opis_odmowy_pliku(blad.kod, blad.szczegoly, rezerwa=str(blad)), 1
             poz["http"] = blad.kod
         except OSError as blad:
             poz["blad"], kod = f"zapis do {cel}: {blad.strerror or blad}", 1
@@ -11614,10 +11656,22 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                     help="tylko próba formy wobec profilu Do + DW — uwagi, bez szkicu, akceptu i wysyłki; kod 0 = "
                          "przeszłaby, 4 = tryb „odmów” by odmówił (SF-622)")
     pq.set_defaults(funkcja=polecenie_poczta_odpowiedz)
+    pm = po_pod.add_parser("wiadomosc", help="jedna wiadomość e-mail: nagłówki i lista plików (bez treści) — SF-778",
+                           description="Nagłówki (temat, od, do, DW, data, sprawa) i pliki z numerami do `poczta "
+                                       "zalacznik` (tam też kody odmów). Treści maila Kit nie wypisuje (dane osobowe).")
+    pm.add_argument("wiadomosc", help="id wiadomości (z `poczta wiadomosci <sprawa>`)")
+    pm.add_argument("--osadzone", action="store_true", help="także obrazki osadzone w treści (cid)")
+    pm.add_argument("--json", action="store_true", help="nagłówki i pliki jako JSON (bez treści)")
+    pm.set_defaults(funkcja=polecenie_poczta_wiadomosc)
     pz = po_pod.add_parser("zalacznik", help="załączniki maila: lista, jeden plik (numer) albo --wszystkie; "
                                              "tylko odczyt, plik na dysk — SF-778",
                            description="Bez numeru: lista plików wiadomości (numer w nawiasie). Z numerem: pobranie do "
-                                       "pliku. Na terminal idzie tylko nazwa, rozmiar i ścieżka — nigdy treść.")
+                                       "pliku. Na terminal idzie tylko nazwa, rozmiar i ścieżka — nigdy treść. "
+                                       "Odmowy: 404 nie ma pliku/wiadomości albo klucz jej nie widzi; 409 skrzynka "
+                                       "odpięta; 410 pliku nie ma już na serwerze poczty; 413 limit Organizacji; 422 plik "
+                                       "odrzucony przy kontroli typu; 502 serwer poczty nie oddał pliku (spróbuj ponownie). "
+                                       "Pojedynczego załącznika nie przeniesiesz na inną sprawę — przepina się całą "
+                                       "wiadomość w Poczcie SF; plik możesz pobrać i dołączyć `sf-kit zalacz`.")
     pz.add_argument("wiadomosc", help="id wiadomości (z `poczta wiadomosci <sprawa>`)")
     pz.add_argument("part", nargs="?", default=None, metavar="NUMER",
                     help="numer pliku z listy (część MIME, np. 2 albo 1.2); bez tego — lista")
