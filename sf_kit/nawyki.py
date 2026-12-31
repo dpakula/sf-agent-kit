@@ -325,12 +325,14 @@ def zamknij_blok(klient, blok: dict, *, status: str = "closed", notka: str | Non
 
 # ── błędy i --json (pkt 11) ──────────────────────────────────────────────────
 
-def blad(args, tekst: str, kod: int = 1) -> int:
-    """Czytelny błąd na stderr (+ JSON na stdout przy `--json`) → kod wyjścia ≠ 0."""
+def blad(args, tekst: str, kod: int = 1, **pola) -> int:
+    """Czytelny błąd na stderr (+ JSON na stdout przy `--json`) → kod wyjścia ≠ 0. `pola` = dodatkowe klucze JSON
+    (np. `podobne` przy nieznanym slugu); puste pomijamy."""
     print(f"Błąd: {tekst}", file=sys.stderr)
     if getattr(args, "json", False):
         from .api import STAN_BLEDU          # po 0.25.77: ten sam kształt co JSON błędu z CLI — z polem `http`
-        print(json.dumps({"ok": False, "kod": kod, "blad": tekst, "http": STAN_BLEDU.get("http")}, ensure_ascii=False))
+        print(json.dumps({"ok": False, "kod": kod, "blad": tekst, "http": STAN_BLEDU.get("http"),
+                          **{k: v for k, v in pola.items() if v}}, ensure_ascii=False))
     return kod
 
 

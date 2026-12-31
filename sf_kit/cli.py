@@ -1968,7 +1968,7 @@ def _zlec_decyzje(args) -> int:
     Kody: 0 = blok i zadanie są, 1 = SF odmówił, 2 = złe argumenty, 3 = decyzja jest, ale terminu NIE nadałem."""
     pytanie = _opis_z_wejscia(args) or args.tytul
     konf = konfiguracja.wczytaj()
-    klient, _ = _klient_dla_zapisu(konf, args)
+    klient, org = _klient_dla_zapisu(konf, args)
     try:
         opcje = konsola.opcje_z_argumentow(getattr(args, "opcja", None) or [], getattr(args, "rekomendowana", None)) or None
         termin = None
@@ -1980,8 +1980,12 @@ def _zlec_decyzje(args) -> int:
         if getattr(args, "do", None):
             adresat = _adresat_bloku(klient, konf, args.do)
         elif args.agent_slug:
-            adresat = str(getattr(koordynator.znajdz_agenta(koordynator.flota(klient), args.agent_slug), "user_id", "")
-                          or "") or None
+            try:
+                adresat = str(getattr(koordynator.znajdz_agenta(koordynator.flota(klient), args.agent_slug),
+                                      "user_id", "") or "") or None
+            except koordynator.Odmowa as odmowa:   # 31.12: dotąd nieobsłużone — ślad wyjątku zamiast kodu 2
+                return nawyki.blad(args, koordynator.z_organizacja(odmowa, org), 2,
+                                   podobne=getattr(odmowa, "podobne", None))
         else:
             return nawyki.blad(args, "Decyzja musi mieć decydenta: --do EMAIL (człowiek) albo --agent-slug SLUG (agent).", 2)
         toz = _tozsamosc(klient)
@@ -2056,7 +2060,7 @@ def polecenie_zlec(args) -> int:
         koordynator.sprawdz_sprawe_dla_wykonawcy(
             klient, ticket_id=str(sprawa["id"]), agent=agent)
     except koordynator.Odmowa as odmowa:
-        return nawyki.blad(args, str(odmowa), 2)
+        return nawyki.blad(args, koordynator.z_organizacja(odmowa, org), 2, podobne=getattr(odmowa, "podobne", None))
     except (ValueError, BladAPI) as blad:
         return nawyki.blad(args, f"Nie udało się zlecić: {blad}")
     # C6 kolejki floty (B6): dostępy wykonawcy PRZED zleceniem — ostrzeżenie dla zlecającego, nie odmowa. Odczyt nie może

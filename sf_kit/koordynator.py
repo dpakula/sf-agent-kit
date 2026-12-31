@@ -42,7 +42,11 @@ W_TOKU = ("queued", "in_progress", "on_hold")
 
 
 class Odmowa(RuntimeError):
-    """Nie da się tego zrobić — i komunikat mówi, co zrobić zamiast tego."""
+    """Nie da się tego zrobić — i komunikat mówi, co zrobić zamiast tego. `podobne` = podpowiedzi (np. slugi) dla JSON."""
+
+    def __init__(self, tekst: str = "", *, podobne: list[str] | None = None):
+        super().__init__(tekst)
+        self.podobne = list(podobne or [])
 
 
 @dataclass(frozen=True)
@@ -151,6 +155,14 @@ def ostrzezenia_dostepu(surowy: dict | None, lustro: dict | None, *, teraz=None)
     return out
 
 
+def z_organizacja(odmowa: Exception, org) -> str:
+    """Zdanie odmowy z nazwą Organizacji zamiast „W tej Organizacji” (zadanie 2fea23df) — bez zmiany sygnatury
+    `znajdz_agenta`, którą podmieniają testy i skrypty."""
+    slug = getattr(org, "slug", None) or (org if isinstance(org, str) else None)
+    tekst = str(odmowa)
+    return tekst.replace("W tej Organizacji", f"W Organizacji {slug}", 1) if slug else tekst
+
+
 def znajdz_agenta(agenci: list[Agent], wskazanie: str) -> Agent:
     """Agent po slugu albo identyfikacie konta. Rzuca `Odmowa` z listą do wyboru.
 
@@ -168,7 +180,9 @@ def znajdz_agenta(agenci: list[Agent], wskazanie: str) -> Agent:
         # ADVERTPR-1625: `zlec --agent-slug radoslaw` (14.12) — slug to `radoslaw-localhost`; podpowiedź zamiast szukania w liście.
         podobne = [a.slug for a in agenci if a.slug and (w in a.slug.lower() or a.slug.lower() in w)]
         rada = f" Może: {', '.join(podobne)}?" if podobne else ""
-        raise Odmowa(f"W tej Organizacji nie ma agenta „{wskazanie}”.{rada}\nFlota:\n{lista}")
+        # 31.12 (zadanie 2fea23df): podpowiedzi też w polu `podobne` (JSON) — skrypt czytający z `--json` samo `task_id`
+        # nie pokazywał zdania, więc „zlec nic nie wypisał”. Nazwę Organizacji wstawia wołający (`z_organizacja`).
+        raise Odmowa(f"W tej Organizacji nie ma agenta „{wskazanie}”.{rada}\nFlota:\n{lista}", podobne=podobne)
     agent = trafienia[0]
     if not agent.wolalny:
         raise Odmowa(
