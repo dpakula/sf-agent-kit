@@ -1307,6 +1307,18 @@ def _zadanie_tekst(args, zbior: dict) -> int:
         print("--stop z --status in_progress nie ma sensu — zatrzymaj zegar sam albo przy completed/on_hold/queued.",
               file=sys.stderr)
         return 2
+    czekaj_do = None
+    if getattr(args, "czekaj_do", None):
+        # ADVERTPR-1822: termin „nie wcześniej niż” — tylko z oddaniem do kolejki; czas sprawdzamy PRZED zmianą statusu.
+        if getattr(args, "status", None) != "queued":
+            print("--czekaj-do działa tylko z --status queued --notka \"…\" (zadanie wraca do kolejki i czeka do tej "
+                  "chwili) — nic nie zmieniłem.", file=sys.stderr)
+            return 2
+        try:
+            czekaj_do = kolejka.czas_czekania(args.czekaj_do)
+        except ValueError as blad:
+            print(f"{blad} Nic nie zmieniłem.", file=sys.stderr)
+            return 2
     if getattr(args, "status", None) == "queued" and not (getattr(args, "notka", None) or "").strip():
         # ADVERTPR-1602 / SF-637: oddanie do kolejki bez powodu to zadanie, które „samo wróciło” — nikt nie wie czemu.
         print("--status queued wymaga --notka \"powód\" (np. „czeka na P4 — nie zaczęte”); notka trafia pod zadanie.",
@@ -1444,7 +1456,11 @@ def _zadanie_tekst(args, zbior: dict) -> int:
                       "albo poproś koordynatora o `on_hold`.", file=sys.stderr)
             return 1
         notka_ = args.notka
-        if notka_ and args.status == "queued" and kolejka.czy_oddanie(z, konf.slug):
+        if czekaj_do is not None:
+            # ADVERTPR-1822: `CZEKA DO:` zamiast `ODDANE:` — bez karencji 24 h, powrót dokładnie o czasie (każdy, kto
+            # oddaje: wykonawca i koordynator).
+            notka_ = kolejka.notka_czekaj_do(czekaj_do, notka_)
+        elif notka_ and args.status == "queued" and kolejka.czy_oddanie(z, konf.slug):
             # SF-783: znacznik oddania — `nastepne`/worker/czujka nie podadzą zadania przez KARENCJA_ODDANIA_H.
             # Tylko wykonawca oddający własne zadanie: koordynator zdejmujący `on_hold` też MUSI podać notkę, a chce ruszyć pracę.
             notka_ = kolejka.notka_oddania(notka_)
@@ -1468,7 +1484,10 @@ def _zadanie_tekst(args, zbior: dict) -> int:
             kod_startu = _zegar_zadania(klient, z, start=True, zbior=zbior)
             if kod_startu:
                 return kod_startu
-        if args.status == "queued" and notka_ and notka_.upper().startswith("ODDAN"):
+        if czekaj_do is not None:
+            print(f"  `nastepne`, demon i czujka szarży nie podadzą go przed {czekaj_do:%d.%m %H:%M} (czas polski); "
+                  "potem wraca od razu, bez karencji oddania.")
+        elif args.status == "queued" and notka_ and notka_.upper().startswith("ODDAN"):
             if kolejka.czy_wstrzymane(notka_):       # SF-786 (bramka 29.12): czeka bez terminu, karencja 24 h go nie zwolni
                 print("  `nastepne` nie poda go, dopóki nowszy komentarz (np. `WZNOWIONE: …`) nie zdejmie czekania. "
                       "Sama zmiana statusu nie wystarczy.")
@@ -10720,6 +10739,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                          "ADVERTPR-1561). Kit wysyła odczytaną `version`: zmiana w międzyczasie = 409, nic nie nadpisze")
     zd.add_argument("--notka", default=None, metavar="TEKST",
                     help="przy --status albo --tytul: jedno zdanie pod zadaniem (np. powód zmiany tytułu)")
+    zd.add_argument("--czekaj-do", dest="czekaj_do", default=None, metavar="CZAS",
+                    help="z --status queued: zadanie czeka do tej chwili — „20:05” (dziś), „jutro 9:00”, „2026-12-31 "
+                         "20:05” (czas polski, najdalej 14 dni); `nastepne`, demon i czujka szarży podadzą je dopiero "
+                         "wtedy, od razu i bez karencji 24 h (ADVERTPR-1822)")
     zd.add_argument("--tytul", default=None, metavar="TEKST",
                     help="nowy tytuł zadania (SF-779), np. bez `[czeka: …]` po spełnieniu zależności. Prowadzący "
                          "(`plans:write`/`tasks:manage`); wykonawca z `tasks:own` dostanie 403 (zmienia tylko status). "

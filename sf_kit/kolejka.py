@@ -511,9 +511,76 @@ def czy_oddanie(zadanie: dict, slug: str | None) -> bool:
 def notka_oddania(notka: str) -> str:
     """Treść komentarza przy oddaniu do kolejki: `ODDANE: <notka>`; notka z jawnym znacznikiem zostaje bez zmian."""
     tekst = (notka or "").strip()
-    if _ODDANIE_RE.match(tekst) or _ZNACZNIK_RE.match(tekst):
+    if _ODDANIE_RE.match(tekst) or _ZNACZNIK_RE.match(tekst) or _CZEKA_DO_RE.match(tekst):
         return tekst
     return f"{ZNACZNIK_ODDANIA} {tekst}"
+
+
+# ── termin „nie wcześniej niż” (ADVERTPR-1822, 31.12.2026) ──────────────────────────────────────────────────────
+#
+# ZGŁOSZENIE: zadanie z częścią „wieczorem, po 20:05” — rano po części 1 czujka szarży budziła agenta („stoisz 35 min,
+# a masz zadanie w toku”), a oddanie do kolejki (`ODDANE:`) dawało karencję 24 h, czyli powrót PO terminie.
+# ZASADA: `zadanie <id> --status queued --czekaj-do CZAS --notka X` zapisuje komentarz `CZEKA DO: <ISO UTC> · X`.
+# Najnowszy taki komentarz = nie biorę do CZAS, potem biorę od razu (bez karencji oddania i bez czytania słów notki).
+# Bez pola w SF: znacznik w komentarzu, jak `ODDANE:` i `czeka:` — ta sama reguła w `nastepne`, workerze i czujce
+# szarży (`powod_notki` → `czy_biore`). Nieczytelny czas w ręcznie wpisanym znaczniku = nie biorę (z powodem).
+ZNACZNIK_CZEKA_DO = "CZEKA DO:"
+_CZEKA_DO_RE = re.compile(r"^CZEKA\s+DO\s*:\s*(\S+)", re.IGNORECASE)
+
+
+def notka_czekaj_do(kiedy, notka: str) -> str:
+    """Komentarz `CZEKA DO: <ISO UTC, minuty> · <notka>`; `kiedy` = datetime ze strefą."""
+    from datetime import timezone
+    czas = kiedy.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+    tekst = " ".join((notka or "").split())
+    return f"{ZNACZNIK_CZEKA_DO} {czas}" + (f" · {tekst}" if tekst else "")
+
+
+#: Najdalej tyle dni naprzód sięga `--czekaj-do` — dalszy termin to praca na później: on_hold u prowadzącego.
+CZEKAJ_DO_MAKS_DNI = 14
+
+
+def czas_czekania(tekst: str, teraz=None):
+    """`--czekaj-do`: „20:05” (dziś), „dziś 20:05”, „jutro 9:00”, „2026-12-31 20:05” albo ISO ze strefą → datetime
+    w strefie Europe/Warsaw. Przeszły, dalej niż CZEKAJ_DO_MAKS_DNI albo nieczytelny = ValueError z przykładem."""
+    from datetime import datetime, timedelta, timezone
+    from zoneinfo import ZoneInfo
+    strefa = ZoneInfo("Europe/Warsaw")
+    teraz = (teraz or datetime.now(timezone.utc)).astimezone(strefa)
+    w = " ".join((tekst or "").strip().lower().split())
+    przyklad = "Podaj np. „20:05” (dziś), „jutro 9:00” albo „2026-12-31 20:05” (czas polski)."
+    dzien = teraz.date()
+    for slowo, przesun in (("dziś ", 0), ("dzis ", 0), ("dzisiaj ", 0), ("jutro ", 1)):
+        if w.startswith(slowo):
+            dzien, w = dzien + timedelta(days=przesun), w[len(slowo):].strip()
+            break
+    kiedy = None
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})", w)
+    if m and int(m.group(1)) < 24 and int(m.group(2)) < 60:
+        kiedy = datetime(dzien.year, dzien.month, dzien.day, int(m.group(1)), int(m.group(2)), tzinfo=strefa)
+    elif re.fullmatch(r"\d{4}-\d{2}-\d{2}[ t]\d{1,2}:\d{2}(:\d{2})?([+-]\d{2}:?\d{2}|z)?", w):
+        try:
+            kiedy = datetime.fromisoformat(w.upper().replace(" ", "T").replace("Z", "+00:00"))
+        except ValueError:
+            kiedy = None
+        if kiedy is not None and kiedy.tzinfo is None:
+            kiedy = kiedy.replace(tzinfo=strefa)
+    if kiedy is None:
+        raise ValueError(f"--czekaj-do: nie rozumiem „{tekst}”. {przyklad}")
+    if kiedy <= teraz:
+        raise ValueError(f"--czekaj-do: {kiedy.astimezone(strefa):%d.%m %H:%M} już minęło. {przyklad}")
+    if kiedy - teraz > timedelta(days=CZEKAJ_DO_MAKS_DNI):
+        raise ValueError(f"--czekaj-do: najdalej {CZEKAJ_DO_MAKS_DNI} dni naprzód; dłuższe czekanie — poproś "
+                         f"koordynatora o on_hold.")
+    return kiedy.astimezone(strefa)
+
+
+def czekaj_do_z_komentarza(tresc: str):
+    """(czy znacznik, datetime albo None) z komentarza zaczynającego się od `CZEKA DO:`."""
+    m = _CZEKA_DO_RE.match(_ZNACZNIKI_ZDANIA.sub("", tresc or ""))
+    if not m:
+        return False, None
+    return True, _czas_iso(m.group(1).rstrip(".,;·"))
 
 
 def _najnowszy_komentarz(komentarze: Iterable[dict] | None) -> dict | None:
@@ -529,6 +596,14 @@ def powod_notki(komentarze: Iterable[dict] | None, teraz=None, karencja_h: int =
         return None
     surowa = str(najnowszy.get("content"))
     tresc = " ".join(surowa.split())
+    # ADVERTPR-1822: `CZEKA DO:` wygrywa z karencją oddania i ze słowami notki — przed terminem nie biorę, po nim biorę.
+    jest, do_kiedy = czekaj_do_z_komentarza(surowa)
+    if jest:
+        if do_kiedy is None:
+            return f"znacznik „CZEKA DO” bez czytelnego czasu — nie biorę, popraw go nowym --czekaj-do: „{tresc[:120]}”"
+        if (teraz or datetime.now(timezone.utc)) < do_kiedy:
+            return f"czeka do {do_kiedy.astimezone():%d.%m %H:%M} (potem wraca od razu): „{tresc[:120]}”"
+        return None
     # SF-786 (bramka 29.12): „ODDANE: czeka: …” czeka BEZ terminu — nie obiecujemy „wraca po …” z karencji oddania.
     if _ODDANIE_RE.match(_ZNACZNIKI_ZDANIA.sub("", surowa)) and not czy_wstrzymane(surowa):
         kiedy = _czas_iso(najnowszy.get("created_at"))
