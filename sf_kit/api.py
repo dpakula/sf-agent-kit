@@ -1174,6 +1174,20 @@ class Klient:
         odp = self._wywolaj(metoda, sciezka, cialo=cialo if cialo is not None else ({} if metoda == "POST" else None))
         return odp if isinstance(odp, dict) else {}
 
+    def zmien_pola_serwisu(self, site_id: str, zmiany: dict) -> dict:
+        """SF-792: `PATCH /sites/{id}` (pages:admin) — pola serwisu (`domena`, `publikacja_base`, …); pole pominięte =
+        bez zmian. Pola i wartości sprawdza `strony_modul.wczytaj_ustawienia_pol`; tu tylko wysyłka. Oddaje kartę po."""
+        odp = self._wywolaj("PATCH", f"sites/{urllib.parse.quote(site_id, safe='')}", cialo=dict(zmiany))
+        return odp if isinstance(odp, dict) else {}
+
+    def wgraj_obraz_serwisu(self, site_id: str, plik, *, alt: str = "") -> dict:
+        """SF-793: `POST /sites/{id}/assets` (pages:write), multipart: `plik` + `alt`. SF rozpoznaje format z bajtów;
+        ten sam plik drugi raz = ten sam obraz (id = sha256[:32]). Oddaje `AssetOut`."""
+        from . import multipart
+        cialo, typ = multipart.zloz({"alt": alt or ""}, [plik], nazwa_pola_plikow="plik")
+        odp = self._wywolaj_surowo("POST", self._sites(site_id, "assets"), dane=cialo, typ_tresci=typ)
+        return odp if isinstance(odp, dict) else {}
+
     def wycofaj_serwis(self, site_id: str) -> dict:
         """`POST …/publications/wycofaj` (pages:admin) — GASI CAŁY publiczny adres serwisu. Treść zostaje w bazie;
         ponowne włączenie = wydanie (`publish`)."""

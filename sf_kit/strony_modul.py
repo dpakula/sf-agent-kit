@@ -1,5 +1,8 @@
 """Moduł Stron w Kicie — `sf-kit strony …`, etap A: odczyt (ADVERTPR-1435, projekt borysa 36af4dc1).
 
+v1.5.0 (31.12.2026) - APro Agents / ireneusz-localhost · SF-792 `pola` (PATCH /sites/{id}: domena, publikacja_base…) i
+  SF-793 `obrazy` / `obraz-wgraj` (zasoby serwisu: sygnatura, ≤ 10 MB, id = sha256[:32] jak w SF)
+
 v1.4.0 (30.12.2026) - APro Agents / ireneusz-localhost · `podbicie_wersji` + `OSTRZEZENIE_WERSJI`: zgody-teksty/kategorie, które
   podbiją `wersja_tekstu` (ponow_pytanie albo nowa kategoria) — stare zgody przestają działać od razu (SF-781 wariant A)
 v1.3.0 (30.12.2026) - APro Agents / ireneusz-localhost · reguła „jeden H1”: stan w manifeście, ślad `wynik.naglowki` w publikacjach
@@ -33,11 +36,13 @@ AKCJE = {
     "zgody": ("zgody", False),
     "analityka": ("analityka", False),
     "nawigacja": ("nawigacja", False),
+    "pola": ("", False),            # SF-792: karta serwisu; z `--ustaw` = zapis (PATCH /sites/{id})
+    "obrazy": ("assets", False),    # SF-793: zasoby serwisu (obrazy)
 }
 
 #: Etap B (zapis). `True` = wymaga `--sprawa` (Q1 b, decyzja Agaty 24.12 14:00: publikacja, cofnięcie, wycofanie).
 ZAPISY = {"zatwierdz": False, "przywroc": False, "meta": False, "wydaj": True, "przywroc-wydanie": True,
-          "wycofaj": True}
+          "wycofaj": True, "obraz-wgraj": False}
 #: SF-760 cz. 2: klucz opisu strony w `meta` (SF `OPIS_META_STRONY`: „`opis`, `noindex`, `og_title`…”; builder bierze
 #: `strona.opis` do `description` i JSON-LD).
 KLUCZ_OPISU = "opis"
@@ -767,3 +772,205 @@ def wczytaj_meta_hurtem(tekst: str, nazwa: str = "") -> list[dict]:
     if not wynik:
         raise ZleWejscie("Plik nie ma żadnego wiersza do zapisu.")
     return wynik
+
+
+# ── SF-792: pola serwisu — `PATCH /sites/{id}` (pages:admin) ──────────────────────────────────────────────────────
+#
+# SF (`modules/strony/schemas.py` `SiteZmiana`, `service.zmien_site`, `POLA_EDYTOWALNE_SITE`): pole pominięte = bez zmian;
+# `publikacja_base` "" = adres wydania SF (`{STRONY_PUBLIC_BASE}/{slug}/`), ukośnik na końcu dopisuje SF. Z
+# `publikacja_base` (a NIE z `domena`) liczą się w następnym wydaniu `robots.txt` (`Disallow: /`, dopóki adres nie równa
+# się `strona.base_url` manifestu), `canonical`, `og:url` i mapa strony. `domena` służy tylko `stan-sieci`.
+#: pole → kiedy zmiana działa (do wydruku i do wpisu na sprawie)
+POLA_SERWISU = {
+    "nazwa": "od razu (nazwa serwisu w panelu i na liście)",
+    "publikacja_base": ("w NASTĘPNYM wydaniu: robots.txt (`Disallow: /`, dopóki adres nie równa się `strona.base_url` "
+                        "manifestu), canonical, og:url, mapa strony; ruchu na domenę NIE przełącza (to serwer WWW domeny)"),
+    "domena": ("od razu w `strony <serwis> stan` (co odpowiada pod https://<domena>/); wydania, robots.txt ani ruchu "
+               "nie zmienia"),
+    "repo_url": "przy następnym imporcie manifestu i wydaniu (repozytorium szablonu)",
+    "repo_ref": "przy następnym imporcie manifestu i wydaniu (gałąź repozytorium szablonu)",
+    "tryb": "od razu (serwis „generowana” musi mieć repo_url)",
+    "status": "od razu",
+    "deck_id": "od razu (powiązanie z deckiem)",
+    "project_id": "od razu (powiązanie z projektem)",
+    "style_version_id": "od razu (wersja stylu serwisu)",
+}
+_POLA_UUID = ("deck_id", "project_id", "style_version_id")
+
+
+def _sam_host(wartosc: str) -> str:
+    w = wartosc.strip()
+    for przedrostek in ("https://", "http://"):
+        if w.lower().startswith(przedrostek):
+            w = w[len(przedrostek):]
+    return w.rstrip("/")
+
+
+def wczytaj_ustawienia_pol(lista: list[str] | None) -> dict:
+    """`--ustaw pole=wartość` (powtarzalne) → {pole: wartość}. `ZleWejscie` = kod 2, zero żądań do SF.
+
+    Pusta wartość (`publikacja_base=`) jest dozwolona: dla `publikacja_base` to „adres wydania SF”, dla pól id — usunięcie
+    powiązania (null). Nieznane pole, powtórzone pole, id niebędące UUID, `publikacja_base` bez http(s):// i `domena` ze
+    ścieżką — odmowa przed żądaniem."""
+    import uuid
+    wynik: dict = {}
+    for wpis in lista or []:
+        if "=" not in wpis:
+            raise ZleWejscie(f"--ustaw „{wpis}”: zapis to pole=wartość (np. --ustaw domena=przyklad.pl).")
+        pole, wartosc = wpis.split("=", 1)
+        pole, wartosc = pole.strip(), wartosc.strip()
+        if pole not in POLA_SERWISU:
+            raise ZleWejscie(f"--ustaw: nie znam pola „{pole}”. Pola serwisu: {', '.join(POLA_SERWISU)}.")
+        if pole in wynik:
+            raise ZleWejscie(f"--ustaw: pole {pole} podane dwa razy — zostaw jedno.")
+        if pole in _POLA_UUID:
+            if wartosc:
+                try:
+                    wartosc = str(uuid.UUID(wartosc))
+                except ValueError:
+                    raise ZleWejscie(f"--ustaw {pole}: „{wartosc}” to nie identyfikator (UUID); pusto = usuń "
+                                     f"powiązanie.") from None
+            else:
+                wartosc = None
+        elif pole == "publikacja_base" and wartosc and not wartosc.lower().startswith(("https://", "http://")):
+            raise ZleWejscie("--ustaw publikacja_base: pełny adres z https:// (np. https://przyklad.pl/); pusto = adres "
+                             "wydania SF.")
+        elif pole == "domena" and wartosc and "/" in _sam_host(wartosc):
+            raise ZleWejscie(f"--ustaw domena: sam host, bez ścieżki (np. przyklad.pl), a nie „{wartosc}” — z adresem "
+                             f"ze ścieżką SF nie sprawdzi stanu w sieci.")
+        wynik[pole] = wartosc
+    if not wynik:
+        raise ZleWejscie("pola: podaj co najmniej jedno --ustaw pole=wartość.")
+    return wynik
+
+
+def _rowne(pole: str, stara, nowa) -> bool:
+    if pole == "publikacja_base" and stara and nowa:
+        return str(stara).rstrip("/") == str(nowa).rstrip("/")
+    if pole == "domena" and stara and nowa:
+        return _sam_host(str(stara)).lower() == _sam_host(str(nowa)).lower()
+    return (stara if stara not in ("",) else None) == (nowa if nowa not in ("",) else None)
+
+
+def zmiany_pol(przed: dict, ustaw: dict) -> dict:
+    """Tylko pola, których wartość naprawdę się zmienia (puste == brak; ukośnik na końcu adresu bez znaczenia)."""
+    return {k: v for k, v in ustaw.items() if not _rowne(k, (przed or {}).get(k), v)}
+
+
+def linie_pol(karta: dict) -> list[str]:
+    up = karta.get("moje_uprawnienia") or {}
+    out = [f"Pola serwisu {karta.get('slug')} (zmiana: pages:admin — Twoje: "
+           f"{'tak' if up.get('administrowanie') else 'nie' if up else '?'}):"]
+    for pole in POLA_SERWISU:
+        if pole in karta:
+            out.append(f"  {pole:<17} {karta.get(pole) if karta.get(pole) not in (None, '') else '—'}")
+    out.append(f"\nZmiana: sf-kit strony {karta.get('slug')} pola --ustaw pole=wartość [--ustaw …] --sprawa <numer> "
+               f"[--sucho]  (sf-kit pomoc \"Pola serwisu\")")
+    return out
+
+
+def polecenie_cofniecia_pol(*, org: str, slug: str, przed: dict, zmiany: dict) -> str:
+    import shlex
+    czesci = " ".join(f"--ustaw {shlex.quote(f'{k}=' + ('' if (przed or {}).get(k) is None else str(przed[k])))}"
+                      for k in zmiany)
+    return f"`sf-kit --org {org} strony {slug} pola {czesci} --sprawa <ta sprawa>`"
+
+
+def tresc_sladu_pol(*, serwis: dict, org: str, przed: dict, zmiany: dict, po: dict, plik_przed: str | None,
+                    cofniecie: str) -> str:
+    def _w(v) -> str:
+        return f"`{v}`" if v not in (None, "") else "(puste)"
+    linie = [f"## Strony: pola serwisu · {serwis.get('slug')} · "
+             f"{pomiar_stron.czysta_domena(serwis.get('domena')) or '—'}", "", "**Sedno**",
+             f"- Kit (`sf-kit strony {serwis.get('slug')} pola`), Organizacja `{org}`, `PATCH /sites/{{id}}`."]
+    for k, v in zmiany.items():
+        linie.append(f"- `{k}`: {_w((przed or {}).get(k))} → {_w((po or {}).get(k, v))} — działa {POLA_SERWISU[k]}.")
+    linie += ["", "**Jak cofnąć**", f"- {cofniecie}",
+              f"- Stan „przed” zapisany lokalnie u wykonawcy: `{plik_przed}`" if plik_przed else "- Plik „przed”: nie zapisany."]
+    return "\n".join(linie)
+
+
+# ── SF-793: obrazy w zasobach serwisu — `GET/POST /sites/{id}/assets` (wgranie: pages:write) ─────────────────────────
+#
+# SF (`modules/strony/assets.py`): id obrazu = pierwsze 32 znaki sha256 z BAJTÓW (ten sam plik drugi raz = ten sam obraz,
+# 200 zamiast 201); format i wymiary z bajtów (JPEG, PNG, WEBP, GIF; SVG odrzucany), ≤ 10 MB, opis (alt) ≤ 300 znaków.
+# W treści odwołanie `asset:<id>` — SF zamienia je przy wydaniu na `sciezka_publikacji`. Wydanie zabiera całą bibliotekę.
+MAX_BAJTOW_OBRAZU = 10 * 1024 * 1024
+MAX_ALT_OBRAZU = 300
+
+
+def rozpoznaj_obraz(bajty: bytes) -> str:
+    """Format z sygnatury bajtów (jak SF — nie z rozszerzenia). `ZleWejscie`, gdy to nie JPEG/PNG/WEBP/GIF."""
+    if bajty[:3] == b"\xff\xd8\xff":
+        return "JPEG"
+    if bajty[:8] == b"\x89PNG\r\n\x1a\n":
+        return "PNG"
+    if bajty[:4] == b"RIFF" and bajty[8:12] == b"WEBP":
+        return "WEBP"
+    if bajty[:6] in (b"GIF87a", b"GIF89a"):
+        return "GIF"
+    poczatek = bajty[:512].lstrip().lower()
+    if poczatek.startswith((b"<?xml", b"<svg")) or b"<svg" in poczatek:
+        raise ZleWejscie("SVG SF dziś nie przyjmuje (dokument XML może wykonać skrypt). Zapisz obraz jako WEBP albo PNG.")
+    raise ZleWejscie("To nie jest obraz, który SF przyjmie — tylko JPEG, PNG, WEBP albo GIF (rozpoznawane po zawartości "
+                     "pliku, nie po rozszerzeniu).")
+
+
+def id_obrazu(bajty: bytes) -> str:
+    import hashlib
+    return hashlib.sha256(bajty).hexdigest()[:32]
+
+
+def sprawdz_obraz(bajty: bytes, alt: str | None) -> str:
+    """Kontrole przed wysyłką (kod 2, zero żądań): rozmiar, format, długość opisu. Zwraca format."""
+    if not bajty:
+        raise ZleWejscie("Plik jest pusty.")
+    if len(bajty) > MAX_BAJTOW_OBRAZU:
+        raise ZleWejscie(f"Plik ma {len(bajty) / 1048576:.1f} MB, SF przyjmuje do 10 MB — zmniejsz go (np. WEBP).")
+    if alt and len(alt) > MAX_ALT_OBRAZU:
+        raise ZleWejscie(f"--alt ma {len(alt)} znaków, SF przyjmuje do {MAX_ALT_OBRAZU}.")
+    return rozpoznaj_obraz(bajty)
+
+
+def lista_obrazow(dane) -> list[dict]:
+    if isinstance(dane, dict):
+        return [a for a in dane.get("assets") or [] if isinstance(a, dict)]
+    return [a for a in dane or [] if isinstance(a, dict)]
+
+
+def linie_obrazu(a: dict) -> list[str]:
+    out = [f"{a.get('id')}  {a.get('nazwa_pliku') or '—'} · {a.get('width', '?')}×{a.get('height', '?')} · "
+           f"{round((a.get('bytes') or 0) / 1024)} KB · {a.get('mime') or '?'}",
+           f"  opis (alt): {a.get('alt') or '(brak — dodaj --alt przy wgraniu)'}",
+           f"  w treści: asset:{a.get('id')}  →  na stronie: {a.get('sciezka_publikacji') or '—'}"]
+    warianty = [w.get("sciezka_publikacji") for w in a.get("warianty") or [] if isinstance(w, dict)]
+    if warianty:
+        out.append(f"  srcset: {', '.join(str(w) for w in warianty)}")
+    return out
+
+
+def linie_obrazow(dane) -> list[str]:
+    obrazy = lista_obrazow(dane)
+    if not obrazy:
+        return ["Serwis nie ma wgranych obrazów (albo SF chwilowo nie ma składowiska — lista wtedy jest pusta)."]
+    out = []
+    for a in obrazy:
+        out += linie_obrazu(a)
+    razem = dane.get("razem") if isinstance(dane, dict) else None
+    out.append(f"\nObrazów: {razem if razem is not None else len(obrazy)}. Odwołanie w treści strony: asset:<id> (SF zamienia "
+               f"je przy wydaniu na adres pliku).")
+    return out
+
+
+def tresc_sladu_obrazu(*, serwis: dict, org: str, obraz: dict, nowy: bool) -> str:
+    return "\n".join([
+        f"## Strony: obraz w zasobach serwisu · {serwis.get('slug')} · "
+        f"{pomiar_stron.czysta_domena(serwis.get('domena')) or '—'}", "", "**Sedno**",
+        f"- Kit (`sf-kit strony {serwis.get('slug')} obraz-wgraj`), Organizacja `{org}`: "
+        f"{'wgrany nowy obraz' if nowy else 'ten sam plik już był w zasobach — bez zmian'}.",
+        *[f"- {linia.strip()}" for linia in linie_obrazu(obraz)],
+        "- Widać go w podglądzie od razu; na stronie po najbliższym wydaniu, tam gdzie treść ma `asset:<id>`.",
+        "", "**Jak cofnąć**",
+        "- Usunięcie obrazu z biblioteki robi redaktor w panelu SF — dopiero gdy żadna treść (także wersje i ostatnie "
+        "wydania) go nie używa.",
+    ])

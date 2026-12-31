@@ -3082,6 +3082,58 @@ z innego serwisu (tej trasy SF jeszcze nie ma, § 10m).
   (serwis, Organizacja, konfiguracja) i kończy kodem 0, niczego nie zmieniając. `--tak` dopiero po akcepcie.
 - Kody: 0 wykonane albo plan, 1 odmowa albo brak strony, 2 złe argumenty, 3 serwis ma już konfigurację.
 
+#### Pola serwisu: domena, adres wydania, nazwa (`strony <serwis> pola`)
+
+Pola samego serwisu (nie podstron) zmienia `pola --ustaw`. Potrzebne `pages:admin` w Organizacji serwisu i zawsze
+`--sprawa`. Polecenie działa dla każdego serwisu i każdej Organizacji, do której masz dostęp.
+
+```bash
+sf-kit --org moja-org strony moj-serwis pola                                                  # odczyt pól
+sf-kit --org moja-org strony moj-serwis pola --ustaw publikacja_base=https://przyklad.pl/ --sprawa ABC-77 --sucho
+sf-kit --org moja-org strony moj-serwis pola --ustaw domena=przyklad.pl --ustaw nazwa="Przykład" --sprawa ABC-77
+```
+
+| pole | co znaczy | kiedy działa |
+|---|---|---|
+| `publikacja_base` | adres, pod którym stoi wydanie serwisu (`https://…`, ukośnik na końcu dopisuje SF). Pusto (`publikacja_base=`) = adres wydania SF | w **następnym wydaniu**: z niego liczą się `robots.txt` (`Disallow: /`, dopóki adres nie równa się `strona.base_url` manifestu), `canonical`, `og:url` i mapa strony. Ruchu na domenę nie przełącza |
+| `domena` | domena własna jako sam host, np. `przyklad.pl` (bez ścieżki) | od razu w `strony <serwis> stan` (co odpowiada pod `https://<domena>/`). Wydania ani `robots.txt` nie zmienia |
+| `nazwa` | nazwa serwisu w panelu | od razu |
+| `repo_url`, `repo_ref` | repozytorium i gałąź szablonu | przy następnym imporcie manifestu i wydaniu |
+| `tryb`, `status` | tryb serwisu (generowany wymaga `repo_url`) i status | od razu |
+| `deck_id`, `project_id`, `style_version_id` | powiązania (UUID); pusto = usuń powiązanie | od razu |
+
+- **Otwarcie strony dla wyszukiwarek** to `publikacja_base` równe `strona.base_url` manifestu, a potem wydanie
+  (`wydaj`). Samo `domena` nie zdejmuje `Disallow: /`.
+- Kit najpierw czyta kartę serwisu. Gdy wszystkie pola mają już podane wartości, nic nie wysyła (kod 0). Gdy SF mówi,
+  że nie masz prawa administrowania serwisem, kończy kodem 1 bez żądania zapisu i mówi, kto nadaje `pages:admin`.
+- Nieznane pole, pole podane dwa razy, `publikacja_base` bez `https://`, `domena` ze ścieżką i id niebędące UUID Kit
+  odrzuca przed żądaniem (kod 2).
+- Przed zapisem Kit zapisuje kartę „przed” w `strony-<serwis>-przed-pola-<czas>.json`. Po zapisie czyta kartę jeszcze
+  raz i dopisuje do sprawy: pole, starą i nową wartość, kiedy działa i gotowe polecenie cofnięcia (to samo `pola` ze
+  starymi wartościami).
+- Kody: 0 zapisane albo nic do zmiany, 1 SF odmówił albo brak prawa, 2 złe wejście, 3 zmiana jest, wpisu na sprawie brak.
+
+#### Obrazy w zasobach serwisu (`strony <serwis> obrazy`, `obraz-wgraj`)
+
+```bash
+sf-kit --org moja-org strony moj-serwis obrazy                                                # lista: id, wymiary, opis, asset:<id>
+sf-kit --org moja-org strony moj-serwis obraz-wgraj baner.webp --alt "Opis obrazu" --sucho      # id i czy już jest
+sf-kit --org moja-org strony moj-serwis obraz-wgraj baner.webp --alt "Opis obrazu" [--sprawa ABC-77]
+```
+
+- Wgranie wymaga prawa redagowania serwisu (`pages:write`). Lista jest dla każdego, kto widzi serwis.
+- **SF przyjmuje JPEG, PNG, WEBP i GIF do 10 MB.** Format rozpoznaje po zawartości pliku, nie po rozszerzeniu. SVG
+  odrzuca. Kit sprawdza to samo przed wysyłką (kod 2, nic nie wysłane), a opis (`--alt`) do 300 znaków.
+- **Identyfikator obrazu to skrót jego zawartości.** Ten sam plik wgrany drugi raz jest tym samym obrazem, bez
+  duplikatu. Kit liczy id przed wysyłką, więc `--sucho` mówi, czy plik już jest w zasobach.
+- Po wgraniu Kit wypisuje odwołanie do treści strony: **`asset:<id>`** (w `src` albo w polu obrazu bloku). SF zamienia
+  je przy wydaniu na adres pliku (`/assets/img/<id>.<rozszerzenie>`). Podaje też warianty szerokości do `srcset`.
+- Obraz widać w podglądzie od razu. Na stronie pojawia się po najbliższym wydaniu, tam gdzie treść ma `asset:<id>`.
+  Samo wgranie niczego na żywej stronie nie zmienia, dlatego `--sprawa` jest tu opcjonalne (z nim Kit dopisuje ślad).
+- Opis zmienia się w panelu SF; usuwa redaktor w panelu, dopiero gdy obrazu nie używa żadna treść (niżej, „Pliki w
+  wydaniu”).
+- Kody: 0 wgrany albo już był, 1 SF odmówił albo brak prawa, 2 złe wejście, 3 obraz jest, wpisu na sprawie brak.
+
 #### Pliki w wydaniu: co z plikiem, którego nie używa żadna strona 
 
 Pytanie: czy plik w zasobach serwisu (obraz, PDF, font), do którego nie odwołuje się żadna

@@ -8018,6 +8018,7 @@ def polecenie_strony(args) -> int:
 
     `strony` = serwisy Organizacji; `strony <serwis>` = karta; `strony <serwis> <akcja> [podstrona]`, akcje:
     podstrony · tresc · wersje · publikacje · stan · wydanie · manifest · zgody [--statystyki] · analityka · nawigacja.
+    SF-792/793: `pola` (bez `--ustaw` odczyt, z `--ustaw` PATCH /sites/{id}), `obrazy`, `obraz-wgraj <plik>`.
     Kody: 0 = odczytano, 1 = SF odmówił / brak trafienia, 2 = złe argumenty (bez żądania do SF).
     """
     from . import strony_modul as sm
@@ -8028,7 +8029,15 @@ def polecenie_strony(args) -> int:
         return 2
     # etap C: `analityka` i `nawigacja` z `--z` to zapis, bez `--z` — odczyt (jak `tresc`)
     zapis = (akcja in sm.ZAPISY or (akcja == "tresc" and getattr(args, "z", None))
-             or (akcja in sm.USTAWIENIA and (akcja not in sm.AKCJE or getattr(args, "z", None))))
+             or (akcja in sm.USTAWIENIA and (akcja not in sm.AKCJE or getattr(args, "z", None)))
+             or (akcja == "pola" and getattr(args, "ustaw", None)))    # SF-792: `pola` bez --ustaw = odczyt
+    if getattr(args, "ustaw", None) and akcja != "pola":
+        print("--ustaw tylko z akcją pola: sf-kit strony <serwis> pola --ustaw pole=wartość --sprawa <numer>",
+              file=sys.stderr)
+        return 2
+    if getattr(args, "alt", None) is not None and akcja != "obraz-wgraj":
+        print("--alt tylko z akcją obraz-wgraj: sf-kit strony <serwis> obraz-wgraj <plik> --alt \"opis\"", file=sys.stderr)
+        return 2
     if zapis:
         blad = _strony_zle_wejscie_zapisu(akcja, args)
         if blad:
@@ -8080,7 +8089,8 @@ def polecenie_strony(args) -> int:
             p = sm.znajdz_publikacje(dane or [], args.cel)
             return _wynik(p, sm.linie_publikacji_szczegoly(p))
         rysuj = {"publikacje": sm.linie_publikacji, "stan": sm.linie_stanu, "wydanie": sm.linie_wydania,
-                 "manifest": sm.linie_manifestu, "zgody": sm.linie_zgod, "analityka": sm.linie_analityki}
+                 "manifest": sm.linie_manifestu, "zgody": sm.linie_zgod, "analityka": sm.linie_analityki,
+                 "pola": sm.linie_pol, "obrazy": sm.linie_obrazow}
         if args.statystyki or akcja == "nawigacja":
             return _wynik(dane, [json.dumps(dane, ensure_ascii=False, indent=2, default=str)])
         return _wynik(dane, rysuj[akcja](dane))
@@ -8245,6 +8255,30 @@ def _strony_meta_hurtem(klient, sid: str, podstrony: list, wiersze: list[dict], 
 def _strony_zle_wejscie_zapisu(akcja: str, args) -> str | None:
     """Sprawdzenia etapu B PRZED jakimkolwiek żądaniem do SF (kod 2)."""
     from . import strony_modul as sm
+    if akcja == "pola":
+        # SF-792: pola serwisu klienta (robots.txt, canonical) — jak ustawienia etapu C: zawsze `--sprawa`.
+        try:
+            sm.wczytaj_ustawienia_pol(getattr(args, "ustaw", None))
+        except sm.ZleWejscie as blad:
+            return f"{blad} Nic nie wysłałem."
+        if not getattr(args, "sprawa", None):
+            return ("pola zmienia ustawienia serwisu klienta — podaj --sprawa <numer>: Kit dopisze tam, co zmieniono "
+                    "(stara → nowa wartość), kiedy działa i jak cofnąć.")
+        return None
+    if akcja == "obraz-wgraj":
+        # SF-793: plik sprawdzany lokalnie tak jak w SF (sygnatura, ≤ 10 MB, opis ≤ 300) — przed żądaniem.
+        if not args.cel:
+            return "obraz-wgraj: podaj plik: sf-kit strony <serwis> obraz-wgraj baner.webp --alt \"opis obrazu\""
+        plik = Path(args.cel).expanduser()
+        if not plik.is_file():
+            return f"Nie ma pliku {args.cel}."
+        try:
+            sm.sprawdz_obraz(plik.read_bytes(), getattr(args, "alt", None))
+        except sm.ZleWejscie as blad:
+            return f"{blad} Nic nie wysłałem."
+        except OSError as blad:
+            return f"Nie mogę przeczytać pliku {args.cel}: {blad}"
+        return None
     if akcja in sm.USTAWIENIA:
         if not getattr(args, "sprawa", None):
             return (f"{akcja} zmienia ustawienia serwisu klienta — podaj --sprawa <numer>: Kit dopisze tam, co zmieniono, "
@@ -8292,7 +8326,8 @@ def _strony_zapis(klient, org, s: dict, akcja: str, args) -> int:
     sid, slug = str(s["id"]), s.get("slug")
     sucho = getattr(args, "sucho", False)
     sprawa = None
-    if sm.ZAPISY.get(akcja) or akcja in sm.USTAWIENIA:
+    if (sm.ZAPISY.get(akcja) or akcja in sm.USTAWIENIA or akcja == "pola"
+            or (akcja == "obraz-wgraj" and getattr(args, "sprawa", None))):
         try:
             sprawa = asystent.znajdz_sprawe(klient, args.sprawa)
         except (ValueError, BladAPI) as blad:
@@ -8301,6 +8336,10 @@ def _strony_zapis(klient, org, s: dict, akcja: str, args) -> int:
 
     if akcja in sm.USTAWIENIA:
         return _strony_ustawienia(klient, org, s, akcja, args, sprawa)
+    if akcja == "pola":
+        return _strony_pola(klient, org, s, args, sprawa)
+    if akcja == "obraz-wgraj":
+        return _strony_obraz_wgraj(klient, org, s, args, sprawa)
 
     if akcja == "meta" and getattr(args, "z", None):
         podstrony = klient.odczyt_serwisu(sid, sm.AKCJE["podstrony"][0]) or []
@@ -8552,6 +8591,135 @@ def _strony_ustawienia(klient, org, s: dict, akcja: str, args, sprawa: dict) -> 
         print(f"✓ Ślad na sprawie {asystent.numer_sprawy(sprawa)}.")
     except BladAPI as blad:
         print(f"UWAGA: zmiana JEST, ale wpisu na sprawie nie dopisałem ({blad}). Treść śladu:\n{tresc}", file=sys.stderr)
+        return 3
+    return 0
+
+
+def _brak_prawa_stron(org_slug: str, slug, zakres: str, co: str) -> str:
+    return (f"Brak uprawnienia {zakres} w Organizacji {org_slug} dla serwisu {slug} ({co}) — nic nie wysłałem. "
+            f"Nadaje je właściciel Organizacji w panelu użytkownika SalesForge; do tego czasu poproś administratora "
+            f"serwisu.")
+
+
+def _strony_pola(klient, org, s: dict, args, sprawa: dict) -> int:
+    """SF-792: pola serwisu — `PATCH /sites/{id}` (pages:admin), zawsze `--sprawa`.
+
+    Kolejność jak w etapie C: karta „przed” → różnica (te same wartości = nic nie wysyłam) → prawo `administrowanie`
+    z karty → `--sucho`? → plik „przed” → zapis → karta po → wpis na sprawie (stara → nowa, kiedy działa, jak cofnąć).
+    Kody: 0 zrobione / nic do zmiany, 1 SF odmówił albo brak prawa, 2 złe wejście, 3 zmiana jest, wpisu brak."""
+    from datetime import datetime, timezone
+    from . import strony_modul as sm
+    sid, slug = str(s["id"]), s.get("slug")
+    ustaw = sm.wczytaj_ustawienia_pol(args.ustaw)
+    przed = klient.odczyt_serwisu(sid) or {}
+    zmiany = sm.zmiany_pol(przed, ustaw)
+    print(f"{slug}: pola serwisu (PATCH /sites/{{id}})")
+    for k, v in ustaw.items():
+        stara = przed.get(k)
+        print(f"  {k}: {stara if stara not in (None, '') else '(puste)'} → {v if v not in (None, '') else '(puste)'}"
+              + ("" if k in zmiany else "  (bez zmian)"))
+    if not zmiany:
+        print("Wszystkie pola mają już te wartości — nic nie wysyłam, nic nie dopisuję do sprawy.")
+        return 0
+    for k in zmiany:
+        print(f"  Kiedy działa {k}: {sm.POLA_SERWISU[k]}.")
+    up = przed.get("moje_uprawnienia")
+    if isinstance(up, dict) and not up.get("administrowanie"):
+        print(_brak_prawa_stron(org.slug, slug, "pages:admin", "SF: administrowanie = nie"), file=sys.stderr)
+        return 1
+    if getattr(args, "sucho", False):
+        print("Na sucho — nic nie zapisałem, nic nie dopisałem do sprawy.")
+        print(json.dumps({"cialo": zmiany}, ensure_ascii=False, indent=2, default=str))
+        return 0
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    plik_przed = Path.cwd() / f"strony-{slug}-przed-pola-{stamp}.json"
+    try:
+        plik_przed.write_text(json.dumps(przed, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8")
+    except OSError as blad:
+        print(f"Nie zapisałem pliku „przed” ({blad}) — nic nie zmieniam.", file=sys.stderr)
+        return 1
+    try:
+        klient.zmien_pola_serwisu(sid, zmiany)
+    except BladAPI as blad:
+        if blad.kod == 403:
+            print(_brak_prawa_stron(org.slug, slug, "pages:admin", "SF odpowiedział 403"), file=sys.stderr)
+        elif blad.kod == 422:
+            print(f"SF odrzucił wartość (422): {blad} Nic nie zmieniłem.", file=sys.stderr)
+        else:
+            print(f"SF odmówił ({blad.kod}): {blad} Nic nie zmieniłem.", file=sys.stderr)
+        return 1
+    po = klient.odczyt_serwisu(sid) or {}
+    print("✓ Zapisane. Po zmianie: " + ", ".join(f"{k} = {po.get(k) if po.get(k) not in (None, '') else '(puste)'}"
+                                                for k in zmiany))
+    for k, v in zmiany.items():
+        if k in po and not sm._rowne(k, po.get(k), v) and not (k == "publikacja_base" and not v):
+            print(f"  Uwaga: SF zapisał {k} inaczej, niż podano ({po.get(k)!r}) — sprawdź kartę serwisu.", file=sys.stderr)
+    cofniecie = sm.polecenie_cofniecia_pol(org=org.slug, slug=slug, przed=przed, zmiany=zmiany)
+    print(f"Jak cofnąć: {cofniecie}")
+    tresc = sm.tresc_sladu_pol(serwis=s, org=org.slug, przed=przed, zmiany=zmiany, po=po, plik_przed=str(plik_przed),
+                               cofniecie=cofniecie)
+    try:
+        klient.wpis(str(sprawa["id"]), tresc)
+        print(f"✓ Ślad na sprawie {asystent.numer_sprawy(sprawa)}.")
+    except BladAPI as blad:
+        print(f"UWAGA: zmiana JEST, ale wpisu na sprawie nie dopisałem ({blad}). Treść śladu:\n{tresc}", file=sys.stderr)
+        return 3
+    return 0
+
+
+def _strony_obraz_wgraj(klient, org, s: dict, args, sprawa: dict | None) -> int:
+    """SF-793: obraz do zasobów serwisu — `POST /sites/{id}/assets` (pages:write), `--alt`, `--sprawa` opcjonalne.
+
+    Plik sprawdzony lokalnie jak w SF (sygnatura, ≤ 10 MB); id = sha256[:32] liczone przed wysyłką, więc `--sucho`
+    mówi, czy ten plik już jest. Obraz nie zmienia strony w sieci, dopóki treść się do niego nie odwoła i nie ma wydania.
+    Kody: 0 wgrany (albo był), 1 SF odmówił albo brak prawa, 2 złe wejście, 3 obraz jest, wpisu brak."""
+    from . import strony_modul as sm
+    sid, slug = str(s["id"]), s.get("slug")
+    plik = Path(args.cel).expanduser()
+    bajty = plik.read_bytes()
+    alt = (getattr(args, "alt", None) or "").strip()
+    fmt = sm.sprawdz_obraz(bajty, alt)
+    aid = sm.id_obrazu(bajty)
+    karta = klient.odczyt_serwisu(sid) or {}
+    up = karta.get("moje_uprawnienia")
+    if isinstance(up, dict) and not up.get("redagowanie"):
+        print(_brak_prawa_stron(org.slug, slug, "pages:write", "SF: redagowanie = nie"), file=sys.stderr)
+        return 1
+    byl = next((a for a in sm.lista_obrazow(klient.odczyt_serwisu(sid, "assets")) if a.get("id") == aid), None)
+    print(f"{slug}: obraz {plik.name} ({fmt}, {round(len(bajty) / 1024)} KB) → id {aid}"
+          + (" — ten plik JUŻ jest w zasobach serwisu" if byl else ""))
+    if not alt:
+        print("Uwaga: bez opisu (--alt) — opis obrazu czytają wyszukiwarki i czytniki ekranu.", file=sys.stderr)
+    if getattr(args, "sucho", False):
+        print(f"Na sucho — nic nie wysłałem. Po wgraniu w treści strony: asset:{aid}")
+        return 0
+    try:
+        a = klient.wgraj_obraz_serwisu(sid, plik, alt=alt)
+    except BladAPI as blad:
+        powod = {403: _brak_prawa_stron(org.slug, slug, "pages:write", "SF odpowiedział 403"),
+                 413: "SF: plik za duży (413) — zmniejsz go (do 10 MB, np. WEBP). Nic nie wgrałem.",
+                 503: "SF chwilowo nie ma gdzie zapisać obrazów (503, składowisko) — spróbuj później. Nic nie wgrałem.",
+                 }.get(blad.kod, f"SF odmówił ({blad.kod}): {blad} Nic nie wgrałem.")
+        print(powod, file=sys.stderr)
+        return 1
+    po = next((x for x in sm.lista_obrazow(klient.odczyt_serwisu(sid, "assets")) if x.get("id") == aid), None)
+    obraz = a if a.get("id") else (po or {"id": aid})
+    if a.get("id") and a.get("id") != aid:
+        print(f"Uwaga: SF nadał id {a.get('id')}, Kit policzył {aid} — w treści użyj id od SF.", file=sys.stderr)
+    if po is None:
+        print("Uwaga: SF przyjął plik, ale nie widzę go na liście obrazów serwisu — sprawdź `strony "
+              f"{slug} obrazy`.", file=sys.stderr)
+    print(("✓ Wgrany." if not byl else "✓ Ten sam plik już był — SF go nie zdublował.") + "\n"
+          + "\n".join(sm.linie_obrazu(obraz)))
+    print("Widać go w podglądzie od razu; na stronie po najbliższym wydaniu, tam gdzie treść ma asset:<id>.")
+    if not sprawa:
+        return 0
+    tresc = sm.tresc_sladu_obrazu(serwis=s, org=org.slug, obraz=obraz, nowy=not byl)
+    try:
+        klient.wpis(str(sprawa["id"]), tresc)
+        print(f"✓ Ślad na sprawie {asystent.numer_sprawy(sprawa)}.")
+    except BladAPI as blad:
+        print(f"UWAGA: obraz JEST, ale wpisu na sprawie nie dopisałem ({blad}). Treść śladu:\n{tresc}", file=sys.stderr)
         return 3
     return 0
 
@@ -11075,8 +11243,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                          "wycofaj; "
                          "ustawienia (pages:admin, --sprawa): zgody-ui|zgody-teksty|zgody-kategorie|zgody-narzedzia "
                          "--z, zgody-consent-mode <tryb>, analityka --z, nawigacja --z, manifest-import, "
-                         "manifest-aktywuj <id>")
-    st.add_argument("cel", nargs="?", default=None, help="podstrona (ścieżka /blog/, slug albo id); przy przywroc-wydanie "
+                         "manifest-aktywuj <id>; pola serwisu (pages:admin, --sprawa): pola --ustaw pole=wartość; "
+                         "obrazy (odczyt) | obraz-wgraj <plik> [--alt] (pages:write)")
+    st.add_argument("cel", nargs="?", default=None, help="podstrona (ścieżka /blog/, slug albo id); przy obraz-wgraj — "
+                                                         "plik obrazu; przy przywroc-wydanie "
                                                          "— id wydania; przy publikacje — id wydania (szczegóły: "
                                                          "ślad reguły „jeden H1”, ostrzeżenia)")
     st.add_argument("--statystyki", action="store_true", help="z akcją zgody: statystyki zgód")
@@ -11095,6 +11265,10 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     st.add_argument("--podbij-wersje", action="store_true", dest="podbij_wersje",
                     help="zgody-teksty|zgody-kategorie: świadomie podbijam wersję tekstu zgód (ponow_pytanie albo nowa "
                          "kategoria) — stare zgody przestają działać od razu; bez flagi taki zapis = odmowa, kod 2")
+    st.add_argument("--ustaw", action="append", default=None, metavar="POLE=WARTOŚĆ",
+                    help="pola: zmień pole serwisu (powtarzalne), np. --ustaw domena=przyklad.pl --ustaw "
+                         "publikacja_base=https://przyklad.pl/ — pola: sf-kit pomoc \"Pola serwisu\"")
+    st.add_argument("--alt", default=None, metavar="TEKST", help="obraz-wgraj: opis obrazu (alt, ≤ 300 znaków)")
     st.add_argument("--sucho", action="store_true", help="każdy zapis: pokaż, co by się stało, nic nie zmieniaj")
     st.add_argument("--czekaj-s", dest="czekaj_s", type=int, default=600,
                     help="wydaj: ile sekund czekać na koniec budowy po 504 (domyślnie 600)")

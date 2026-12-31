@@ -72,6 +72,8 @@ ODP = {
                                 "tryb_zgody": "za_zgoda", "capi_wlaczony": True, "capi_token": "jest_w_magazynie",
                                 "pomiar_wlasny": True, "moze_zmieniac": False},
     f"sites/{SID}/nawigacja": {"menu": [{"etykieta": "Blog", "href": "/blog/"}]},
+    # SF-793: odczyt zasobów (obrazów) — też tylko GET
+    f"sites/{SID}/assets": {"razem": 0, "assets": []},
 }
 
 
