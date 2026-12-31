@@ -23,12 +23,12 @@ Wynik: tabela „maszyna · przed · po · uwagi” (Markdown) na stdout — got
 
 ZASADY (każda to lekcja z ręcznych instalacji 31.12.2026)
 · instalator: plik z sieci == `git show v<wersja>:install.sh` i domyślny REF == v<wersja>; inaczej STOP całości;
-· suma sprawdzana PONOWNIE na maszynie, po kopii (przed uruchomieniem);
+· suma sprawdzana na maszynie dwa razy: po kopii i tuż przed uruchomieniem; `SF_KIT_REF` ze środowiska nie działa;
 · trwające wywołanie Kita (`pgrep` na ścieżce wspólnej) — czekamy do 60 s, potem STOP tej maszyny;
 · HOME = właściciel instalacji z konfiguracji (nie dom agenta, w którym skrypt bywa uruchamiany);
 · po instalacji KAŻDA ścieżka z konfiguracji musi mówić <wersja> — inaczej STOP tej maszyny;
-· worker: tylko bezczynny (jeden proces w usłudze), checkout tagu w jego klonie, restart, po odczekaniu: aktywny,
-  bez restartów, heartbeat świeży; zajęty = pominięty z uwagą (kod 3), nie przerywa maszyny;
+· worker: tylko bezczynny (DOKŁADNIE jeden proces w usłudze), checkout tagu w jego klonie, restart, po odczekaniu musi
+  być: aktywny, bez restartów, heartbeat świeży (inaczej kod 3); zajęty albo zatrzymany = pominięty z uwagą (kod 3);
 · maszyna z polem `wstrzymana` = pominięta z powodem (bez połączenia).
 """
 from __future__ import annotations
@@ -154,8 +154,9 @@ def skrypt_maszyny(m: Maszyna, wersja: str, suma: str, plik: str, *, sucho: bool
         "v=$(\"$p\" --version 2>/dev/null | head -1 | grep -oE '[0-9]+\\.[0-9]+\\.[0-9]+' || true); "
         "printf '%s=%s ' \"$p\" \"${v:-brak}\"; done; }",
         "koniec() { rm -f \"$PLIK\"; exit \"$1\"; }",
-        "s=$( (sha256sum \"$PLIK\" 2>/dev/null || shasum -a 256 \"$PLIK\") | cut -d' ' -f1)",
-        "[ \"$s\" = \"$SUMA\" ] || { echo \"WYNIK|stop|suma instalatora na maszynie niezgodna (${s:0:12})\"; koniec 4; }",
+        "suma() { s=$( (sha256sum \"$PLIK\" 2>/dev/null || shasum -a 256 \"$PLIK\") | cut -d' ' -f1); "
+        "[ \"$s\" = \"$SUMA\" ] || { echo \"WYNIK|stop|suma instalatora na maszynie niezgodna (${s:0:12})\"; koniec 4; }; }",
+        "suma",
         "for i in $(seq 1 30); do pgrep -f '[s]hare/sf-kit/app/sf-kit' >/dev/null || break; sleep 2; done",
         "pgrep -f '[s]hare/sf-kit/app/sf-kit' >/dev/null && { echo 'WYNIK|stop|trwa wywołanie Kita (60 s) — nie instaluję'; koniec 3; }",
         "echo \"WYNIK|przed|$(wersje)\"",
@@ -169,7 +170,8 @@ def skrypt_maszyny(m: Maszyna, wersja: str, suma: str, plik: str, *, sucho: bool
         linie += ["koniec 0"]
         return "\n".join(linie) + "\n"
     linie += [
-        "HOME=\"$HOME_W\" sh \"$PLIK\" >/tmp/sf-kit-rozwin-$WERSJA.log 2>&1 || "
+        "suma",      # drugi raz, tuż przed uruchomieniem: czekanie na koniec wywołań trwa do 60 s, a plik leży w /tmp
+        "env -u SF_KIT_REF HOME=\"$HOME_W\" sh \"$PLIK\" >/tmp/sf-kit-rozwin-$WERSJA.log 2>&1 || "
         "{ echo \"WYNIK|stop|instalator zakończył się błędem (log /tmp/sf-kit-rozwin-$WERSJA.log)\"; koniec 5; }",
         "po=$(wersje); echo \"WYNIK|po|$po\"",
         "for para in $po; do [ \"${para##*=}\" = \"$WERSJA\" ] || { echo \"WYNIK|stop|po instalacji ${para}\"; koniec 6; }; done",
@@ -178,15 +180,23 @@ def skrypt_maszyny(m: Maszyna, wersja: str, suma: str, plik: str, *, sucho: bool
         u, k = q(w.usluga), q(z_home(w.klon, m.home))
         hb = f"find {q(z_home(w.heartbeat, m.home))} -mmin -3 2>/dev/null | head -1" if w.heartbeat else "echo -"
         linie += [
-            f"n=$(systemctl --user show {u} -p TasksCurrent --value 2>/dev/null || echo 0)",
-            f"if [ \"${{n:-0}}\" -gt 1 ]; then echo \"WYNIK|pominiety|{w.usluga}: zajęty ($n procesów) — nie restartuję\"; else",
+            # Bezczynny = DOKŁADNIE jeden proces. „[not set]”, puste i 0 to usługa zatrzymana albo nieznana — restart by ją włączył.
+            f"procesy() {{ systemctl --user show {u} -p TasksCurrent --value 2>/dev/null; }}; n=$(procesy)",
+            "case \"$n\" in",
+            f"1) ;; [2-9]|[1-9][0-9]*) echo \"WYNIK|pominiety|{w.usluga}: zajęty ($n procesów) — nie restartuję\" ;;",
+            f"*) echo \"WYNIK|pominiety|{w.usluga}: nie działa albo nieznany stan (${{n:-pusto}}) — nie uruchamiam\" ;;",
+            "esac",
+            "if [ \"$n\" = 1 ]; then",
             f"  przedw=$(git -C {k} describe --tags 2>/dev/null || echo ?)",
-            f"  if git -C {k} fetch -q origin --tags && git -C {k} -c advice.detachedHead=false checkout -q \"v$WERSJA\" "
-            f"&& systemctl --user restart {u}; then",
+            # fetch trwa — worker mógł w tym czasie wziąć zadanie, więc stan sprawdzamy jeszcze raz przed zmianą kodu.
+            f"  if ! git -C {k} fetch -q origin --tags; then echo \"WYNIK|pominiety|{w.usluga}: fetch nie wyszedł\"",
+            f"  elif n=$(procesy); [ \"$n\" != 1 ]; then echo \"WYNIK|pominiety|{w.usluga}: zajęty ($n procesów) — nie restartuję\"",
+            f"  elif git -C {k} -c advice.detachedHead=false checkout -q \"v$WERSJA\" && systemctl --user restart {u}; then",
             f"    sleep {int(czekaj_workery)}",
-            f"    echo \"WYNIK|worker|{w.usluga}: $przedw → $(git -C {k} describe --tags) · "
-            f"$(systemctl --user is-active {u}) · restartów $(systemctl --user show {u} -p NRestarts --value) · "
-            f"heartbeat $({hb})\"",
+            f"    akt=$(systemctl --user is-active {u}); nr=$(systemctl --user show {u} -p NRestarts --value); hb=$({hb}); k=worker",
+            "    { [ \"$akt\" = active ] && [ \"${nr:-0}\" = 0 ] && [ -n \"$hb\" ]; } || k=niesprawny",
+            f"    echo \"WYNIK|$k|{w.usluga}: $przedw → $(git -C {k} describe --tags) · $akt · restartów $nr · "
+            f"heartbeat ${{hb:-BRAK}}\"",
             f"  else echo \"WYNIK|pominiety|{w.usluga}: checkout albo restart nie wyszedł\"; fi",
             "fi",
         ]
@@ -222,7 +232,7 @@ def rozwin_maszyne(m: Maszyna, wersja: str, dane: bytes, *, sucho: bool, czekaj_
         w.uwagi.append(f"WSTRZYMANA: {m.wstrzymana}")
         return w
     suma = sha256(dane)
-    plik_cel = f"/tmp/sf-kit-install-{wersja}.sh"
+    plik_cel = f"/tmp/sf-kit-install-{wersja}-{os.urandom(4).hex()}.sh"     # losowo: dwa wgrania naraz nie dzielą pliku
     with tempfile.NamedTemporaryFile("wb", suffix=".sh", delete=False) as f:
         f.write(dane)
         lokalny = f.name
@@ -242,6 +252,9 @@ def rozwin_maszyne(m: Maszyna, wersja: str, dane: bytes, *, sucho: bool, czekaj_
         elif klucz == "stop":
             w.stop = True
             w.uwagi.append(f"STOP: {tresc}")
+        elif klucz == "niesprawny":
+            w.stop = True
+            w.uwagi.append(f"PO RESTARCIE NIESPRAWNY — {tresc}")
         elif klucz == "pominiety":
             w.stop = True
             w.uwagi.append(f"pominięty — {tresc}")

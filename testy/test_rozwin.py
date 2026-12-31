@@ -73,7 +73,7 @@ class TestRozwin(unittest.TestCase):
         self.stan = self.d / "stan"
         self.stan.mkdir()
         _plik(self.bin / "ssh", '#!/bin/bash\nfor a in "$@"; do last="$a"; done\n[ "$last" = "bash -s" ] && exec bash -s\nexit 9\n', True)
-        _plik(self.bin / "scp", '#!/bin/bash\nsrc="${@: -2:1}"; dst="${@: -1}"; cp "$src" "${dst#*:}"\n', True)
+        _plik(self.bin / "scp", '#!/bin/bash\nsrc="${@: -2:1}"; dst="${@: -1}"; cp "$src" "${dst#*:}"; mkdir -p "$STAN_ATRAP/kopie"; echo "${dst#*:}" > "$STAN_ATRAP/kopie/$$"\n', True)
         _plik(self.bin / "pgrep", f'#!/bin/bash\n[ -f {self.stan}/trwa ] && exit 0 || exit 1\n', True)
         _plik(self.bin / "systemctl", f'''#!/bin/bash
 case "$*" in
@@ -84,12 +84,17 @@ case "$*" in
 esac
 ''', True)
         (self.stan / "procesy").write_text("1\n")
-        self.env = mock.patch.dict(os.environ, {"PATH": f"{self.bin}:{os.environ['PATH']}"})
+        self.env = mock.patch.dict(os.environ, {"PATH": f"{self.bin}:{os.environ['PATH']}", "STAN_ATRAP": str(self.stan)})
         self.env.start()
         self.addCleanup(self.env.stop)
         self.pobierz = mock.patch.object(rozwin, "pobierz", side_effect=lambda url: INSTALATOR.encode())
         self.pobierz.start()
         self.addCleanup(self.pobierz.stop)
+
+    @property
+    def kopie(self):
+        """Kopie instalatora tego testu: nazwa z `scp` / lokalna jest losowa, więc szukamy po treści katalogu testu."""
+        return [p for p in (self.stan / "kopie").glob("*") if Path(p.read_text().strip()).exists()] if (self.stan / "kopie").exists() else []
 
     def _maszyna(self, nazwa, *, ssh=True, worker=False):
         home = self.d / f"home-{nazwa}"
@@ -149,7 +154,7 @@ esac
         self.assertIn("| b | 9.9.1 | **9.9.9** |", out)
         self.assertRegex(out, r"sf-kit-worker@agent-a: v9\.9\.9-1-g[0-9a-f]+ → v9\.9\.9 · active · restartów 0")
         self.assertIn("restart sf-kit-worker@agent-a", (self.stan / "restarty").read_text())
-        self.assertFalse(Path("/tmp/sf-kit-install-9.9.9.sh").exists())
+        self.assertEqual(self.kopie, [], "kopia instalatora po sobie posprzątana")
 
     def test_tylda_to_home_wlasciciela_nie_procesu(self):
         m, home = self._maszyna("b", ssh=False)
@@ -180,6 +185,62 @@ esac
         self.assertIn("pominięty — sf-kit-worker@agent-a: zajęty (3 procesów)", out)
         self.assertEqual((home / ".wersje/lokalny").read_text().strip(), "9.9.9")
         self.assertFalse((self.stan / "restarty").exists())
+
+    def _systemctl(self, *, procesy="1", aktywny="active", restarty="0"):
+        _plik(self.bin / "systemctl", f'''#!/bin/bash
+case "$*" in
+  *TasksCurrent*) echo "{procesy}" ;;
+  *NRestarts*) echo {restarty} ;;
+  *is-active*) echo {aktywny} ;;
+  *restart*) echo "$*" >> {self.stan}/restarty ;;
+esac
+''', True)
+
+    def test_zatrzymany_albo_nieznany_worker_nie_jest_uruchamiany(self):
+        for procesy in ("[not set]", "", "0"):
+            with self.subTest(procesy=procesy):
+                m, _ = self._maszyna("a" + str(len(procesy)), worker=True)
+                self._systemctl(procesy=procesy)
+                kod, out, _ = self._uruchom("--maszyny", self._konfig(m), "9.9.9", str(self.klon))
+                self.assertEqual(kod, 3)
+                self.assertIn("nie uruchamiam", out)
+                self.assertFalse((self.stan / "restarty").exists())
+
+    def test_worker_niesprawny_po_restarcie_kod_3(self):
+        for n, (stan, hb) in enumerate((({"aktywny": "failed"}, ""), ({"restarty": "5"}, ""), ({}, "~/nie-ma-pulsu"))):
+            with self.subTest(stan=stan, hb=hb):
+                m, _ = self._maszyna(f"w{n}", worker=True)
+                m["workery"][0]["heartbeat"] = hb
+                self._systemctl(**stan)
+                kod, out, _ = self._uruchom("--maszyny", self._konfig(m), "9.9.9", str(self.klon))
+                self.assertEqual(kod, 3, out)
+                self.assertIn("PO RESTARCIE NIESPRAWNY", out)
+
+    def test_plik_podmieniony_podczas_czekania_nie_rusza(self):
+        """Między pierwszą sumą a uruchomieniem mija do 60 s; plik leży w /tmp."""
+        m, home = self._maszyna("a")
+        _plik(self.bin / "pgrep", f'''#!/bin/bash
+[ -f {self.stan}/raz ] && exit 1
+touch {self.stan}/raz; echo "touch {home}/PODMIENIONY" > "$(cat {self.stan}/kopie/* | head -1)"; exit 0
+''', True)
+        oryg = rozwin.skrypt_maszyny
+        with mock.patch.object(rozwin, "skrypt_maszyny", side_effect=lambda *a, **k: oryg(*a, **k).replace("sleep 2", "true")):
+            kod, out, _ = self._uruchom("--maszyny", self._konfig(m), "9.9.9", str(self.klon))
+        self.assertEqual(kod, 3)
+        self.assertIn("suma instalatora na maszynie niezgodna", out)
+        self.assertFalse((home / "PODMIENIONY").exists())
+
+    def test_sf_kit_ref_ze_srodowiska_nie_zmienia_wersji(self):
+        inst = INSTALATOR + 'echo "$REF" > "$HOME/ref"\n'
+        _git("tag", "-d", "v9.9.9", cwd=self.klon)
+        (self.klon / "install.sh").write_text(inst)
+        _git("commit", "-qam", "ref", cwd=self.klon); _git("tag", "v9.9.9", cwd=self.klon)
+        m, home = self._maszyna("b", ssh=False)
+        with mock.patch.object(rozwin, "pobierz", side_effect=lambda url: inst.encode()), \
+                mock.patch.dict(os.environ, {"SF_KIT_REF": "v0.0.1"}):
+            kod, out, _ = self._uruchom("--maszyny", self._konfig(m), "9.9.9", str(self.klon))
+        self.assertEqual(kod, 0, out)
+        self.assertEqual((home / "ref").read_text().strip(), "v9.9.9")
 
     # 6
     def test_wstrzymana_i_sucho(self):
