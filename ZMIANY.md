@@ -8,8 +8,13 @@ Cofnięcie do wcześniejszej wersji (macOS / Linux): `curl -fsSL https://raw.git
 
 <!-- Rekord: „## X.Y.Z” i linie „- pole: wartość” (data, zakres, jak cofnąć). Bez nazw osób, serwerów i wersji niewydanych. -->
 
+## 0.25.83
+- data: dzień tagu v0.25.83
+- zakres: `nastepne` bez `--org` czyta kolejkę we wszystkich Organizacjach, w których klucz ma członkostwo, także bez nadań; w każdej pyta o slug agenta z tego członkostwa; kolejność wspólna dla Organizacji (tryb, priorytet, termin); odmowa 403 przy podjęciu = zadanie pominięte z powodem, Kit bierze następne (bez innych: `powod: bez_nadan`); nieodczytana kolejka to nie „Kolejka pusta” (`powod: nie_odczytano` z nazwą Organizacji); Strony: zmiana serwisu z `--sprawa` wymaga prawa do śladu na sprawie (`tickets:comment` i `context:read` w Organizacji sprawy), inaczej odmowa przed zmianą, bez wyjątku dla roli; brak serwisu w Organizacji = komunikat, gdzie szukano, z podpowiedzią `--org`; pomoc i wydruk `podglad`: plik z tokenem podglądu nie do przekazywania dalej (2 h); `nastepne` i demon zadań: najpierw instant-urgent z całej kolejki, potem zadania ze spraw toru agenta, potem reszta — tor z floty SF (fotel na statku z torem, wszystkie Organizacje) albo z ustawienia `tory`; bez toru jedna linia ostrzeżenia, `--sucho` podaje tor i źródło
+- jak cofnąć: do 0.25.82 (`SF_KIT_REF=v0.25.82`)
+
 ## 0.25.82
-- data: dzień tagu v0.25.82
+- data: 2026-12-31
 - zakres: treść wpisu bez wykonania przez powłokę: Kit wykrywa treść z dziurami po podstawieniu poleceń (np. po heredoku `<<EOF` bez apostrofów albo `--tresc "$(…)"`: pogrubienie ze spacją, pusty nawias, spacja przed znakiem, dwie spacje w zdaniu, błąd powłoki wklejony w treść) i zanim cokolwiek zapisze — bez terminala odmawia (kod 2, nic nie wysłane), w terminalu pyta, z `--tak` wysyła z ostrzeżeniem; `alert` zawsze wysyła z ostrzeżeniem; `--tak` mają polecenia z treścią (także `raport`, `opis-sprawy`, `tresc-wersja`, `wpis-edytuj`); kod, tabele, wcięcia i cytaty po `>` nie są sprawdzane; pomoc: treść tylko z pliku albo `--tresc -` z `<<'EOF'` (temat „Treść wpisu”), przykłady notek w apostrofach
 - jak cofnąć: do 0.25.81 (`SF_KIT_REF=v0.25.81`)
 
