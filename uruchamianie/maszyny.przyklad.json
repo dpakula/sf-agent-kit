@@ -1,0 +1,12 @@
+{
+  "_opis": "Przykład konfiguracji dla uruchamianie/rozwin.sh. Prawdziwy plik trzymaj POZA repo Kita (SF_KIT_MASZYNY). Adresy fikcyjne.",
+  "maszyny": [
+    {"nazwa": "biuro", "home": "/Users/admin",
+     "sciezki": ["~/.local/bin/sf-kit"]},
+    {"nazwa": "serwer-a", "ssh": "deploy@serwer-a.example.org", "home": "/home/deploy",
+     "sciezki": ["~/.local/bin/sf-kit", "/usr/local/bin/sf-kit"],
+     "workery": [{"usluga": "sf-kit-worker@agent-a", "klon": "~/agenci/agent-a/sf-agent-kit",
+                  "heartbeat": "~/agenci/agent-a/.sf-kit/heartbeat-agent-a"}]},
+    {"nazwa": "laptop-b", "ssh": "laptop-b", "wstrzymana": "czeka na aktualizację skryptów lokalnych"}
+  ]
+}
