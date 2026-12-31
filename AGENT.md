@@ -3940,6 +3940,12 @@ sf-kit wydania --sprawdz-go <SHA> --autor <e-mail autora>   # 0 = zgoda, 2 = bra
   Wtedy `wydaj.sh` dopisuje do rekordu `## X.Y.Z` w dzienniku `SF_KIT_WYDANIA` linię `- testy-zegar: POMINIĘTE (data,
   kto): powód`, zanim postawi tag. Bez dziennika, bez rekordu tej wersji albo gdy rekord wskazuje inny commit, nie wydaje.
   Z `--sucho` tylko pokazuje, co by zapisał.
+- **Wynik zegara w dzienniku i ogłoszenie (wydanie po 0.25.79):** `wydaj.sh` zapisuje także zielony zegar: linia
+  `- testy-zegar: kod 0 (data, sha7, wydaj.sh, kto)` w rekordzie `## X.Y.Z`, przed tagiem. Wydanie wymaga więc dziennika
+  (`SF_KIT_WYDANIA`); bez niego albo bez rekordu tej wersji = STOP. Rekord wskazuje commit PIERWSZYM SHA w linii
+  `- commit:`. `ustaw-wersje.sh` nie ogłasza wersji, gdy w rekordzie nie ma linii `- testy-zegar: kod 0 …` ani
+  `POMINIĘTE …` dla tego commitu — wydanie obok `wydaj.sh` (ręczny tag, stara kopia skryptu) nie dojdzie do ogłoszenia.
+  Dziennik może być dowiązaniem (zapis trafia do pliku docelowego), prawa pliku zostają.
 - **`wydaj.sh --sucho` (0.25.77):** `bash uruchamianie/wydaj.sh --sucho X.Y.Z <SHA> <klon>` robi wszystkie kontrole
   (przewinięcie, WERSJA, install.sh, tag jeszcze niewydany, `ZMIANY.md`, zgoda w SF) bez tagu i bez wypchnięcia i nie
   przerywa na pierwszym problemie. Kończy werdyktem „GOTOWY DO WYDANIA: TAK/NIE”. Kody: 0 = gotowy, 1 = kontrola nie

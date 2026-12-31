@@ -269,9 +269,12 @@ class TestWydajSucho(unittest.TestCase):
                                             wpis("9.9.1", "2026-02-02", "9.9.0"), encoding="utf-8")
             git("add", "-A", cwd=klon); git("commit", "-q", "-m", "wydanie", cwd=klon)
             sha = git("rev-parse", "HEAD", cwd=klon)
+            dz = Path(d) / "WYDANIA.md"                       # wydaj.sh 1.7.0: wynik zegara idzie do rekordu
+            dz.write_text(f"## 9.9.9\n- commit: {sha}\n- bramka: ZIELONA\n", encoding="utf-8")
             r = subprocess.run(["bash", str(WYDAJ), "--sucho", "9.9.9", sha, str(klon)], capture_output=True, text=True,
                                stdin=subprocess.DEVNULL,
-                               env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
+                               env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+                                    "SF_KIT_WYDANIA": str(dz)})
             return r.returncode, r.stdout + r.stderr
 
     def test_mapa_zgodna(self):

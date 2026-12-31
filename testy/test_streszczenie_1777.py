@@ -49,7 +49,9 @@ class TestModul(unittest.TestCase):
 
     def test_linie(self):
         t = "\n".join(st.linie(GOTOWY, numer="ABC-12"))
-        self.assertIn("Streszczenie sprawy ABC-12 · krotki · wariant internal · z 30.12.2026", t)
+        from datetime import datetime                     # data w strefie maszyny (UTC+14 to już 31.12)
+        dzien = datetime.fromisoformat(GOTOWY["generated_at"]).astimezone().strftime("%d.%m.%Y")
+        self.assertIn(f"Streszczenie sprawy ABC-12 · krotki · wariant internal · z {dzien}", t)
         self.assertIn("**Gdzie jesteśmy**", t)
         self.assertIn("fakty i decyzje sprawdzaj na osi", t)
         self.assertNotIn("poprzedni skrót", t)

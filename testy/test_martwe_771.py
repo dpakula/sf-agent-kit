@@ -40,7 +40,7 @@ def iso(dni_temu: float) -> str:
 
 
 def ext_z(dni_temu: int, nazwa="zadanie") -> str:
-    return f"{nazwa}-{(TERAZ - timedelta(days=dni_temu)):%Y%m%d}"
+    return f"{nazwa}-{(TERAZ - timedelta(days=dni_temu)).astimezone():%Y%m%d}"   # data lokalna, jak czyta ją kolejka
 
 
 def karta(status="open", wpisy=(), numer=1, prefiks="ABC", razem=None, kursor=None):

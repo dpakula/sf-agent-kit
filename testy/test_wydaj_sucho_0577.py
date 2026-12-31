@@ -57,9 +57,12 @@ class TestSucho(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             klon, sha, origin = self._repo(d, **repo)
             przed = git("for-each-ref", "--format=%(refname) %(objectname)", cwd=origin)
+            dz = Path(d) / "WYDANIA.md"                       # wydaj.sh 1.7.0: wynik zegara idzie do rekordu
+            dz.write_text(f"## 9.9.9\n- commit: {sha}\n- bramka: ZIELONA\n", encoding="utf-8")
             r = subprocess.run(["bash", str(WYDAJ), *argi, "9.9.9", sha, str(klon)], capture_output=True, text=True,
                                stdin=subprocess.DEVNULL,
-                               env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
+                               env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+                                    "SF_KIT_WYDANIA": str(dz)})
             po = git("for-each-ref", "--format=%(refname) %(objectname)", cwd=origin)
             return r.returncode, r.stdout + r.stderr, przed == po
 

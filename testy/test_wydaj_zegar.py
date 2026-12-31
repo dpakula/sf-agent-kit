@@ -14,6 +14,7 @@ Atrapa: commit z `sf-kit` (zgoda = kod podany w teście) i `testy-zegar.sh` (kod
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -47,8 +48,12 @@ class TestWydajZegar(unittest.TestCase):
         git("add", "-A", cwd=klon); git("commit", "-q", "-m", "wydanie", cwd=klon)
         return klon, git("rev-parse", "HEAD", cwd=klon), origin, slad
 
-    def _wydaj(self, *argi, zegar=0, go=0, dziennik=None, rekord_sha=None):
-        """→ (kod, wyjście, tag v9.9.9 na origin?, zegar biegł?, treść dziennika po albo None)."""
+    def _wydaj(self, *argi, zegar=0, go=0, dziennik="domyślny", rekord_sha=None, dowiazanie=False, tryb=None, env_dod=None):
+        """→ (kod, wyjście, tag v9.9.9 na origin?, zegar biegł?, treść dziennika po albo None).
+        `dziennik=None` = bez SF_KIT_WYDANIA; domyślnie rekord 9.9.9 wskazujący wydawany commit (1.7.0 wymaga dziennika).
+        Ostatni stan (prawa pliku, czy dowiązanie zostało) w self.po_dzienniku."""
+        if dziennik == "domyślny":
+            dziennik = self.DZIENNIK
         with tempfile.TemporaryDirectory() as d:
             klon, sha, origin, slad = self._repo(d, zegar=zegar, go=go)
             env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
@@ -59,11 +64,23 @@ class TestWydajZegar(unittest.TestCase):
             if dziennik is not None:
                 sciezka = Path(d) / "WYDANIA.md"
                 sciezka.write_text(dziennik.format(sha=rekord_sha or sha), encoding="utf-8")
+                if tryb is not None:
+                    os.chmod(sciezka, tryb)
                 env["SF_KIT_WYDANIA"] = str(sciezka)
+                if dowiazanie:
+                    link = Path(d) / "dziennik-link.md"
+                    link.symlink_to(sciezka)
+                    env["SF_KIT_WYDANIA"] = str(link)
+            env.update(env_dod or {})
             r = subprocess.run(["bash", str(WYDAJ), *argi, "9.9.9", sha, str(klon)], capture_output=True, text=True,
                                stdin=subprocess.DEVNULL, env=env)
             tag = bool(git("ls-remote", "--tags", str(origin), "refs/tags/v9.9.9", cwd=d))
             po = sciezka.read_text(encoding="utf-8") if sciezka else None
+            self.po_dzienniku = None
+            if sciezka:
+                link = Path(d) / "dziennik-link.md"
+                self.po_dzienniku = {"tryb": os.stat(sciezka).st_mode & 0o777,
+                                     "dowiazanie": link.is_symlink() if dowiazanie else None}
             return r.returncode, r.stdout + r.stderr, tag, slad.exists(), po
 
     DZIENNIK = ("# Dziennik\n\n## 9.9.9\n- status: KANDYDAT WYDANIA\n- commit: {sha}\n- bramka: ZIELONA\n\n"
@@ -123,7 +140,7 @@ class TestWydajZegar(unittest.TestCase):
         self.assertIn(POWOD, po)
 
     def test_pominiecie_bez_dziennika_stop(self):
-        kod, out, tag, biegl, _ = self._wydaj("--bez-zegara", POWOD, zegar=0)
+        kod, out, tag, biegl, _ = self._wydaj("--bez-zegara", POWOD, zegar=0, dziennik=None)
         self.assertEqual(kod, 1, out)
         self.assertIn("SF_KIT_WYDANIA", out)
         self.assertIn("bez śladu nie wydaję", out)
@@ -133,7 +150,7 @@ class TestWydajZegar(unittest.TestCase):
     def test_pominiecie_rekord_innego_commitu_stop(self):
         kod, out, tag, _, po = self._wydaj("--bez-zegara", POWOD, dziennik=self.DZIENNIK, rekord_sha="abcdef1234567")
         self.assertEqual(kod, 1, out)
-        self.assertIn("nie wskazuje commitu", out)
+        self.assertIn("pierwszy SHA w „- commit:” to abcdef1", out)
         self.assertFalse(tag)
         self.assertNotIn("POMINIĘTE", po)
 
@@ -182,6 +199,95 @@ class TestWydajZegar(unittest.TestCase):
         self.assertNotIn("POMINIĘTE", po)
         self.assertFalse(biegl)
         self.assertFalse(tag)
+
+    # 1.7.0 — zielony zegar też w dzienniku; ustaw-wersje.sh bez linii nie ogłasza (uwaga bramki b30bb548)
+    def test_zielony_zegar_zapisany_w_rekordzie(self):
+        kod, out, tag, _, po = self._wydaj(zegar=0)
+        self.assertEqual(kod, 0, out)
+        rekord = po.split("## 9.9.1")[0]
+        self.assertRegex(rekord, r"- testy-zegar: kod 0 \(\d{4}-\d\d-\d\d \d\d:\d\d UTC, [0-9a-f]{7}, wydaj\.sh, ")
+        self.assertTrue(tag)
+
+    def test_zielony_zegar_bez_dziennika_stop(self):
+        kod, out, tag, biegl, _ = self._wydaj(zegar=0, dziennik=None)
+        self.assertEqual(kod, 1, out)
+        self.assertTrue(biegl)
+        self.assertIn("SF_KIT_WYDANIA", out)
+        self.assertIn("bez śladu nie wydaję", out)
+        self.assertFalse(tag, "bez śladu zegara w dzienniku nie ma tagu")
+
+    def test_sucho_zielony_bez_dziennika_nie(self):
+        kod, out, tag, _, _ = self._wydaj("--sucho", zegar=0, dziennik=None)
+        self.assertEqual(kod, 1, out)
+        self.assertIn("NIE: wyniku zegara nie zapisałem", out)
+        self.assertFalse(tag)
+
+    def test_skrot_commitu_w_nawiasie_nie_wystarcza(self):
+        dz = ("## 9.9.9\n- commit: 1234567890abcdef (poprzedni kandydat {sha} — nie wydawać)\n- bramka: ZIELONA\n")
+        kod, out, tag, _, po = self._wydaj(zegar=0, dziennik=dz)
+        self.assertEqual(kod, 1, out)
+        self.assertIn("pierwszy SHA w „- commit:” to 1234567", out)
+        self.assertFalse(tag)
+        self.assertNotIn("testy-zegar", po)
+
+    def test_dziennik_jako_dowiazanie_i_prawa(self):
+        kod, out, tag, _, po = self._wydaj(zegar=0, dowiazanie=True, tryb=0o640)
+        self.assertEqual(kod, 0, out)
+        self.assertIn("- testy-zegar: kod 0", po, "wpis w prawdziwym dzienniku, nie w kopii zamiast dowiązania")
+        self.assertTrue(self.po_dzienniku["dowiazanie"], "dowiązanie zostało dowiązaniem")
+        self.assertEqual(self.po_dzienniku["tryb"], 0o640, "prawa pliku bez zmian")
+
+    def test_powod_liczony_w_znakach(self):
+        for jezyk in ("C", "pl_PL.UTF-8"):
+            with self.subTest(LANG=jezyk):
+                kod, out, tag, _, po = self._wydaj("--bez-zegara", "ąęółżźćń", env_dod={"LANG": jezyk, "LC_ALL": jezyk})
+                self.assertEqual(kod, 2, out)
+                self.assertIn("wymaga powodu", out)
+                self.assertFalse(tag)
+
+
+@unittest.skipUnless(shutil.which("bash"), "potrzebny bash")
+class TestDziennikZegara(unittest.TestCase):
+    """`uruchamianie/zegar/dziennik_zegara.py sprawdz` — kontrola, którą woła `ustaw-wersje.sh` przed ogłoszeniem."""
+
+    NARZ = Path(__file__).resolve().parents[1] / "uruchamianie" / "zegar" / "dziennik_zegara.py"
+    SHA = "83d0cc737bd3b19b9f8beb570154922eb922a329"
+
+    def _sprawdz(self, rekord, sha=None):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "W.md"
+            p.write_text(rekord, encoding="utf-8")
+            r = subprocess.run([sys.executable, "-B", str(self.NARZ), "sprawdz", str(p), "9.9.9", sha or self.SHA],
+                               capture_output=True, text=True)
+            return r.returncode, r.stdout + r.stderr
+
+    def test_zielony_i_pominiety_przechodza(self):
+        for linia in ("- testy-zegar: kod 0 (2026-12-31 01:10 UTC, 83d0cc7, wydaj.sh, ktos)",
+                      "- testy-zegar: POMINIĘTE (2026-12-31 01:10 UTC, 83d0cc7, wydaj.sh --bez-zegara, ktos): powód długi"):
+            with self.subTest(linia=linia[:30]):
+                kod, out = self._sprawdz(f"## 9.9.9\n- commit: {self.SHA}\n{linia}\n")
+                self.assertEqual(kod, 0, out)
+
+    def test_brak_linii_albo_linia_innego_commitu(self):
+        for rekord in (f"## 9.9.9\n- commit: {self.SHA}\n- bramka: ZIELONA\n",
+                       f"## 9.9.9\n- commit: {self.SHA}\n- testy-zegar: kod 0 (2026-12-31, abcdef1, wydaj.sh, x)\n",
+                       f"## 9.9.9\n- commit: {self.SHA}\n- testy-zegar: kod 1 (2026-12-31, 83d0cc7, wydaj.sh, x)\n",
+                       f"## 9.9.8\n- commit: {self.SHA}\n- testy-zegar: kod 0 (2026-12-31, 83d0cc7, wydaj.sh, x)\n"):
+            with self.subTest(rekord=rekord[:60]):
+                kod, out = self._sprawdz(rekord)
+                self.assertEqual(kod, 1, out)
+
+    def test_bez_dziennika(self):
+        r = subprocess.run([sys.executable, "-B", str(self.NARZ), "sprawdz", "", "9.9.9", self.SHA],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("SF_KIT_WYDANIA", r.stdout)
+
+    def test_ustaw_wersje_wola_kontrole_przed_ogloszeniem(self):
+        tresc = (Path(__file__).resolve().parents[1] / "uruchamianie" / "ustaw-wersje.sh").read_text(encoding="utf-8")
+        kontrola = tresc.index("dziennik_zegara.py\" sprawdz")
+        self.assertLess(kontrola, tresc.index("curl -sS -w"), "kontrola zegara przed ogłoszeniem")
+        self.assertIn("nie ogłaszam", tresc[kontrola:kontrola + 300])
 
 
 if __name__ == "__main__":

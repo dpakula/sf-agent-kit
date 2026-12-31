@@ -1,5 +1,8 @@
 #!/bin/bash
 # uruchamianie/wydaj.sh — wydanie SF Agent Kit: sprawdzenie zgody (decyzja w SF) → tag → push `main` + tag.
+# v1.7.0 (31.12.2026) - APro Agents / ireneusz-localhost · zielony zegar też linią w rekordzie wersji (ustaw-wersje.sh
+#   bez niej nie ogłasza); rekord = pierwszy SHA w „- commit:”; dziennik-dowiązanie i prawa pliku zachowane; powód
+#   liczony w znakach (`uruchamianie/zegar/dziennik_zegara.py`). Wydanie wymaga SF_KIT_WYDANIA.
 # v1.6.0 (30.12.2026) - APro Agents / ireneusz-localhost · bomby czasowe: `testy-zegar.sh` z drzewa wydawanego commitu
 #   jako kontrola (kod ≠ 0 = STOP / NIE); pominięcie tylko `--bez-zegara "powód"`, zapisane w dzienniku wydań.
 # v1.5.0 (30.12.2026) - APro Agents / ireneusz-localhost · kontrola mapy opcji (`sf_kit.opcje_wersje --sprawdz`).
@@ -18,6 +21,7 @@
 # --bez-zegara "powód": zegar pominięty jawnie. Powód (co najmniej 15 znaków) trafia linią „- testy-zegar: POMINIĘTE …”
 #   do rekordu `## <wersja>` w dzienniku SF_KIT_WYDANIA (rekord musi wskazywać ten commit) PRZED tagiem; bez dziennika,
 #   bez rekordu albo przy nieudanym zapisie = STOP. Z --sucho: tylko sprawdzenie, dziennik nietknięty.
+# Zielony zegar (1.7.0) też trafia do rekordu: „- testy-zegar: kod 0 (data, sha7, wydaj.sh, kto)” — PRZED tagiem.
 # --sucho: te same kontrole, ale WSZYSTKIE (bez przerwania na pierwszej), bez tagu i bez wypchnięcia; na końcu werdykt
 #   „GOTOWY DO WYDANIA: TAK/NIE”. Kod: 0 = gotowy (z GO), 1 = kontrola nie przeszła, 2/3 = kontrole tak, zgody brak.
 #   Dla kandydata zaraz po bramce: rozjazd widać od razu, a nie dopiero w chwili wydania.
@@ -36,7 +40,8 @@ done
 if [ "$Z_FLAGA" = 1 ]; then
     POWOD_ZEGARA="$(printf '%s' "$BEZ_ZEGARA" | tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//')"
     case "$POWOD_ZEGARA" in -*) POWOD_ZEGARA="" ;; esac      # następna opcja to nie powód
-    if [ "$(printf '%s' "$POWOD_ZEGARA" | wc -m | tr -d ' ')" -lt 15 ]; then
+    # Znaki, nie bajty (`wc -m` bez ustawionego języka liczy bajty — 8 polskich liter przechodziło jako 15).
+    if [ "$(python3 -B "$(dirname "$0")/zegar/dziennik_zegara.py" dlugosc "$POWOD_ZEGARA")" -lt 15 ]; then
         echo "--bez-zegara wymaga powodu (co najmniej 15 znaków), np. --bez-zegara \"commit sprzed testy-zegar.sh, zegar puszczony ręcznie na …\"" >&2
         exit 2
     fi
@@ -96,50 +101,26 @@ echo "$GO"
 [ "$SUCHO" = 1 ] || [ "$KOD" = 0 ] || { echo "STOP: brak zgody na $WERSJA @ ${SHA:0:7} (kod $KOD: 2 = brak zgody, 3 = potrzebne konto z listy uprawnień)"; exit 1; }
 # Bomby czasowe: test zielony dziś, czerwony za kilka dni bez zmiany kodu. `testy-zegar.sh` Z WYDAWANEGO commitu (jego
 # testy i jego lista znanych artefaktów), na świeżym drzewie — wynik nie jest deklaracją z rekordu, tylko biegiem teraz.
+# 1.7.0: wynik (zielony albo jawne pominięcie) trafia linią do rekordu wersji PRZED tagiem; `ustaw-wersje.sh` bez tej
+# linii nie ogłasza — tak ręczny tag ani stara kopia wydaj.sh nie przejdą do ogłoszenia (uwaga bramki b30bb548).
+DZIENNIK_ZEGARA="$KIT_DIR/uruchamianie/zegar/dziennik_zegara.py"
+KTO="${SF_KIT_AGENT:-$(id -un 2>/dev/null || echo nieznany)}"
+zapisz_zegar() {   # $1 = --zielony | --pominiety; przy --sucho tylko „zapisałbym”
+    local tryb=() wynik kod
+    [ "$SUCHO" = 1 ] && tryb=(--sucho)
+    set +e
+    if [ "$1" = --pominiety ]; then
+        wynik="$(python3 -B "$DZIENNIK_ZEGARA" zapisz "${SF_KIT_WYDANIA:-}" "$WERSJA" "$SHA" --pominiety "$KTO" "$POWOD_ZEGARA" ${tryb[@]+"${tryb[@]}"} 2>&1)"; kod=$?
+    else
+        wynik="$(python3 -B "$DZIENNIK_ZEGARA" zapisz "${SF_KIT_WYDANIA:-}" "$WERSJA" "$SHA" --zielony "$KTO" ${tryb[@]+"${tryb[@]}"} 2>&1)"; kod=$?
+    fi
+    set -e
+    echo "$wynik"
+    [ "$kod" = 0 ] && ok "wynik zegara w dzienniku wydań" || stop "wyniku zegara nie zapisałem w dzienniku wydań — bez śladu nie wydaję"
+}
 if [ "$Z_FLAGA" = 1 ]; then
     echo "zegar: POMINIĘTY jawnie (--bez-zegara): $POWOD_ZEGARA"
-    # Zapis do rekordu wydania. Wartości tylko przez env (powód to dowolny tekst), zapis atomowy.
-    set +e
-    ZAPIS="$(DZ="${SF_KIT_WYDANIA:-}" W="$WERSJA" S="$SHA" P="$POWOD_ZEGARA" SUCHE="$SUCHO" \
-             KTO="${SF_KIT_AGENT:-$(id -un 2>/dev/null || echo nieznany)}" python3 -B - <<'PY'
-import datetime, os, sys
-dz, w, sha = os.environ["DZ"], os.environ["W"], os.environ["S"]
-if not dz or not os.path.isfile(dz):
-    print("pominięcie zegara musi trafić do dziennika wydań — podaj SF_KIT_WYDANIA=<plik dziennika>"
-          + (f" (nie ma pliku {dz})" if dz else ""))
-    sys.exit(1)
-linie = open(dz, encoding="utf-8").read().split("\n")
-try:
-    i = linie.index(f"## {w}")
-except ValueError:
-    print(f"w dzienniku {dz} nie ma rekordu ## {w}")
-    sys.exit(1)
-j = i + 1
-while j < len(linie) and not linie[j].startswith("## "):
-    j += 1
-if sha[:7] not in "\n".join(linie[i:j]):
-    print(f"rekord ## {w} w dzienniku nie wskazuje commitu {sha[:7]}")
-    sys.exit(1)
-k = j
-while k > i + 1 and not linie[k - 1].strip():
-    k -= 1
-teraz = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-nowa = f"- testy-zegar: POMINIĘTE ({teraz}, wydaj.sh --bez-zegara, {os.environ['KTO']}): {os.environ['P']}"
-if os.environ["SUCHE"] == "1":
-    print(f"zapisałbym w rekordzie ## {w}: {nowa}")
-    sys.exit(0)
-linie.insert(k, nowa)
-tmp = dz + ".wydaj-tmp"
-with open(tmp, "w", encoding="utf-8") as f:
-    f.write("\n".join(linie))
-os.replace(tmp, dz)
-print(f"dziennik: rekord ## {w} ← {nowa}")
-PY
-)"; ZKOD=$?
-    set -e
-    echo "$ZAPIS"
-    [ "$ZKOD" = 0 ] && ok "pominięcie zegara z powodem w dzienniku wydań" \
-        || stop "pominięcia zegara nie zapisałem w dzienniku wydań — bez śladu nie wydaję"
+    zapisz_zegar --pominiety
 elif [ ! -f "$DRZEWO/uruchamianie/testy-zegar.sh" ]; then
     stop "w ${SHA:0:7} nie ma uruchamianie/testy-zegar.sh (Kit sprzed kroku zegara) — pominięcie tylko jawnie: --bez-zegara \"powód\""
 else
@@ -150,6 +131,7 @@ else
     printf '%s\n' "$ZEG" | sed 's/^/  /'
     if [ "$ZKOD" = 0 ]; then
         echo "zegar: brak bomb czasowych (testy-zegar.sh kod 0)"
+        zapisz_zegar --zielony
     else
         stop "testy-zegar.sh na ${SHA:0:7}: kod $ZKOD (1 = nowa bomba czasowa, 2 = kontrola +0 czerwona albo zestaw nie dobiegł) — kandydat nie wychodzi"
     fi
