@@ -8023,8 +8023,9 @@ def polecenie_strony(args) -> int:
     """
     from . import strony_modul as sm
     akcja = (args.akcja or "").strip().lower() or None
-    if akcja and akcja not in sm.AKCJE and akcja not in sm.ZAPISY and akcja not in sm.USTAWIENIA:
-        print(f"Nieznana akcja „{args.akcja}”. Odczyt: {', '.join(sm.AKCJE)}; zapis: tresc --z, "
+    if (akcja and akcja not in sm.AKCJE and akcja not in sm.ZAPISY and akcja not in sm.USTAWIENIA
+            and akcja != "podglad"):
+        print(f"Nieznana akcja „{args.akcja}”. Odczyt: {', '.join(sm.AKCJE)}, podglad; zapis: tresc --z, "
               f"{', '.join(sm.ZAPISY)}; ustawienia: {', '.join(sm.USTAWIENIA)}.", file=sys.stderr)
         return 2
     # etap C: `analityka` i `nawigacja` z `--z` to zapis, bez `--z` — odczyt (jak `tresc`)
@@ -8038,12 +8039,19 @@ def polecenie_strony(args) -> int:
     if getattr(args, "alt", None) is not None and akcja != "obraz-wgraj":
         print("--alt tylko z akcją obraz-wgraj: sf-kit strony <serwis> obraz-wgraj <plik> --alt \"opis\"", file=sys.stderr)
         return 2
+    if getattr(args, "telefon", False) and akcja != "podglad":
+        print("--telefon tylko z akcją podglad: sf-kit strony <serwis> podglad <podstrona> --telefon", file=sys.stderr)
+        return 2
+    if akcja == "podglad" and not args.cel:
+        print("podglad potrzebuje podstrony: sf-kit strony <serwis> podglad <ścieżka|slug|id> [--telefon] [--do plik.html]",
+              file=sys.stderr)
+        return 2
     if zapis:
         blad = _strony_zle_wejscie_zapisu(akcja, args)
         if blad:
             print(blad, file=sys.stderr)
             return 2
-    elif akcja and sm.AKCJE[akcja][1] and not args.cel:
+    elif akcja and akcja in sm.AKCJE and sm.AKCJE[akcja][1] and not args.cel:
         print(f"Akcja {akcja} potrzebuje podstrony: sf-kit strony <serwis> {akcja} <ścieżka|slug|id>", file=sys.stderr)
         return 2
     if args.statystyki and akcja != "zgody":
@@ -8075,6 +8083,8 @@ def polecenie_strony(args) -> int:
         if not akcja:
             karta = klient.odczyt_serwisu(sid) or s
             return _wynik(karta, sm.linie_karty(karta))
+        if akcja == "podglad":
+            return _strony_podglad(klient, s, args)
         if akcja in ("podstrony", "tresc", "wersje"):
             podstrony = klient.odczyt_serwisu(sid, sm.AKCJE["podstrony"][0]) or []
             if akcja == "podstrony":
@@ -8107,6 +8117,44 @@ def polecenie_strony(args) -> int:
         else:
             print(f"SF odmówił ({blad.kod}): {blad}", file=sys.stderr)
         return 1
+
+
+def _strony_podglad(klient, s: dict, args) -> int:
+    """SF-795: pełny dokument WERSJI ROBOCZEJ podstrony — `POST /sites/{id}/podglad?pelny=1` (`page_id`), ten sam
+    `render_strona` co wydanie. Niczego nie zmienia. Zapis do pliku (`--do` albo `podglad-<serwis>-<strona>.html`);
+    `--telefon` dokłada ramkę 390 × 844 do otwarcia w przeglądarce i polecenie Playwright z tą szerokością.
+    Kody: 0 zapisane, 1 SF odmówił / brak podstrony / SF nie oddał dokumentu, 2 złe wejście."""
+    from . import strony_modul as sm
+    sid, slug = str(s["id"]), s.get("slug")
+    podstrony = klient.odczyt_serwisu(sid, sm.AKCJE["podstrony"][0]) or []
+    p = sm.znajdz_podstrone(podstrony, args.cel)
+    odp = klient.podglad_strony(sid, str(p["id"]))
+    html = odp.get("html") if isinstance(odp, dict) else None
+    if not isinstance(html, str) or not html.strip() or odp.get("pelny") is False:
+        print(f"SF nie oddał pełnego dokumentu podglądu dla {p.get('sciezka') or args.cel} "
+              f"(pelny={odp.get('pelny') if isinstance(odp, dict) else '?'}) — nic nie zapisałem.", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(odp, ensure_ascii=False, indent=2, default=str))
+        return 0
+    plik = Path(args.do).expanduser() if args.do else Path.cwd() / sm.nazwa_pliku_podgladu(slug, p)
+    try:
+        plik.parent.mkdir(parents=True, exist_ok=True)
+        plik.write_text(html, encoding="utf-8")
+        ramka = None
+        if getattr(args, "telefon", False):
+            ramka = plik.with_name(f"{plik.stem}-telefon.html")
+            ramka.write_text(sm.ramka_telefonu(plik.name, tytul=f"{slug} {p.get('sciezka') or ''}"), encoding="utf-8")
+    except OSError as blad:
+        print(f"Nie zapisałem podglądu ({blad}).", file=sys.stderr)
+        return 1
+    print(f"{slug} {p.get('sciezka') or ''}: podgląd wersji roboczej ({odp.get('blokow', '?')} bloków, "
+          f"{round(len(html.encode('utf-8')) / 1024)} KB) → {plik}")
+    print("  Obrazy wskazują trasę podglądu z tokenem ważnym ok. 2 h — po tym czasie pobierz podgląd ponownie.")
+    if ramka:
+        print(f"  Telefon ({sm.SZEROKOSC_TELEFONU} px): otwórz {ramka}")
+        print(f"  Playwright: {sm.polecenie_playwright(plik)}")
+    return 0
 
 
 def _strony_meta(klient, org, slug, sid: str, pid: str, pq: str, p: dict, args) -> int:
@@ -11293,7 +11341,8 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                          "ustawienia (pages:admin, --sprawa): zgody-ui|zgody-teksty|zgody-kategorie|zgody-narzedzia "
                          "--z, zgody-consent-mode <tryb>, analityka --z, nawigacja --z, manifest-import, "
                          "manifest-aktywuj <id>; pola serwisu (pages:admin, --sprawa): pola --ustaw pole=wartość; "
-                         "obrazy (odczyt) | obraz-wgraj <plik> [--alt] (pages:write)")
+                         "obrazy (odczyt) | obraz-wgraj <plik> [--alt] (pages:write); podglad <podstrona> "
+                         "[--telefon] [--do plik.html]: pełny dokument wersji roboczej")
     st.add_argument("cel", nargs="?", default=None, help="podstrona (ścieżka /blog/, slug albo id); przy obraz-wgraj — "
                                                          "plik obrazu; przy przywroc-wydanie "
                                                          "— id wydania; przy publikacje — id wydania (szczegóły: "
@@ -11318,10 +11367,13 @@ def zbuduj_parser() -> argparse.ArgumentParser:
                     help="pola: zmień pole serwisu (powtarzalne), np. --ustaw domena=przyklad.pl --ustaw "
                          "publikacja_base=https://przyklad.pl/ — pola: sf-kit pomoc \"Pola serwisu\"")
     st.add_argument("--alt", default=None, metavar="TEKST", help="obraz-wgraj: opis obrazu (alt, ≤ 300 znaków)")
+    st.add_argument("--telefon", action="store_true",
+                    help="podglad: dołóż ramkę 390 px (<plik>-telefon.html) i polecenie Playwright z tą szerokością")
     st.add_argument("--sucho", action="store_true", help="każdy zapis: pokaż, co by się stało, nic nie zmieniaj")
     st.add_argument("--czekaj-s", dest="czekaj_s", type=int, default=600,
                     help="wydaj: ile sekund czekać na koniec budowy po 504 (domyślnie 600)")
-    st.add_argument("--do", default=None, metavar="PLIK", help="zapisz pełną odpowiedź JSON do pliku")
+    st.add_argument("--do", default=None, metavar="PLIK", help="zapisz pełną odpowiedź JSON do pliku; przy podglad — "
+                                                               "sam dokument HTML")
     st.add_argument("--json", action="store_true")
     st.set_defaults(funkcja=polecenie_strony)
     ps = pod.add_parser("pomiar-stron", aliases=["pomiar"],

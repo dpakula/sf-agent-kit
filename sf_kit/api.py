@@ -1164,6 +1164,12 @@ class Klient:
                                                          f"/przywroc"))
         return odp if isinstance(odp, dict) else {}
 
+    def podglad_strony(self, site_id: str, page_id: str) -> dict:
+        """SF-795: `POST /sites/{id}/podglad?pelny=1` z `page_id` — PEŁNY dokument wersji roboczej (bez zapisu).
+        Odpowiedź `PodgladOut`: `html`, `blokow`, `pelny`."""
+        odp = self._wywolaj("POST", self._sites(site_id, "podglad?pelny=1"), cialo={"page_id": page_id, "pelny": True})
+        return odp if isinstance(odp, dict) else {}
+
     def zapis_ustawien_serwisu(self, site_id: str, metoda: str, pod: str, *, cialo: dict | None = None,
                                zapytanie: dict | None = None) -> dict:
         """Etap C (ADVERTPR-1435): `PUT/POST /sites/{id}/<zgody/*|analityka|nawigacja|manifest/*>` — pages:admin.

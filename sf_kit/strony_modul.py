@@ -1,5 +1,6 @@
 """Moduł Stron w Kicie — `sf-kit strony …`, etap A: odczyt (ADVERTPR-1435, projekt borysa 36af4dc1).
 
+v1.6.0 (31.12.2026) - APro Agents / ireneusz-localhost · SF-795 `podglad`: pełny dokument wersji roboczej, ramka 390 px
 v1.5.0 (31.12.2026) - APro Agents / ireneusz-localhost · SF-792 `pola` (PATCH /sites/{id}: domena, publikacja_base…) i
   SF-793 `obrazy` / `obraz-wgraj` (zasoby serwisu: sygnatura, ≤ 10 MB, id = sha256[:32] jak w SF)
 
@@ -982,3 +983,43 @@ def tresc_sladu_obrazu(*, serwis: dict, org: str, obraz: dict, nowy: bool) -> st
         "- Usunięcie obrazu z biblioteki robi redaktor w panelu SF — dopiero gdy żadna treść (także wersje i ostatnie "
         "wydania) go nie używa.",
     ])
+
+
+# ── SF-795: podgląd wersji roboczej — `POST /sites/{id}/podglad?pelny=1` (`page_id`) ─────────────────────────────────
+#
+# SF składa pełny dokument tym samym `render_strona` co wydanie (bez okna zgód i pomiaru); adresy `/assets/…` idą na
+# trasę podglądu z tokenem ważnym 2 h (`zasoby_recenzji.WAZNOSC_PODGLADU`). SF nie ma trybu „telefon” — szerokość
+# 390 px daje Kit lokalnie: ramka do przeglądarki i polecenie Playwright.
+SZEROKOSC_TELEFONU = 390
+WYSOKOSC_TELEFONU = 844
+
+
+def nazwa_pliku_podgladu(slug, podstrona: dict) -> str:
+    import re
+    sciezka = str(podstrona.get("sciezka") or podstrona.get("slug") or podstrona.get("id") or "strona").strip("/")
+    czesc = re.sub(r"[^A-Za-z0-9_-]+", "-", sciezka).strip("-") or "glowna"
+    return f"podglad-{re.sub(r'[^A-Za-z0-9_-]+', '-', str(slug or 'serwis'))}-{czesc}.html"
+
+
+def ramka_telefonu(nazwa_dokumentu: str, *, tytul: str = "") -> str:
+    """Strona z dokumentem podglądu w ramce 390 × 844 (obok pliku dokumentu — adres względny)."""
+    import html
+    import urllib.parse
+    t = html.escape(f"Podgląd {SZEROKOSC_TELEFONU} px · {tytul}".strip(" ·"))
+    return (
+        "<!DOCTYPE html>\n<html lang=\"pl\"><head><meta charset=\"utf-8\">"
+        f"<title>{t}</title>"
+        "<style>body{margin:0;padding:24px;background:#f2f2f2;font:14px system-ui,sans-serif;color:#333}"
+        "p{margin:0 0 12px}iframe{display:block;background:#fff;border:1px solid #c8c8c8;border-radius:12px}</style>"
+        f"</head><body><p>{t}</p>"
+        f"<iframe src=\"{html.escape(urllib.parse.quote(nazwa_dokumentu))}\" width=\"{SZEROKOSC_TELEFONU}\" "
+        f"height=\"{WYSOKOSC_TELEFONU}\" title=\"{t}\"></iframe></body></html>\n")
+
+
+def polecenie_playwright(plik) -> str:
+    """Zrzut całej strony przy szerokości telefonu — `npx playwright screenshot` (Playwright poza Kitem)."""
+    import shlex
+    from pathlib import Path
+    p = Path(plik).resolve()
+    return (f"npx playwright screenshot --full-page --viewport-size={SZEROKOSC_TELEFONU},{WYSOKOSC_TELEFONU} "
+            f"{shlex.quote(p.as_uri())} {shlex.quote(str(p.with_name(p.stem + f'-{SZEROKOSC_TELEFONU}.png')))}")

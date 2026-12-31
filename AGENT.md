@@ -3082,6 +3082,25 @@ z innego serwisu (tej trasy SF jeszcze nie ma, § 10m).
   (serwis, Organizacja, konfiguracja) i kończy kodem 0, niczego nie zmieniając. `--tak` dopiero po akcepcie.
 - Kody: 0 wykonane albo plan, 1 odmowa albo brak strony, 2 złe argumenty, 3 serwis ma już konfigurację.
 
+#### Podgląd wersji roboczej, także na telefonie (`strony <serwis> podglad`)
+
+Pełny dokument **wersji roboczej** podstrony: układ, `<head>`, arkusz stylów i dane strukturalne. SF składa go tym samym
+silnikiem co wydanie, bez okna zgód i pomiaru. Nic nie zmienia, wystarczy prawo czytania serwisu.
+
+```bash
+sf-kit --org moja-org strony moj-serwis podglad /kontakt/                       # → podglad-moj-serwis-kontakt.html
+sf-kit --org moja-org strony moj-serwis podglad /kontakt/ --do kontakt.html --telefon
+```
+
+- Plik zapisuje się w bieżącym katalogu albo pod `--do`. `--json` wypisuje całą odpowiedź SF (`html`, `blokow`).
+- **`--telefon`** dokłada obok plik `<nazwa>-telefon.html`: dokument w ramce 390 × 844 px do otwarcia w przeglądarce.
+  Kit wypisuje też polecenie Playwright, które robi zrzut całej strony przy szerokości 390 px
+  (`npx playwright screenshot --full-page --viewport-size=390,844 …`). Playwright nie jest częścią Kita.
+- Obrazy w dokumencie wskazują trasę podglądu z tokenem ważnym około 2 godzin. Widać na nich także obraz wgrany po
+  ostatnim wydaniu. Po tym czasie pobierz podgląd jeszcze raz.
+- To podgląd tego, co **wejdzie** do wydania tej podstrony. Strona w sieci zmienia się dopiero po `zatwierdz` i `wydaj`.
+- Kody: 0 zapisane, 1 SF odmówił, brak podstrony albo SF nie oddał dokumentu, 2 złe wejście (np. brak podstrony).
+
 #### Sprawa ze śladem w innej Organizacji niż serwis (`strony … --sprawa`)
 
 `--org` w `strony` wskazuje Organizację **serwisu**. Sprawa, na której Kit zostawia ślad, może być w innej Twojej
