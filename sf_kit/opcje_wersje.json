@@ -613,6 +613,13 @@
     "--wyslij": "0.25.6"
    }
   },
+  "poczta wiadomosc": {
+   "od": "0.25.84",
+   "opcje": {
+    "--json": "0.25.84",
+    "--osadzone": "0.25.84"
+   }
+  },
   "poczta wiadomosci": {
    "od": "0.25.6",
    "opcje": {
@@ -1337,6 +1344,6 @@
    }
   }
  },
- "wersja": "0.25.83",
+ "wersja": "0.25.84",
  "baza": "0.20.2"
 }

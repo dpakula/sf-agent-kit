@@ -8,8 +8,13 @@ Cofnięcie do wcześniejszej wersji (macOS / Linux): `curl -fsSL https://raw.git
 
 <!-- Rekord: „## X.Y.Z” i linie „- pole: wartość” (data, zakres, jak cofnąć). Bez nazw osób, serwerów i wersji niewydanych. -->
 
+## 0.25.84
+- data: dzień tagu v0.25.84
+- zakres: `sf-kit poczta wiadomosc <id>`: jedna wiadomość e-mail — temat, od, do, DW, data, kierunek, stan, sprawa i lista plików z numerami do `poczta zalacznik`, bez treści maila (także w `--json`); temat, nadawca i adresaci z obcego maila w jednej linii, bez znaków sterujących; `poczta zalacznik`: odmowy pobrania po ludzku z kodem i komunikatem serwera (404 brak albo brak dostępu, 409 skrzynka odpięta, 410 pliku nie ma na serwerze poczty, 413 limit Organizacji, 422 plik niewpuszczony przy kontroli typu, 502 serwer poczty); pomoc: kody odmów i przeniesienie pliku na inną sprawę (przepina się całą wiadomość w Poczcie SF)
+- jak cofnąć: do 0.25.83 (`SF_KIT_REF=v0.25.83`)
+
 ## 0.25.83
-- data: dzień tagu v0.25.83
+- data: 2026-12-31
 - zakres: `nastepne` bez `--org` czyta kolejkę we wszystkich Organizacjach, w których klucz ma członkostwo, także bez nadań; w każdej pyta o slug agenta z tego członkostwa; kolejność wspólna dla Organizacji (tryb, priorytet, termin); odmowa 403 przy podjęciu = zadanie pominięte z powodem, Kit bierze następne (bez innych: `powod: bez_nadan`); nieodczytana kolejka to nie „Kolejka pusta” (`powod: nie_odczytano` z nazwą Organizacji); Strony: zmiana serwisu z `--sprawa` wymaga prawa do śladu na sprawie (`tickets:comment` i `context:read` w Organizacji sprawy), inaczej odmowa przed zmianą, bez wyjątku dla roli; brak serwisu w Organizacji = komunikat, gdzie szukano, z podpowiedzią `--org`; pomoc i wydruk `podglad`: plik z tokenem podglądu nie do przekazywania dalej (2 h); `nastepne` i demon zadań: najpierw instant-urgent z całej kolejki, potem zadania ze spraw toru agenta, potem reszta — tor z floty SF (fotel na statku z torem, wszystkie Organizacje) albo z ustawienia `tory`; bez toru jedna linia ostrzeżenia, `--sucho` podaje tor i źródło
 - jak cofnąć: do 0.25.82 (`SF_KIT_REF=v0.25.82`)
 
