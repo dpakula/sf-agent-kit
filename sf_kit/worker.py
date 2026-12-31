@@ -44,6 +44,7 @@ from . import skrzynka as mod_skrzynka
 from .puls_sf import PulsSF
 from .telemetria import Telemetria
 from . import rotacja as mod_rotacja
+from . import statki_floty as mod_statki_floty
 from . import tozsamosc as mod_tozsamosc
 from . import usluga
 from . import wyniki
@@ -771,9 +772,11 @@ def przebieg(klient: Klient, konf: Konfiguracja, *, plik_stanu=None,
         return 0
     stan = StanProb(plik_stanu)
     gotowe = [z for z in wynik.zadania if stan.gotowe(z, teraz=teraz)]
-    # ADVERTPR-1790 (tymczasowo, jak `nastepne`): zadania ze spraw toru agenta (ustawienie `tory`) najpierw. Bez tego
-    # demon brał pierwsze gotowe z całej kolejki, a `nastepne` tego samego agenta — zadanie z toru (dwie definicje).
-    gotowe = kolejka.najpierw_tory(gotowe, getattr(konf, "tory", "") or "")
+    # ADVERTPR-1790 (jak `nastepne`, jedna definicja): instant-urgent → tor agenta → reszta. Tor z floty SF albo
+    # z ustawienia `tory` (`statki_floty.tory_agenta`, pamięć 5 min — demon nie pyta SF o flotę co takt).
+    tory_, _ = mod_statki_floty.tory_agenta([(getattr(klient, "organizacja", "") or "", klient)], konf.slug,
+                                            getattr(konf, "tory", "") or "", pamiec=True)
+    gotowe = kolejka.najpierw_tory(gotowe, tory_)
     if not gotowe:
         puls_sf.melduj("bezczynny", przyczyna="zadania odłożone do ponowienia")
         return 0

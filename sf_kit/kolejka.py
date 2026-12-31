@@ -116,9 +116,10 @@ def uloz(zadania: Iterable[dict], priorytet_sprawy: Callable[[dict], str | None]
 
 
 def najpierw_tory(zadania: list[dict], tory: str | None) -> list[dict]:
-    """ADVERTPR-1790 (tymczasowo, do floty z torem statku): zadania ze spraw toru agenta na czoło, reszta za nimi —
-    obie grupy w kolejności, którą już ustaliło `uloz` (priorytet, termin, sprawa, data). Tor = ustawienie `tory`:
-    numery spraw (`ADVERTPR-1601`, porównanie z `ticket_ref` bez wielkości liter) albo uuid (`ticket_id`)."""
+    """ADVERTPR-1790: instant-urgent zawsze pierwsze, potem zadania ze spraw toru agenta, potem reszta — każda grupa
+    w kolejności, którą już ustaliło `uloz` (tryb, priorytet, termin, sprawa, data). Tor = numery spraw
+    (`ADVERTPR-1601`, porównanie z `ticket_ref` bez wielkości liter) albo uuid (`ticket_id`), po przecinku, średniku
+    albo odstępie — z floty SF (`statki_floty.tory_agenta`) albo z ustawienia `tory`. Bez toru = kolejność bez zmian."""
     klucze = {t.lower() for t in re.split(r"[,;\s]+", tory or "") if t}
     if not klucze:
         return list(zadania)
@@ -127,7 +128,37 @@ def najpierw_tory(zadania: list[dict], tory: str | None) -> list[dict]:
         return (str(z.get("ticket_ref") or "").strip().lower() in klucze
                 or str(z.get("ticket_id") or "").strip().lower() in klucze)
 
-    return [z for z in zadania if _w_torze(z)] + [z for z in zadania if not _w_torze(z)]
+    natychmiast = [z for z in zadania if tryb_zadania(z) == "instant"]          # instant-urgent: przed torem
+    reszta = [z for z in zadania if tryb_zadania(z) != "instant"]
+    return natychmiast + [z for z in reszta if _w_torze(z)] + [z for z in reszta if not _w_torze(z)]
+
+
+#: Fotel, na którym agent „siedzi” (jak `statki_floty._STANY_ZAJETE`): zapięty albo zarezerwowany.
+STANY_FOTELA_TORU = ("zapiety", "zarezerwowany")
+
+
+def tory_ze_statkow(statki, slug: str) -> list[str]:
+    """Sprawy torów (uuid `tor.sprawa_id`) statków, na których `slug` zajmuje fotel. Kolejność: priorytet statku
+    (niższy = ważniejszy, brak na końcu), potem znak. Statek bez toru albo bez sprawy toru — pomijany."""
+    if isinstance(statki, dict):
+        statki = statki.get("items") or statki.get("statki") or []
+    wynik: list[tuple] = []
+    for st in statki or []:
+        if not isinstance(st, dict):
+            continue
+        tor = st.get("tor") if isinstance(st.get("tor"), dict) else {}
+        sprawa = str(tor.get("sprawa_id") or "").strip()
+        if not sprawa or not slug:
+            continue
+        if any(isinstance(f, dict) and f.get("agent") == slug and f.get("stan") in STANY_FOTELA_TORU
+               for f in st.get("fotele") or []):
+            prio = st.get("priorytet")
+            wynik.append((prio if isinstance(prio, int) else 99, str(st.get("znak") or ""), sprawa))
+    widziane: list[str] = []
+    for _, _, s in sorted(wynik):
+        if s not in widziane:
+            widziane.append(s)
+    return widziane
 
 
 # ── tryb ─────────────────────────────────────────────────────────────────────────────────────────────

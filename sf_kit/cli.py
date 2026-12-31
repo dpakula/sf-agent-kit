@@ -2573,8 +2573,14 @@ def polecenie_nastepne(args) -> int:
         return sprawy.get(tid)
 
     ulozone = kolejka.uloz(kandydaci, _priorytet_sprawy)
-    # ADVERTPR-1790 (tymczasowo): najpierw tor agenta z ustawienia `tory` — do czasu floty z torem statku na PROD.
-    ulozone = kolejka.najpierw_tory(ulozone, getattr(konf, "tory", "") or "")
+    # ADVERTPR-1790: instant-urgent → tor agenta → reszta. Tor z floty SF (fotel agenta na statku z torem), a dopóki
+    # na PROD jej nie ma — z ustawienia `tory`. Bez toru: kolejność jak dotąd i jedna linia ostrzeżenia.
+    tory_, zrodlo_toru = statki_floty.tory_agenta([(o, klient.w_organizacji(o.uuid)) for o in organizacje],
+                                                  konf.slug, getattr(konf, "tory", "") or "")
+    if not tory_:
+        print("  UWAGA: brak toru — biorę z całej kolejki (tor: fotel na statku we flocie SF albo "
+              "`sf-kit ustawienia tory \"ABC-1601\"`)", file=sys.stderr)
+    ulozone = kolejka.najpierw_tory(ulozone, tory_)
     tp = kolejka.tempo(konf.slug, konf.tempo_katalog)
     dozwolone = [z for z in ulozone if kolejka.wolno_brac(z, tp)]
     if not dozwolone:
@@ -2606,7 +2612,8 @@ def polecenie_nastepne(args) -> int:
         return wynik_
 
     if getattr(args, "sucho", False):
-        print(f"Na sucho — wziąłbym (z {len(ulozone)} w kolejce, tryb {tr.tryb}):")
+        print(f"Na sucho — wziąłbym (z {len(ulozone)} w kolejce, tryb {tr.tryb}"
+              f"{f'; tor: {tory_} — {zrodlo_toru}' if tory_ else '; bez toru'}):")
         for z in _bez_notki(dozwolone, 5):
             print(f"  [{kolejka.tryb_zadania(z)}/{z.get('priority') or '—'}] {z.get('external_id')} · {z['_org'].slug} · termin "
                   f"{z.get('deadline') or '—'} · {z.get('title')}")

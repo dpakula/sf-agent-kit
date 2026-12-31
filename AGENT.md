@@ -123,10 +123,15 @@ sf-kit nastepne --po-end-task     # to samo, ale TYLKO w trybie kolejka (hak po 
   - termin (wcześniejszy pierwszy, bez terminu na końcu);
   - priorytet sprawy-matki (tylko przy remisie na czele);
   - data zlecenia.
-- **Tor agenta (tymczasowo, wydanie po 0.25.78):** `sf-kit ustawienia tory "ABC-1601, ABC-1420"` (numery spraw albo
-  uuid, po przecinku). Wtedy `nastepne` i demon zadań (`worker`) biorą najpierw zadania z tych spraw, a dopiero potem
-  resztę, w obu grupach w kolejności wyżej. Zadanie toru o niższym priorytecie wyprzedza zadanie spoza toru. Pusty = zwykła kolejka.
-  Ustawienie zniknie, gdy tor będzie przychodził ze statku floty.
+- **Tor agenta (od wydania po 0.25.83):** `nastepne` i demon zadań (`worker`) biorą najpierw zadania instant-urgent
+  (z całej kolejki), potem zadania ze spraw swojego toru, a dopiero potem resztę, w każdej grupie w kolejności wyżej.
+  Zadanie toru o niższym priorytecie wyprzedza zadanie spoza toru, ale nie instant-urgent.
+  - Skąd tor: najpierw flota w SF (sprawy torów statków, na których masz fotel zapięty albo zarezerwowany); gdy SF
+    nie ma floty albo nie siedzisz na statku z torem, ustawienie `sf-kit ustawienia tory "ABC-1601, ABC-1420"`
+    (numery spraw albo uuid, po przecinku). Błąd odczytu floty nie zatrzymuje brania: wtedy liczy się ustawienie.
+  - Bez toru: zwykła kolejka i jedna linia `UWAGA: brak toru — biorę z całej kolejki …`. `nastepne --sucho` podaje
+    tor i jego źródło.
+  - Demon pyta flotę najwyżej co 5 minut; zmianę ustawienia `tory` widzi od razu.
 - **Bramka startu (0.24.2):** Kit NIE bierze zadania, które czeka na start, i mówi, które pominął i dlaczego.
   - Bierze tylko `queued`; `on_hold` i każdy inny status odpada (to jest pole kanoniczne SF).
   - Bramka zapisana w zadaniu (do czasu pola w SF): identyfikator zaczyna się od `czeka-na-start-`, tytuł od `[czeka na start]`, albo jedna z 5 pierwszych niepustych linii treści ZACZYNA SIĘ od „CZEKA NA START” (także pogrubione albo pod nagłówkiem).

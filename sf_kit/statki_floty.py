@@ -49,6 +49,53 @@ def zglos(klienci) -> tuple[dict, object] | None:
     return None
 
 
+#: ADVERTPR-1790: ile sekund worker trzyma odpowiedź „jaki mam tor” (jedno `GET /flota/statki` na kilka taktów).
+PAMIEC_TORU_S = 300
+_pamiec_toru: dict[str, tuple[float, tuple[str, str] | None]] = {}
+
+
+def _tory_z_floty(klienci, slug: str) -> tuple[str, str] | None:
+    """`(tory, źródło)` z `GET /flota/statki` albo None (floty nie ma, błąd, agent bez fotela na statku z torem)."""
+    from . import kolejka
+    for org, kl in klienci:
+        statki_ = getattr(kl, "flota_statki", None)
+        if statki_ is None:
+            continue
+        try:
+            sprawy = kolejka.tory_ze_statkow(statki_(), slug)
+        except BladAPI as blad:
+            if blad.kod in (404, 503):
+                continue
+            return None
+        except Exception:                         # noqa: BLE001 — tor to podpowiedź kolejności, nie bramka
+            return None
+        return (", ".join(sprawy), f"flota SF ({getattr(org, 'slug', org)})") if sprawy else None
+    return None
+
+
+def tory_agenta(klienci, slug: str, ustawienie: str = "", *, pamiec: bool = False) -> tuple[str, str]:
+    """Tor agenta dla `nastepne` i workera (ADVERTPR-1790): `(tory, źródło)`; `("", "")` = brak toru.
+
+    Kolejność źródeł (oba Kit już czyta, nowego nie ma):
+      1. flota w SF — `GET /flota/statki`: sprawy torów statków, na których agent zajmuje fotel (pierwsza Organizacja,
+         która odpowie; 404/503 = floty tam nie ma, następna);
+      2. ustawienie `tory` (tymczasowe, dopóki na PROD nie ma floty z torem statku).
+    Odczyt floty nie zatrzymuje brania: każdy błąd = przejście do ustawienia (fail-open). `pamiec=True` (worker):
+    odpowiedź FLOTY trzymana `PAMIEC_TORU_S` sekund na slug (demon nie pyta SF co takt); ustawienie czytane zawsze."""
+    import time
+    zapis = _pamiec_toru.get(slug) if pamiec else None
+    if zapis and time.monotonic() - zapis[0] < PAMIEC_TORU_S:
+        z_floty = zapis[1]
+    else:
+        z_floty = _tory_z_floty(klienci, slug)
+        if pamiec:
+            _pamiec_toru[slug] = (time.monotonic(), z_floty)
+    if z_floty:
+        return z_floty
+    reczne = (ustawienie or "").strip()
+    return (reczne, "ustawienie tory") if reczne.strip(" ,;") else ("", "")
+
+
 def linia_statku(st: dict) -> str:
     l = st.get("liczniki") or {}
     biez = st.get("zadanie_biezace") or {}
