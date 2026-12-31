@@ -1159,7 +1159,7 @@ zmieniono, podjeto, zakonczono, wersja` (z `--pelne` rekord SF z treścią). Kit
 `liczby` dotyczą całej sprawy, filtry tylko listy `zadania`. Kod 3 i `kompletne: false` = zadania zmieniały się w trakcie
 czytania, ponów. `zlec --json` oddaje `{ok, task_id, external_id, …, doreczone, uwagi[]}`: `uwagi` niepuste przy kodzie 0
 znaczą, że zadanie JEST, a nie wyszedł dodatek (tag, doręczenie) — nie ponawiaj `zlec`.
-Ta sama lista jest pod `sf-kit sprawa <sprawa> --zadania` (od wydania po 0.25.85). `zlec` sam ostrzega przed dublem:
+Ta sama lista jest pod `sf-kit sprawa <sprawa> --zadania` (od 0.25.86). `zlec` sam ostrzega przed dublem:
 gdy na sprawie jest już otwarte zadanie tego samego wykonawcy o tym samym tytule, wypisuje `UWAGA (dubel?)` z id
 i podpowiedzią `zadania <sprawa>`, ale zadanie zakłada (decydujesz Ty). Błąd odczytu listy niczego nie zatrzymuje.
 
@@ -2387,7 +2387,7 @@ początku treści są numer i link sprawy; gdy z nimi treść przekroczy limit S
 `--bez-wpisu` samym „… (skrócone)”. Blok nie kotwiczy na sprawie innej Organizacji, a wpis wewnętrzny zostaje
 na sprawie u klienta i mówi, dokąd alert poszedł. Wynik mówi to wprost: `UWAGA Organizacja X nie ma adresatów
 eskalacji — wysłane do adresatów advertpro-co (N bloków w ich Konsoli)` na stderr, w `--json` pole
-`organizacja_zapasowa`. Kod wyjścia 0. Od wydania po 0.25.85 to samo zdanie, z poleceniem sprawdzenia
+`organizacja_zapasowa`. Kod wyjścia 0. Od 0.25.86 to samo zdanie, z poleceniem sprawdzenia
 (`sf-kit --org X alert-ustawienia`) i naprawy na stałe (`… alert-ustawienia --adresaci <e-mail>`, właściciel albo
 administrator X), trafia do wpisu na sprawie alertu („Gdzie poszedł alert:”) i do `--json` (`podpowiedz`), żeby
 koordynator floty widział je bez terminala agenta.
