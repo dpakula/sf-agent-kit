@@ -4,7 +4,7 @@ dla koordynatora przy obietnicy człowieka).
 CO ROBI
 ═══════
 Po KAŻDYM udanym wyjściu do kontrahenta (wpis/odpowiedź `external`/`public`, wpis z plikami, raport publiczny) Kit
-przepuszcza treść przez wykrywacz henryka (reguły v14, `wykrywacz_v14.py`, bez sieci) i:
+przepuszcza treść przez wykrywacz henryka (reguły v16.1, `wykrywacz_v161.py`, bez sieci; do 1.6.x v14) i:
 - obietnica NASZA z terminem → zadanie-bramka na tej samej sprawie: tytuł „Obietnica do DD.MM HH:MM: …”, `deadline` =
   termin, kategoria `obietnica`, priorytet `high`, wykonawca = agent wołający (Q4); w treści znacznik idempotencji
   `<!-- sf-kit:obietnica <id> -->`, id = uuid5(SPRAWA + znormalizowane zdanie + termin) — ponowiony wpis (nowy numer
@@ -31,19 +31,22 @@ Hak działa W TLE (`api.Klient`): numer wpisu wypisuje się od razu, przy wyjśc
 
 E2 „OSTRZEGANIE” (1.4.0, Kit 0.25.59; progi: wpis 9df72de7 na sprawie toru)
 ════════════════════════════════════════════════════════════════════════
-- tryb `ostrzegaj` (domyślny dla floty): PRZED wysłaniem do kontrahenta analiza treści; obietnica bez terminu →
+- tryb `ostrzegaj` (do 1.6.x domyślny dla floty; od 1.7.0 tylko jawnie): PRZED wysłaniem do kontrahenta analiza treści; obietnica bez terminu →
   ostrzeżenie na stderr i wiersz `etap: ostrzezenie` w śladzie. Wiadomość WYCHODZI (blokada = osobna decyzja).
   Po wysłaniu jak w cieniu (zadania-bramki, ślad).
 - `--bez-obietnicy` (wpis/odpowiedz/raport): wołający mówi „to fałszywy alarm” → wiersze `etap: oznaczone_falszywe`
   dla każdego wykrycia, bez ostrzeżenia i bez zadań-bramek. Miara do decyzji o blokadzie.
 - wymienne reguły: `bramka_reguly` w config.json albo env `SF_KIT_BRAMKA_REGULY` = ścieżka do pliku wykrywacza
   z funkcjami `wykryj` i `terminy` (interfejs v14); wersja z `WERSJA_REGUL`/`WERSJA` modułu albo nazwy pliku idzie
-  do śladu. Puste / `v14` = wbudowane v14. Błąd wczytania = wbudowane v14 + ostrzeżenie (fail-open).
+  do śladu. Puste = wbudowane (od 1.7.0 v16.1), `v14` = poprzednie wbudowane. Błąd wczytania = wbudowane + ostrzeżenie
+  (fail-open).
 
 - 1.5.0: `poczta … --wyslij` i `wpis-widocznosc … external` przechodzą przez bramkę (treść szkicu / wpisu czytana przed
   operacją); `--obietnica-do DATA` nadaje termin obietnicom bez terminu (a gdy reguły nic nie znalazły — pierwszemu
   zdaniu wiadomości), więc powstaje zadanie-bramka z tą datą.
 
+@version 1.7.0 (02.01.2027, decyzja koordynatora 27.12 — ADVERTPR-1775: wbudowane reguły v16.1+k1 zamiast v14+k1 (v14 do
+  porównania: `bramka_reguly: v14`); domyślny tryb floty `cien` zamiast `ostrzegaj`)
 @version 1.6.3 (27.12.2026, Kit 0.25.67 — regresja 0.25.66: „hasło to/jest/brzmi X”, „hasłem X” zawsze ukryte; watcher 95685904)
 @version 1.6.2 (27.12.2026, Kit 0.25.66 — maskowanie bez dwukropka: „PIN to X”, „Hasło X”; watcher c6113b36)
 @version 1.6.1 (27.12.2026, Kit 0.25.63 — maskowane tylko pola z treścią, UUID nietknięte, polskie odmiany hasła; watcher 14959bb9)
@@ -70,13 +73,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import wykrywacz_v14 as wykrywacz
-from . import wykrywacz_v14 as _WBUDOWANY
+from . import wykrywacz_v161 as wykrywacz
+from . import wykrywacz_v161 as _WBUDOWANY
+from . import wykrywacz_v14 as _V14
 
 STREFA = ZoneInfo("Europe/Warsaw")
-#: 0.25.64: „+k1” = kopia v14 z poprawką Kita (czas przeszły nie daje sygnału 1. osoby; ADVERTPR-1775, dla henryka)
-WERSJA_REGUL = "henryk-v14+k1"
+#: 1.7.0: wbudowane = v16.1 henryka (decyzja koordynatora 27.12, ADVERTPR-1775) z łatką k1 Kita; v14 zostaje do porównania
+#: i cofnięcia (`bramka_reguly: v14`). „+k1” = czas przeszły nie daje sygnału 1. osoby (Kit 0.25.64).
+WERSJA_REGUL = _WBUDOWANY.WERSJA_REGUL                       # „henryk-v16.1+k1”
 WBUDOWANE_REGULY = WERSJA_REGUL
+REGULY_V14 = "henryk-v14+k1"
 GODZINA_DOMYSLNA = "16:00"                                  # Q3 (Agata 26.12)
 NAMESPACE = uuid.UUID("6f1c2d9e-7b1a-4c55-9a0e-1775b2a3c4d5")
 ZNACZNIK = "<!-- sf-kit:obietnica {} -->"
@@ -110,22 +116,29 @@ class Obietnica:
 
 
 def tryb(konf=None) -> str:
-    """Env `SF_KIT_BRAMKA` > `bramka_tryb` z config.json > profil (flota: `ostrzegaj`, inni — np. asystent klienta:
-    `wylaczona`). Nieznana wartość = jak puste pole."""
+    """Env `SF_KIT_BRAMKA` > `bramka_tryb` z config.json > profil (flota: `cien`, inni — np. asystent klienta:
+    `wylaczona`). Nieznana wartość = jak puste pole.
+
+    1.7.0 (decyzja koordynatora 27.12, ADVERTPR-1775): domyślny tryb floty to CIEŃ — ślad i zadania-bramki po wysłaniu, bez
+    ostrzeżeń przed wysłaniem, dopóki pomiar cienia na v16.1 nie da podstaw do ostrzegania. `ostrzegaj` zostaje do
+    włączenia jawnie (`bramka_tryb` albo `SF_KIT_BRAMKA`)."""
     t = (os.environ.get("SF_KIT_BRAMKA") or getattr(konf, "bramka_tryb", "") or "").strip().lower()
     if t in TRYBY:
         return t
-    return "ostrzegaj" if (getattr(konf, "profil", "") or "worker") in PROFILE_FLOTY else "wylaczona"
+    return "cien" if (getattr(konf, "profil", "") or "worker") in PROFILE_FLOTY else "wylaczona"
 
 
 def wczytaj_reguly(zrodlo: str | None):
-    """(moduł wykrywacza, wersja). Puste / `v14` / `wbudowane` → wbudowane v14. Inaczej ścieżka do pliku `.py` z funkcjami
+    """(moduł wykrywacza, wersja). Puste / `wbudowane` / `v16.1` → wbudowane v16.1; `v14` → poprzednie wbudowane (do porównania
+    i cofnięcia). Inaczej ścieżka do pliku `.py` z funkcjami
     `wykryj(tekst, data_wpisu, autor_zewnetrzny=..., tryb=...)` i `terminy(tekst, wpis_utc)` (interfejs v14). Każdy błąd
-    (brak pliku, wyjątek przy imporcie, brak funkcji) = wbudowane v14 i ostrzeżenie — bramka nigdy nie psuje polecenia.
+    (brak pliku, wyjątek przy imporcie, brak funkcji) = wbudowane v16.1 i ostrzeżenie — bramka nigdy nie psuje polecenia.
     Plik wskazuje właściciel konfiguracji (jak każdy program, który sam uruchamia)."""
     z = (zrodlo or "").strip()
-    if z.lower() in ("", "v14", "wbudowane", "henryk-v14", WBUDOWANE_REGULY):
+    if z.lower() in ("", "wbudowane", "v16.1", "henryk-v16.1", WBUDOWANE_REGULY.lower()):
         return _WBUDOWANY, WBUDOWANE_REGULY
+    if z.lower() in ("v14", "henryk-v14", REGULY_V14.lower()):
+        return _V14, REGULY_V14
     try:
         import importlib.util
         sciezka = Path(z).expanduser()
@@ -190,7 +203,7 @@ def _termin_iso(surowy: str | None) -> tuple[str | None, str | None]:
 
 
 def analizuj(tekst: str, *, teraz: datetime | None = None, sprawa: str = "") -> list[Obietnica]:
-    """Obietnice NASZE w tekście (reguły v14). Id = `identyfikator(sprawa, zdanie, termin)`."""
+    """Obietnice NASZE w tekście (reguły wbudowane albo z `bramka_reguly`). Id = `identyfikator(sprawa, zdanie, termin)`."""
     teraz = teraz or datetime.now(timezone.utc)
     wynik = wykrywacz.wykryj(_bez_cytatow(tekst), teraz.isoformat(), autor_zewnetrzny=False, tryb="reguly")
     obietnice = []
@@ -336,9 +349,15 @@ class Bramka:
         `api.Klient` łapie wszystko."""
         if not tresc:
             return []
+        # 1.7.0 (decyzja Damiana 01.01 23:5x, ADVERTPR-1775): KAŻDE wyjście do kontrahenta zostawia wiersz `etap: wyjscie`
+        # — bez treści (rodzaj, sprawa, id wpisu, liczba wykryć). Raport dzienny liczy z niego „wpisy do kontrahentów”,
+        # a cotygodniowa ocena losuje próbkę wpisów po id (także tych, w których bramka nic nie wykryła).
+        wyjscie = {"etap": "wyjscie", "rodzaj": rodzaj, "sprawa": ticket_id, "zrodlo_id": zrodlo_id}
         if OPCJE.get("bez_obietnicy"):
+            zapisz_slad({**wyjscie, "obietnic": None, "oznaczone_falszywe": True}, plik=self.plik_sladu)
             return []                                           # 1.4.0: oznaczone w `przed_wyjsciem`, bez zadań
         obietnice = z_flagi(analizuj(tresc, sprawa=ticket_id), tresc, ticket_id)
+        zapisz_slad({**wyjscie, "obietnic": len(obietnice)}, plik=self.plik_sladu)
         wyniki = []
         na_rzecz = getattr(klient, "na_rzecz", None)
         flota = None

@@ -2,10 +2,11 @@
 
 Decyzja progów (wpis 9df72de7 na sprawie toru): blokada obietnicy bez terminu nie przechodzi progu fałszywych < 5 %,
 więc E2 ostrzega i niczego nie zatrzymuje. Te testy pilnują, że:
-1. flota domyślnie `ostrzegaj`, asystent klienta `wylaczona`;
+1. flota domyślnie `cien` (od 0.25.90; do 0.25.89 `ostrzegaj`), asystent klienta `wylaczona`;
 2. ostrzeżenie pada PRZED wysłaniem i tylko dla obietnicy bez terminu; wiadomość wychodzi zawsze;
 3. `--bez-obietnicy` zapisuje fałszywe alarmy w śladzie i nie zakłada zadań-bramek;
-4. reguły wczytuje się z pliku (interfejs `wykryj` + `terminy`), błąd = wbudowane v14.
+4. reguły wczytuje się z pliku (interfejs `wykryj` + `terminy`), błąd = wbudowane (od 0.25.90 v16.1).
+Mechanizm E2 sprawdzamy na v14 (zdanie bez terminu v14 uznaje za obietnicę, v16.1 z definicji nie).
 """
 import io
 import json
@@ -41,6 +42,7 @@ class Baza(unittest.TestCase):
         bramka.OPCJE["bez_obietnicy"] = False
         self.zegar = mock.patch.object(bramka, "analizuj", wraps=lambda t, **kw: ORYG(t, teraz=TERAZ, **kw))
         self.zegar.start()
+        bramka.ustaw_reguly(SimpleNamespace(bramka_reguly="v14"))
 
     def tearDown(self):
         self.zegar.stop()
@@ -56,10 +58,11 @@ ORYG = bramka.analizuj
 
 
 class TestTryb(unittest.TestCase):
-    def test_domyslnie_flota_ostrzega_asystent_wylaczony(self):
+    def test_domyslnie_flota_cien_asystent_wylaczony(self):
         with mock.patch.dict(os.environ, {"SF_KIT_BRAMKA": ""}):
-            self.assertEqual(bramka.tryb(SimpleNamespace(profil="worker", bramka_tryb="")), "ostrzegaj")
-            self.assertEqual(bramka.tryb(SimpleNamespace(profil="koordynator", bramka_tryb="")), "ostrzegaj")
+            self.assertEqual(bramka.tryb(SimpleNamespace(profil="worker", bramka_tryb="")), "cien")
+            self.assertEqual(bramka.tryb(SimpleNamespace(profil="koordynator", bramka_tryb="")), "cien")
+            self.assertEqual(bramka.tryb(SimpleNamespace(profil="worker", bramka_tryb="ostrzegaj")), "ostrzegaj")
             self.assertEqual(bramka.tryb(SimpleNamespace(profil="asystent", bramka_tryb="")), "wylaczona")
             self.assertEqual(bramka.tryb(SimpleNamespace(profil="worker", bramka_tryb="cien")), "cien")
         with mock.patch.dict(os.environ, {"SF_KIT_BRAMKA": "cien"}):
@@ -69,7 +72,7 @@ class TestTryb(unittest.TestCase):
         with mock.patch.dict(os.environ, {"SF_KIT_BRAMKA": "", "SF_KIT_BRAMKA_REGULY": ""}):
             b = bramka.z_ustawien(SimpleNamespace(profil="worker", bramka_tryb="", koordynator_skrzynka="",
                                                   bramka_organizacje="", bramka_reguly=""))
-            self.assertEqual(b.tryb, "ostrzegaj")
+            self.assertEqual(b.tryb, "cien")
 
 
 class TestPrzedWyjsciem(Baza):
@@ -154,9 +157,12 @@ class TestWymienneReguly(unittest.TestCase):
         return str(p)
 
     def test_wbudowane(self):
-        for z in ("", None, "v14", "wbudowane"):
+        self.assertEqual(bramka.WBUDOWANE_REGULY, "henryk-v16.1+k1")
+        for z in ("", None, "v16.1", "wbudowane", "henryk-v16.1+k1"):
             modul, wersja = bramka.wczytaj_reguly(z)
             self.assertEqual(wersja, bramka.WBUDOWANE_REGULY)
+        for z in ("v14", "henryk-v14", "henryk-v14+k1"):
+            self.assertEqual(bramka.wczytaj_reguly(z)[1], "henryk-v14+k1")
 
     def test_plik_z_interfejsem_wersja_do_sladu(self):
         with tempfile.TemporaryDirectory() as d:

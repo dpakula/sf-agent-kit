@@ -57,10 +57,10 @@ LOKALNE = {
             "liczy się, gdy SF nie podaje toru z floty (fotel na statku); pusty = brak toru",
     "alert_org_zapasowa": "Organizacja (slug), do której adresatów eskalacji `sf-kit alert` ponawia alert, gdy Organizacja "
                           "sprawy nie ma adresatów eskalacji; pusty = advertpro-co (ADVERTPR-1601)",
-    "bramka_tryb": "bramka obietnic: ostrzegaj | cien | wylaczona; pusty = zależnie od profilu (flota ostrzega, asystent wyłączony); env SF_KIT_BRAMKA wygrywa (0.25.61; też `bramka.tryb`)",
+    "bramka_tryb": "bramka obietnic: ostrzegaj | cien | wylaczona; pusty = zależnie od profilu (flota: cień od 0.25.90, asystent wyłączony); env SF_KIT_BRAMKA wygrywa (0.25.61; też `bramka.tryb`)",
     "martwe_wiek_dni": "zadanie starsze niż tyle dni przy sprawie bez ruchu = martwe, `nastepne` go nie bierze; domyślnie 30 (SF-771)",
     "martwe_cisza_dni": "„bez ruchu” = brak wpisu na sprawie od tylu dni; domyślnie 14 (SF-771)",
-    "bramka_reguly": "plik reguł wykrywacza obietnic (.py z `wykryj` i `terminy`); pusty = wbudowane v14; env SF_KIT_BRAMKA_REGULY wygrywa (0.25.61; też `bramka.reguly`)",
+    "bramka_reguly": "plik reguł wykrywacza obietnic (.py z `wykryj` i `terminy`); pusty = wbudowane (od 0.25.90 v16.1), `v14` = poprzednie; env SF_KIT_BRAMKA_REGULY wygrywa (0.25.61; też `bramka.reguly`)",
 }
 #: Zapis z kropką (jak `powiadomienia.poziom`) dla kluczy lokalnych, które są polami konfiguracji z podkreśleniem.
 ALIASY = {"dziennik.hak": "dziennik_hak", "dziennik.czytnik": "dziennik_czytnik", "bramka.tryb": "bramka_tryb",

@@ -3990,12 +3990,16 @@ sf-kit --org moja-org czlonek x@firma.pl --dodaj --rola admin --sucho           
   z kontem dostaje członkostwo w kolejnej Organizacji przez `czlonek --dodaj`, sprawdź potem nadania:
   `sf-kit --org <org> nadaj <uuid z czlonek> --pokaz` — agent bez nadań nie pisze w Organizacji.
 
-### 10p. Bramka wyjścia: obietnice i terminy (E1 „cień” 0.25.46, E2 „ostrzeganie” 0.25.59, poczta 0.25.60)
+### 10p. Bramka wyjścia: obietnice i terminy (E1 „cień” 0.25.46, E2 „ostrzeganie” 0.25.59, poczta 0.25.60, reguły v16.1 0.25.90)
 
 Decyzje 26.12: Q1 TAK, termin bez godziny = 16:00 (Q3), zadanie-bramka dla agenta wołającego, a przy
 obietnicy człowieka kopia dla koordynatora (Q4). **Bramka niczego nie blokuje** (E1 i E2).
 
-**E2 „ostrzeganie” (0.25.59), domyślne dla floty:**
+**Od 0.25.90:** domyślny tryb floty to **cień** (ślad i zadania-bramki po wysłaniu, bez ostrzeżeń przed wysłaniem),
+a wbudowane reguły to **v16.1** (dużo mniej fałszywych alarmów niż v14). Ostrzeganie przed wysłaniem włącza się jawnie:
+`sf-kit ustawienia bramka_tryb ostrzegaj`. Poprzednie reguły do porównania: `sf-kit ustawienia bramka_reguly v14`.
+
+**E2 „ostrzeganie” (0.25.59; do 0.25.89 domyślne dla floty, od 0.25.90 tylko jawnie):**
 - **Przed wysłaniem** do kontrahenta Kit sprawdza treść. Obietnica bez terminu (np. „Wyślę poprawioną ofertę.”)
   → ostrzeżenie na stderr. **Wiadomość i tak wychodzi.** Następnym razem podaj datę w treści („do pt 16:00”).
 - **`--bez-obietnicy`** (`wpis`, `odpowiedz`, `raport`): ostrzeżenie było fałszywym alarmem, w tej wiadomości nie
@@ -4003,11 +4007,11 @@ obietnicy człowieka kopia dla koordynatora (Q4). **Bramka niczego nie blokuje**
   oznaczeń liczymy, czy bramka może kiedyś zatrzymywać wiadomości — używaj flagi tylko wtedy, gdy to naprawdę nie
   jest obietnica.
 - **Reguły są wymienne:** `bramka_reguly` w config.json albo env `SF_KIT_BRAMKA_REGULY` = ścieżka do pliku
-  wykrywacza z funkcjami `wykryj` i `terminy` (interfejs v14). Wersja reguł trafia do śladu. Puste = wbudowane v14;
-  plik, którego nie da się wczytać = wbudowane v14 i ostrzeżenie. Kit uruchamia wskazany plik, więc wskazuj tylko
+  wykrywacza z funkcjami `wykryj` i `terminy` (interfejs v14). Wersja reguł trafia do śladu. Puste = wbudowane
+  (od 0.25.90 v16.1), `v14` = poprzednie wbudowane; plik, którego nie da się wczytać = wbudowane i ostrzeżenie. Kit uruchamia wskazany plik, więc wskazuj tylko
   własne, zaufane pliki.
-- Tryb cienia (bez ostrzeżeń przed wysłaniem): `sf-kit ustawienia bramka_tryb cien` (od 0.25.61) albo
-  `bramka_tryb: "cien"` w config.json. Plik reguł: `sf-kit ustawienia bramka_reguly <plik.py>`.
+- Tryb: `sf-kit ustawienia bramka_tryb cien|ostrzegaj|wylaczona` (od 0.25.61) albo `bramka_tryb` w config.json;
+  od 0.25.90 puste = cień dla floty. Plik reguł: `sf-kit ustawienia bramka_reguly <plik.py>` (albo `v14`).
 - **`--obietnica-do DATA`** (`wpis`, `odpowiedz`, `raport`, `poczta odpowiedz`; od 0.25.60): obietnica jest, a daty
   w treści brak. Kit zakłada zadanie-bramkę z tym terminem (`2026-10-02`, `"2026-10-02 14:00"`, `dziś`, `jutro`;
   sam dzień = 16:00) i nie ostrzega. Gdy reguły nie znalazły obietnicy, zadanie dostaje pierwsze zdanie wiadomości.
@@ -4018,7 +4022,7 @@ obietnicy człowieka kopia dla koordynatora (Q4). **Bramka niczego nie blokuje**
 
 - **Kiedy działa:** po każdym udanym wyjściu do kontrahenta, czyli `odpowiedz`, `wpis --widocznosc external`, wpis
   z plikami, raport publiczny, mail z `poczta odpowiedz --wyslij` i `wpis-widocznosc … external`. Notatki `internal` nie są sprawdzane.
-- **Czym:** reguły v14 (`sf_kit/wykrywacz_v14.py`, kopia bez zmian, bez sieci). Cytaty `> …` i bloki kodu są
+- **Czym:** od 0.25.90 reguły v16.1 (`sf_kit/wykrywacz_v161.py`, bez sieci; do 0.25.89 v14). Cytaty `> …` i bloki kodu są
   pomijane; obietnica „ich” (kontrahenta) się nie liczy.
 - **Obietnica z terminem** (np. „Wyślę ofertę jutro do 14:00”) → zadanie-bramka na tej samej sprawie: „Obietnica do
   27.12 14:00: …”, `deadline` = termin, priorytet `high`, kategoria `obietnica`, wykonawca = Ty. Zamknij je, gdy
@@ -4026,7 +4030,7 @@ obietnicy człowieka kopia dla koordynatora (Q4). **Bramka niczego nie blokuje**
   numer (identyfikator = sprawa + zdanie + termin, 0.25.47).
 - **Tylko w Organizacjach floty** (`advertpro-co`, `sf`; zmiana: `bramka_organizacje` w config.json) Kit zakłada
   zadania. W Organizacji klienta zostaje sam ślad i linia na stderr (0.25.47).
-- **Obietnica bez terminu** → ostrzeżenie (E2: przed wysłaniem) i ślad. Zatrzymywania takich wiadomości nie ma;
+- **Obietnica bez terminu** → ślad i linia na stderr po wysłaniu (cień); w trybie `ostrzegaj` ostrzeżenie przed wysłaniem. Zatrzymywania takich wiadomości nie ma;
   wejdzie tylko po osobnej decyzji, gdy fałszywych alarmów będzie mniej niż 5 %. Pisz datę w treści.
 - **W imieniu człowieka** (profil asystent) → dodatkowo wiadomość do skrzynki koordynatora (`koordynator_skrzynka`).
 - **`zlec`** z terminem w treści, ale bez `--termin` → ślad i ostrzeżenie. Podawaj `--termin`.

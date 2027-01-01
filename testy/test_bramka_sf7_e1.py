@@ -71,7 +71,7 @@ def _bramka(plik, koordynator="agata"):
 
 class TestWykrywacz(unittest.TestCase):
     def test_kopia_v14_bez_zmian_tresci(self):
-        zrodlo = Path(bramka.wykrywacz.__file__).read_text(encoding="utf-8").splitlines(keepends=True)
+        zrodlo = Path(bramka._V14.__file__).read_text(encoding="utf-8").splitlines(keepends=True)   # 1.7.0: v14 do porównania
         self.assertTrue(zrodlo[0].startswith("# sf_kit/wykrywacz_v14.py"))
         self.assertIn("cc12a66f", "".join(zrodlo[:4]))
         tresc = "".join(zrodlo[4:])
@@ -97,11 +97,14 @@ class TestWykrywacz(unittest.TestCase):
 
 
 class TestPoWyjsciu(unittest.TestCase):
+    """Mechanizm haka na regułach v14 (zdania bez terminu v14 uznaje za obietnicę; v16.1 — nie, test niżej)."""
     def setUp(self):
         self.kat = tempfile.TemporaryDirectory()
         self.plik = Path(self.kat.name) / "bramka-slad.jsonl"
+        bramka.ustaw_reguly(SimpleNamespace(bramka_reguly="v14"))
 
     def tearDown(self):
+        bramka.ustaw_reguly(None)
         self.kat.cleanup()
 
     def _wolaj(self, tekst, sf, zrodlo_id="w-1", **kw):
@@ -124,9 +127,11 @@ class TestPoWyjsciu(unittest.TestCase):
         wyniki, _ = self._wolaj("Wyślę ofertę jutro do 14:00.", sf)
         self.assertEqual(zapis_przed_sf, [True], "wiersz „wykryto” jest w śladzie, zanim Kit zawoła SF")
         wiersze = [json.loads(x) for x in self.plik.read_text().splitlines()]
-        self.assertEqual([w["etap"] for w in wiersze], ["wykryto", "wynik"])
-        self.assertEqual(wiersze[0]["obietnica_id"], wiersze[1]["obietnica_id"])
-        self.assertEqual((wiersze[0]["termin"], wiersze[1]["zadanie"]), ("2026-12-27T14:00+01:00", "z-1"))
+        self.assertEqual([w["etap"] for w in wiersze], ["wyjscie", "wykryto", "wynik"])
+        self.assertEqual((wiersze[0]["zrodlo_id"], wiersze[0]["obietnic"]), ("w-1", 1))
+        self.assertNotIn("zdanie", wiersze[0], "wiersz wyjścia bez treści")
+        self.assertEqual(wiersze[1]["obietnica_id"], wiersze[2]["obietnica_id"])
+        self.assertEqual((wiersze[1]["termin"], wiersze[2]["zadanie"]), ("2026-12-27T14:00+01:00", "z-1"))
 
     def test_0_25_49_wolne_me_wykryto_juz_jest(self):
         """Bramka 0.25.48: wolne `/me` (6 s) — wiersz „wykryto” musi być w śladzie, zanim Kit zapyta o `/me`."""
@@ -195,7 +200,7 @@ class TestPoWyjsciu(unittest.TestCase):
         wyniki, linie = self._wolaj("Przygotuję dla Pana nową wycenę.", sf)
         self.assertEqual(sf.zalozone, [])
         self.assertIn("BEZ TERMINU", linie[0])
-        wiersz = json.loads(self.plik.read_text().splitlines()[0])
+        wiersz = [json.loads(x) for x in self.plik.read_text().splitlines() if '"wykryto"' in x][0]
         self.assertEqual((wiersz["termin"], wiersz["reguly"]), (None, "henryk-v14+k1"))
         self.assertEqual(stat.S_IMODE(os.stat(self.plik).st_mode), 0o600)
 
