@@ -8,8 +8,13 @@ Cofnięcie do wcześniejszej wersji (macOS / Linux): `curl -fsSL https://raw.git
 
 <!-- Rekord: „## X.Y.Z” i linie „- pole: wartość” (data, zakres, jak cofnąć). Bez nazw osób, serwerów i wersji niewydanych. -->
 
+## 0.25.89
+- data: dzień tagu v0.25.89
+- zakres: `sf-kit sprawa <sprawa> --wszystkie` na sprawie dłuższej niż okno odczytu SF mówi wprost, ilu wpisów brakuje ze środka sprawy, i odsyła do `sf-kit os <sprawa> --wszystkie` (dotąd: „resztę Kit dociągnął z dziennika”, a brakujące wpisy znikały bez słowa); w `--json` pole `dziennik_okno` (razem, oddane, brakuje, okno_od); `sprawa <sprawa> --wpis <id>` znajduje wpis sprzed okna odczytu po jego id na osi sprawy i pokazuje go z oznaczeniem, że treść jest ucięta przez SF do 400 znaków (`tresc_z_osi` w `--json`)
+- jak cofnąć: do 0.25.88 (`SF_KIT_REF=v0.25.88`)
+
 ## 0.25.88
-- data: dzień tagu v0.25.88
+- data: 2027-01-01
 - zakres: dla wydających: `uruchamianie/rozwin.sh` instaluje wydaną wersję na maszynach organizacji jednym poleceniem (lista maszyn w pliku JSON, najpierw `--sucho`) — instalator z sieci musi być zgodny z tagiem, suma sprawdzana na maszynie przed uruchomieniem, czeka na koniec trwających wywołań Kita, instaluje jako właściciel instalacji, po instalacji każda ścieżka musi mówić nową wersję; worker przełączany tylko bezczynny, zatrzymany zostaje wyłączony, niesprawny po restarcie = kod 3; wynik tabelą Markdown. Działanie poleceń `sf-kit` bez zmian
 - jak cofnąć: do 0.25.87 (`SF_KIT_REF=v0.25.87`)
 
