@@ -1,5 +1,7 @@
 """Kontekst sprawy dla wykonawcy — pliki do `inbox/<external_id>/` i blok w prompcie (SF-38).
 
+v1.3.0 (01.01.2027) - APro Agents / ireneusz-localhost · ADVERTPR-1831: okno dziennika (`obcieto`) — karta + okno bez
+  dubli, luka w `dziennik_okno` i `zdanie_o_luce` (do 0.25.88: „resztę dociągnął”, a środek sprawy znikał bez słowa)
 v1.2.0 (30.12.2026) - APro Agents / ireneusz-localhost · ogon dziennika od `w_oknie` z licznika SF (bez zgadywania od 1800)
 v1.1.0 (25.12.2026) - APro Agents / ireneusz-localhost
   1.1.0 — SF-755: karta z OKNEM ostatnich wpisów (kontrakt A, `karta(…, ostatnie=)`), pliki przez
@@ -248,21 +250,47 @@ def uzupelnij_dziennik(klient, sprawa: dict) -> int | None:
         return None                                # SF-755: karta z oknem ma już OSTATNIE wpisy
     pelne: list[dict] = []
     razem = None
+    okno: dict = {}
     try:
         for strona in range(MAX_STRON_DZIENNIKA):
             odp = klient.wpisy_sprawy(str(sprawa.get("id")), limit=WPISOW_W_KARCIE,
                                       offset=strona * WPISOW_W_KARCIE) or {}
             pozycje = [p for p in odp.get("pozycje") or [] if isinstance(p, dict) and p.get("typ") != "grupa"]
             razem = odp.get("razem", razem)
+            if odp.get("obcieto"):
+                okno = {"w_oknie": odp.get("w_oknie"), "okno_od": odp.get("okno_od")}
             pelne += pozycje
             if len(odp.get("pozycje") or []) < WPISOW_W_KARCIE:
                 break
     except Exception:                              # noqa: BLE001 — patrz docstring
         return None
-    if len(pelne) <= len(sprawa.get("entries") or []):
+    karta = [w for w in sprawa.get("entries") or [] if isinstance(w, dict)]
+    if okno:
+        # ADVERTPR-1831: powyżej sufitu odczytu SF oddaje w dzienniku tylko OKNO (`obcieto`, `okno_od`: nieliczne
+        # starsze + najnowsze). Do 0.25.88 Kit pisał „resztę dociągnął”, a środek sprawy znikał bez słowa. Teraz luka
+        # jest policzona i nazwana. Karta dochodzi bez dubli — na PROD (01.01) ma to samo okno, ale gdyby niosła wpisy
+        # spoza niego, nie przepadną.
+        znane = {str(w.get("id")) for w in pelne if w.get("id")}
+        pelne = sorted(pelne + [w for w in karta if str(w.get("id")) not in znane],
+                       key=lambda w: str(w.get("created_at") or ""))
+        calosc = razem if isinstance(razem, int) else len(pelne)
+        sprawa["dziennik_okno"] = {"razem": calosc, "oddane": len(pelne), "brakuje": max(0, calosc - len(pelne)),
+                                   "okno_od": okno.get("okno_od"), "w_oknie": okno.get("w_oknie"), "obcieto": True}
+    elif len(pelne) <= len(karta):
         return None
     sprawa["entries"] = pelne
     return razem if isinstance(razem, int) else len(pelne)
+
+
+def zdanie_o_luce(sprawa: dict, wskazanie: str) -> str | None:
+    """ADVERTPR-1831: jedno zdanie, gdy `uzupelnij_dziennik` nie objął całej sprawy (okno SF), inaczej `None`."""
+    okno = sprawa.get("dziennik_okno") or {}
+    if not okno.get("brakuje"):
+        return None
+    od = str(okno.get("okno_od") or "")[:16].replace("T", " ")
+    return (f"UWAGA: sprawa ma {okno['razem']} wpisów, a SF oddaje ich odczytem {okno['oddane']} (okno: najnowsze "
+            f"od {od or '?'} i nieliczne starsze) — brakuje {okno['brakuje']} wpisów ze środka sprawy. Pełna lista (treść "
+            f"do 400 znaków): sf-kit os {wskazanie} --wszystkie; jeden wpis: sf-kit sprawa {wskazanie} --wpis <id>.")
 
 
 def tresci_z_dziennika(klient, sprawa_id: str) -> dict[str, str]:

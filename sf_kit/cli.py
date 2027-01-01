@@ -6705,7 +6705,10 @@ def polecenie_sprawa(args) -> int:
             # dociągamy dziennik, inaczej „ostatnie wpisy” i `--json` kończą się dniami wcześniej.
             # SF-755: karta z oknem ma już ostatnie — dociąganie tylko przy pełnej karcie (`--wszystkie`).
             razem = kontekst.uzupelnij_dziennik(klient, karta)
-            if razem is not None:
+            luka = kontekst.zdanie_o_luce(karta, asystent.numer_sprawy(karta) or args.sprawa)
+            if luka:
+                print(luka, file=sys.stderr)       # ADVERTPR-1831: nie „resztę dociągnął”, gdy środka brakuje
+            elif razem is not None:
                 print(f"(sprawa ma {razem} wpisów — karta SF oddaje 200 najstarszych, "
                       f"resztę Kit dociągnął z dziennika)", file=sys.stderr)
         if getattr(args, "tylko_id", False):
@@ -6786,12 +6789,40 @@ def _wpis_albo_blok(klient, sprawa_id: str, wskazanie: str) -> tuple[str, dict]:
         if z_wiadomosci:
             return z_wiadomosci
         pozycje = _os_stronami(klient, sprawa_id, pelna=True, rozwin="", limit=None).get("entries") or []
-        trafienia = {str(p["native_entry_id"]) for p in pozycje
-                     if p.get("native_entry_id") and str(p.get("id") or "").lower().startswith(w)}
-        if len(trafienia) == 1:
-            wpis_id = trafienia.pop()
-            return wpis_id, _wpis_lub_z_dziennika(klient, sprawa_id, wpis_id, None, dziennik)
+        # ADVERTPR-1831: także po id WPISU (`native_entry_id`) — wpis sprzed okna dziennika SF (sprawa > sufitu odczytu)
+        # nie ma go w dzienniku, a na osi jest; do 0.25.88 oś dopasowywała tylko id bloku.
+        po_id = {}
+        for p in pozycje:
+            natywny = str(p.get("native_entry_id") or "")
+            if natywny and (str(p.get("id") or "").lower().startswith(w) or natywny.lower().startswith(w)):
+                po_id.setdefault(natywny, p)
+        if len(po_id) == 1:
+            wpis_id, z_osi = po_id.popitem()
+            try:
+                return wpis_id, _wpis_lub_z_dziennika(klient, sprawa_id, wpis_id, None, dziennik)
+            except (BladAPI, wpisy.BrakWpisu) as drugi:
+                if isinstance(drugi, BladAPI) and getattr(drugi, "kod", None) not in (403, 404):
+                    raise
+                if z_osi.get("is_deleted") or z_osi.get("deleted_at"):
+                    raise blad from None
+                return wpis_id, _wpis_z_osi(z_osi, wpis_id)
         raise
+
+
+def _wpis_z_osi(pozycja: dict, wpis_id: str) -> dict:
+    """ADVERTPR-1831: wpis z pozycji osi, gdy SF nie oddaje go ani pojedynczo, ani w dzienniku (sprzed okna odczytu).
+
+    Oś ucina treść do 400 znaków po stronie SF — mówimy to na stderr i w polu `tresc_z_osi`, żeby nikt nie wziął
+    skrótu za całość."""
+    tresc = str(pozycja.get("content") or "")
+    print(f"Uwaga: SF nie oddaje tego wpisu ani pojedynczo, ani w dzienniku (jest sprzed okna odczytu sprawy). "
+          f"Pokazuję go z osi — treść ucięta przez SF do 400 znaków ({len(tresc)} zn. tutaj).", file=sys.stderr)
+    return {"id": wpis_id, "content": tresc, "created_at": pozycja.get("occurred_at"),
+            "author_name": pozycja.get("author_label"), "author_email": pozycja.get("author_email"),
+            "entry_type": pozycja.get("kind"), "visibility": pozycja.get("visibility"),
+            "is_internal": pozycja.get("is_internal"),
+            "attachments": [z for z in pozycja.get("zalaczniki") or [] if isinstance(z, dict)],
+            "tresc_z_osi": True}
 
 
 def _wpis_lub_z_dziennika(klient, sprawa_id: str, wpis_id: str, pozycja: dict | None, dziennik=None) -> dict:
