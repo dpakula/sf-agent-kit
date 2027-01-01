@@ -1881,6 +1881,7 @@ sf-kit sprawa ABC-123 --ostatnie 40     # 40 najnowszych wpisów (z --json też 
 sf-kit sprawa ABC-123 --wpis 02a63ba8   # JEDEN wpis w całości — id albo skrót z nawiasu [02a63ba8] (0.21.2), także id bloku z `os` (0.22)
 sf-kit sprawa ABC-123 --historia        # historia statusów i wykonawców (odcinki z czasem, kto i kiedy) — temat „Historia sprawy”
 sf-kit sprawa ABC-123 --streszczenie    # skrót z modelu AI w SF — tylko na jawne polecenie (temat „Streszczenie sprawy”)
+sf-kit link --sprawdz - < odpowiedz.md      # każdy wklejony adres …/tickets/… sprawdzony w SF; kod 1 = zły link + właściwe id
 sf-kit zalacznik <id> --do inbox/plik.pdf     # jeden załącznik
 sf-kit zalacznik <id> E026.md --do wynik/zal/ # nazwa jako drugi argument, --do = katalog (0.23.1)
 sf-kit sklep-lustro [--integracja <nazwa>] [--zdarzenia|--odrzuty] [--json]
@@ -3989,6 +3990,19 @@ sf-kit --org moja-org czlonek x@firma.pl --dodaj --rola admin --sucho           
 - **Agent floty:** nowe konto agenta zakłada `sf-kit agent dodaj` (konto + członkostwo + nadania + klucz). Gdy agent
   z kontem dostaje członkostwo w kolejnej Organizacji przez `czlonek --dodaj`, sprawdź potem nadania:
   `sf-kit --org <org> nadaj <uuid z czlonek> --pokaz` — agent bez nadań nie pisze w Organizacji.
+
+### 10u. Linki do SalesForge: wydaje je SalesForge, Kit je sprawdza (0.25.91)
+
+**Nie składaj linku ze wzoru** (także ręcznie w odpowiedzi). Link wydaje SalesForge: pole `link` w odpowiedziach
+albo API linków. `sf-kit link <sprawa> [--wpis ID | --blok NR]` pyta API linków; dopóki SF nie ma tej trasy, odpowiada
+kodem 3 „trasa linków niedostępna” i podaje identyfikatory — adresu nie wymyśla.
+
+- **Kontrola wklejonego linku:** `sf-kit link --sprawdz -` (tekst na stdin) — każdy adres `…/tickets/…`: domena,
+  `?q=`, pełny uuid sprawy i czy istnieje, `?org=` = Organizacja sprawy, kotwica `#wpis-` = istniejący WPIS tej sprawy.
+  Kod 1 = zły link, z właściwym id wpisu i Organizacją; kod 5 = SF nie odpowiedział (nie sprawdzono).
+- **Który identyfikator:** `id` w `sf-kit os --json` to id BLOKU OSI (do `--rozwin`). Kotwica `#wpis-` wymaga id WPISU:
+  `native_entry_id` na osi, `id wpisu` z `sf-kit wpis`, `[skrót]` z `sf-kit sprawa`. Z id bloku strona otwiera sprawę na
+  opisie, bez przewinięcia do wpisu.
 
 ### 10p. Bramka wyjścia: obietnice i terminy (E1 „cień” 0.25.46, E2 „ostrzeganie” 0.25.59, poczta 0.25.60, reguły v16.1 0.25.90)
 

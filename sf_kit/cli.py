@@ -1094,6 +1094,8 @@ def polecenie_os(args) -> int:
 
     pozycje = strona.get("entries") or []
     if args.json:
+        strona["identyfikatory"] = ("`id` = id bloku osi (do `--rozwin`); `native_entry_id` = id WPISU — to ono idzie do "
+                                    "kotwicy `#wpis-` (SF-798); linku nie składaj, sprawdź: `sf-kit link --sprawdz -`")
         print(json.dumps(strona, ensure_ascii=False, indent=2))
         return 0
 
@@ -7336,6 +7338,119 @@ def cel_zalacznika(do: str | None, nazwa: str | None, ident: str) -> Path:
     return sciezka
 
 
+def _karta_do_linku(klient, sprawa_id: str, org_uuid: str | None) -> dict:
+    """Karta sprawy do kontroli linku: w Organizacji z linku, gdy ją podano, inaczej w Organizacji klienta."""
+    from . import kontekst
+    kl = klient.w_organizacji(org_uuid) if org_uuid and org_uuid != getattr(klient, "organizacja", None) else klient
+    karta = kontekst.karta(kl, sprawa_id, ostatnie=1)
+    karta["_klient"] = kl
+    return karta
+
+
+def _wpis_do_linku(klient, sprawa_id: str, wskazanie: str) -> str:
+    """Id WPISU (dziennik / `native_entry_id`) dla id wpisu, skrótu albo id bloku osi.
+
+    Pełny uuid: JEDNO żądanie do rdzenia bloków (`GET /blocks/{id}` przyjmuje id wpisu i id bloku osi, oddaje `natywny_id`
+    i `kotwica_id`) — szybko także na sprawach ponad oknem odczytu (hak linków ma 3 s; przejście osi trwało 12–33 s,
+    a `GET …/entries/{id}` daje 404 dla prawdziwych wpisów sprzed okna). Skrót: jak `sprawa --wpis`."""
+    w = (wskazanie or "").strip().lower()
+    if asystent.WZORZEC_UUID.match(w):
+        try:
+            b = klient.blok(w) or {}
+        except BladAPI as blad:
+            if getattr(blad, "kod", None) in (403, 404):
+                raise ValueError("nie ma takiego wpisu ani bloku (albo brak dostępu)") from None
+            raise
+        kotwica = str(b.get("kotwica_id") or "").lower()
+        if kotwica and kotwica != str(sprawa_id).lower():
+            raise ValueError(f"to wpis INNEJ sprawy ({kotwica})")
+        natywny = str(b.get("natywny_id") or "")
+        if not natywny:
+            raise ValueError("to zdarzenie systemowe bez własnego wpisu")
+        return natywny
+    return _wpis_albo_blok(klient, sprawa_id, wskazanie)[0]
+
+
+def polecenie_link(args) -> int:
+    """`sf-kit link --sprawdz -` — KONTROLA linków do SalesForge w tekście; `sf-kit link <sprawa> [--wpis|--blok]` — link
+    z API linków SF (SF-580 L6). Kit NIE składa adresów ze wzoru: dopóki SF nie ma trasy `/api/v1/linki`, polecenie mówi
+    to wprost i podaje identyfikatory (kod 3). Kody: 0 dobrze, 1 zły link albo brak obiektu, 2 złe wywołanie,
+    3 trasa linków niedostępna, 5 SF nie odpowiedział (nie sprawdzono)."""
+    from . import linki
+    from .api import BrakOdpowiedzi
+
+    konf = konfiguracja.wczytaj()
+    klient = _klient(konf, args)
+    if getattr(args, "sprawdz", False):
+        tekst = sys.stdin.read() if args.sprawa in (None, "-") else args.sprawa
+        wyniki = []
+        for adres in linki.adresy(tekst, konf.adres):
+            stan = {"kl": klient}
+
+            def karta(kl, sid, org, stan=stan):
+                k = _karta_do_linku(kl, sid, org)
+                stan["kl"] = k.pop("_klient", kl)
+                return k
+            wyniki.append(linki.sprawdz(klient, adres, baza=konf.adres, karta_sprawy=karta,
+                                        wpis_natywny=lambda kl, sid, w, stan=stan: _wpis_do_linku(stan["kl"], sid, w)))
+        zle = [w for w in wyniki if not w["ok"]]
+        niesprawdzone = [w for w in wyniki if not w.get("sprawdzone", True)]
+        if getattr(args, "json", False):
+            print(nawyki.wynik_json({"ok": not zle, "adresy": wyniki}))
+        else:
+            for w in wyniki:
+                if w["ok"]:
+                    print(f"✓ {w['adres']}" + (f"  (UWAGA: {w['uwaga']})" if w.get("uwaga") else ""))
+                else:
+                    wl = w.get("wlasciwe") or {}
+                    print(f"✗ {w['adres']}\n  " + "\n  ".join(w["bledy"])
+                          + (f"\n  id wpisu: {wl['wpis_id']}" if wl.get("wpis_id") else "")
+                          + (f"\n  Organizacja sprawy: {wl['org_sprawy']}" if wl.get("org_sprawy") else ""))
+            if not wyniki:
+                print("(w tekście nie ma linków do SalesForge)")
+        return 1 if zle else (5 if niesprawdzone else 0)
+    if not args.sprawa:
+        return nawyki.blad(args, "Podaj sprawę: sf-kit link ADVERTPR-1824 [--wpis ID] [--blok NR] albo --sprawdz -", 2)
+    if args.wpis and args.blok:
+        return nawyki.blad(args, "Albo --wpis, albo --blok — jeden link naraz.", 2)
+    try:
+        wsk, org_z_linku = _sprawa_dla_zapisu(klient, args.sprawa)
+        karta = _karta_do_linku(klient, str(wsk["id"]), org_z_linku or None)
+        kl = karta.pop("_klient", klient)
+        sprawa_id = str(karta.get("id") or wsk["id"])
+        if args.wpis:
+            rodzaj, obiekt = "wpis", _wpis_do_linku(kl, sprawa_id, args.wpis)
+        elif args.blok:
+            szukany = args.blok.lstrip("#").strip()
+            pozycje = (kl.bloki_konsoli(sprawa_id, tylko_otwarte=False) or {}).get("pozycje") or []
+            trafione = [b for b in pozycje if str(b.get("numer") or "").lstrip("#") == szukany
+                        or szukany.lower() in (str(b.get("blok_id") or "").lower(), str(b.get("box_id") or "").lower())]
+            if len(trafione) != 1:
+                return nawyki.blad(args, f"Na tej sprawie nie ma bloku „{args.blok}” (albo pasuje kilka).", 1)
+            rodzaj, obiekt = "blok", str(trafione[0].get("blok_id") or trafione[0].get("box_id"))
+        else:
+            rodzaj, obiekt = "sprawa", sprawa_id
+    except BrakOdpowiedzi as blad:
+        return nawyki.blad(args, f"SF nie odpowiedział ({blad}).", 5)
+    except (ValueError, BladAPI) as blad:
+        return nawyki.blad(args, f"Nie znalazłem obiektu do linku: {blad}", 1)
+    try:
+        odp = klient.w_organizacji("")._wywolaj("GET", f"linki/{rodzaj}/{obiekt}")
+    except BladAPI as blad:
+        if getattr(blad, "kod", None) in (404, 405):
+            return nawyki.blad(args, f"Trasa linków SalesForge (/api/v1/linki) jest jeszcze niedostępna — linku nie składam "
+                                     f"(zasada: linki wydaje wyłącznie SF). Identyfikatory: sprawa {sprawa_id}"
+                                     + (f", {rodzaj} {obiekt}" if rodzaj != "sprawa" else "")
+                                     + ". Wklejony link sprawdzisz: sf-kit link --sprawdz -", 3)
+        return nawyki.blad(args, f"Nie dostałem linku od SF: {blad}", 1)
+    link = (odp or {}).get("link") or (odp or {}).get("url") if isinstance(odp, dict) else None
+    if not link:
+        return nawyki.blad(args, "SF nie oddał pola link — linku nie składam.", 1)
+    print(nawyki.wynik_json({"url": link, "rodzaj": rodzaj, "id": obiekt, "sprawa_id": sprawa_id})
+          if getattr(args, "json", False) else link)
+    return 0
+
+
 def polecenie_zalacznik(args) -> int:
     """SF-38: pobierz jeden załącznik do pliku — dla wykonawcy, bez klucza w prompcie.
 
@@ -11432,6 +11547,14 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     ld.add_argument("--wszystkie-org", dest="wszystkie_org", action="store_true",
                     help="przy --powiadomienia: każda Organizacja klucza osobno (tabela stanu czujek leadów)")
     ld.set_defaults(funkcja=polecenie_leady)
+    ln = pod.add_parser("link", help="[wykonawca] kontrola linków do SalesForge w tekście (--sprawdz -); link z API "
+                                     "linków SF, gdy trasa jest (Kit adresów nie składa)")
+    ln.add_argument("sprawa", nargs="?", default=None, help="numer, uuid albo link sprawy; z --sprawdz: tekst albo -")
+    ln.add_argument("--wpis", default=None, metavar="ID", help="id wpisu, jego skrót albo id bloku z `sf-kit os`")
+    ln.add_argument("--blok", default=None, metavar="NR", help="numer bloku konsoli (#3933) albo uuid bloku")
+    ln.add_argument("--sprawdz", action="store_true", help="sprawdź każdy adres …/tickets/… w tekście (stdin przy -)")
+    ln.add_argument("--json", action="store_true", help="wynik jako JSON")
+    ln.set_defaults(funkcja=polecenie_link)
     za = pod.add_parser("zalacznik", help="[wykonawca] pobierz jeden załącznik do pliku (SF-38)")
     za.add_argument("id", help="identyfikator załącznika (z `sf-kit sprawa`)")
     za.add_argument("nazwa", nargs="?", default=None,

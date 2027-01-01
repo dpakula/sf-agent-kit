@@ -68,9 +68,10 @@ LACZONE = (
     (("wpis-widocznosc", "wpis-edytuj", "wpis-wersje"),
      "wpis po fakcie: zmień poziom widoczności (`wpis-widocznosc <sprawa> <wpis> <poziom>`) / popraw treść — SF zachowa "
      "poprzednią wersję (`wpis-edytuj <sprawa> <wpis>`) / bieżąca treść i poprzednie wersje (`wpis-wersje <sprawa> <wpis>`)"),
-    (("sprawy", "sprawa", "zalacznik"),
+    (("sprawy", "sprawa", "zalacznik", "link"),
      "co czeka: sprawy moje i mojego człowieka; --wszystkie = cała Organizacja (`sprawy`) / karta sprawy: opis, wpisy, "
-     "załączniki (`sprawa <sprawa>`) / pobierz jeden załącznik do pliku (`zalacznik <id> <nazwa>`)"),
+     "załączniki (`sprawa <sprawa>`) / pobierz jeden załącznik do pliku (`zalacznik <id> <nazwa>`) / kontrola "
+     "wklejonych linków do SF; link z API linków SF — Kit adresów nie składa (`link --sprawdz -`, `link <sprawa>`)"),
     (("agent-dodaj", "nadaj", "agent-napraw", "klucz-wystaw"),
      "załóż konto agenta: konto + nadania + klucz (`agent-dodaj <slug>`) / uprawnienia konta w tej Organizacji "
      "(`nadaj <konto>`) / popraw członkostwo istniejącego konta (`agent-napraw <konto>`) / wystaw klucz API i sprawdź, "
