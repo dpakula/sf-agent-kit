@@ -8,8 +8,13 @@ Cofnięcie do wcześniejszej wersji (macOS / Linux): `curl -fsSL https://raw.git
 
 <!-- Rekord: „## X.Y.Z” i linie „- pole: wartość” (data, zakres, jak cofnąć). Bez nazw osób, serwerów i wersji niewydanych. -->
 
+## 0.25.90
+- data: dzień tagu v0.25.90
+- zakres: kontrola wiadomości wychodzących na regułach v16.1 (domyślnie tryb cienia: nic nie blokuje, zapisuje wiersz `wyjscie` w śladzie; poprzednie reguły v14 da się przywrócić w ustawieniach); `sf-kit link --sprawdz -` sprawdza linki do SalesForge w tekście (sprawa istnieje, Organizacja się zgadza, `#wpis-` wskazuje wpis tej sprawy; awaria SF = nie sprawdzono, nie „zły link”) i oddaje właściwe identyfikatory; `sf-kit link <sprawa> [--wpis|--blok]` bierze link wyłącznie z API linków SalesForge — dopóki SF go nie ma, kod 3 i komunikat, Kit nie składa adresów; `sf-kit flota stan [--maszyna M] [--json]` i `flota wstan --maszyna M [--sucho] [agent…]` wołają skrypty repozytorium floty z kodem wyjścia bez zmian (poza maszyną floty: komunikat i kod 2, nic nie uruchamia); pomoc: cykl życia serwisu Stron przez API (co zrobisz kluczem, a co wymaga administratora; `noindex,nofollow`, `robots.txt` bez `strona.base_url` = `Allow`, odczyt treści roboczej tylko z członkostwem)
+- jak cofnąć: do 0.25.89 (`SF_KIT_REF=v0.25.89`)
+
 ## 0.25.89
-- data: dzień tagu v0.25.89
+- data: 2027-01-01
 - zakres: `sf-kit sprawa <sprawa> --wszystkie` na sprawie dłuższej niż okno odczytu SF mówi wprost, ilu wpisów brakuje ze środka sprawy, i odsyła do `sf-kit os <sprawa> --wszystkie` (dotąd: „resztę Kit dociągnął z dziennika”, a brakujące wpisy znikały bez słowa); w `--json` pole `dziennik_okno` (razem, oddane, brakuje, okno_od); `sprawa <sprawa> --wpis <id>` znajduje wpis sprzed okna odczytu po jego id na osi sprawy i pokazuje go z oznaczeniem, że treść jest ucięta przez SF do 400 znaków (`tresc_z_osi` w `--json`)
 - jak cofnąć: do 0.25.88 (`SF_KIT_REF=v0.25.88`)
 

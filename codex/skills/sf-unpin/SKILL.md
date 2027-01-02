@@ -2,7 +2,7 @@
 name: "sf-unpin"
 description: "Odepnij relację między dwiema sprawami"
 ---
-<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.89; nie edytuj ręcznie -->
+<!-- wygenerowano z pakiet/komendy.json przez sf-kit 0.25.90; nie edytuj ręcznie -->
 
 Uruchom w terminalu: `sf-kit odepnij …` (argumenty z prośby człowieka; składnia: `<sprawa> <druga>`)
 
