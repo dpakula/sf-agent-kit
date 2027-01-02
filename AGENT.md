@@ -4128,6 +4128,30 @@ sf-kit wydania --sprawdz-go <SHA> --autor <e-mail autora>   # 0 = zgoda, 2 = bra
   przerywa na pierwszym problemie. Kończy werdyktem „GOTOWY DO WYDANIA: TAK/NIE”. Kody: 0 = gotowy, 1 = kontrola nie
   przeszła, 2/3 = kontrole tak, zgody brak. Puść go na kandydacie zaraz po bramce, nie dopiero w chwili wydania.
 
+### 10u. Flota: stan i podnoszenie sesji — `sf-kit flota stan | wstan`
+
+Tylko na maszynie floty. Kit nie ma tu własnej logiki: woła skrypty repozytorium floty (`scripts/flota/`
+w katalogu, który wskazuje zmienna środowiska floty) z tymi samymi argumentami i oddaje ich kod wyjścia bez zmian.
+Nie potrzebuje klucza ani SF.
+
+```bash
+sf-kit flota stan                          # sesje agentów na maszynach floty
+sf-kit flota stan --maszyna mac-2 --json      # jedna maszyna, JSON ze skryptu
+sf-kit flota wstan --maszyna mac-2            # podnieś wszystkie brakujące sesje na mac-2
+sf-kit flota wstan --maszyna mac-2 agent-a    # tylko wskazanych agentów; --sucho = pokaż, nic nie uruchamiaj
+```
+
+- **`wstan` nigdy nie woła `tmux` przez ssh** i niczego nie zabija. Zapisuje prośbę na maszynie docelowej i uruchamia
+  jej usługę startową (macOS: `launchctl kickstart`, Linux: `systemctl --user start`). Sesje zakłada usługa w sesji
+  użytkownika maszyny, z dostępem do pęku kluczy. Wstają w ciągu około minuty.
+- **Kody `wstan`:** 0 = usługa uruchomiona, 2 = złe argumenty albo brak drogi do maszyny, 3 = usługa startowa nie jest
+  zainstalowana (skrypt wypisuje linię do uruchomienia przez człowieka w Terminalu tej maszyny), 4 = maszyna
+  nieosiągalna. `stan` oddaje kod swojego skryptu.
+- **Bez tej zmiennej** (maszyna spoza floty, instalacja u klienta; komunikat podaje jej nazwę): komunikat „polecenie działa tylko na maszynie
+  floty”, kod 2, nic nie jest uruchamiane. Tak samo, gdy w tym katalogu nie ma skryptu.
+- Przy `--json` na stdout jest jeden dokument: wynik skryptu albo, gdy skrypt skończył się błędem bez wyniku, JSON
+  błędu Kita z komunikatem skryptu.
+
 ## Polecenia w Claude Code (plugin `sf-kit`)
 
 **Instalacja pluginu (raz na komputer):** `sf-kit init --claude`. Kit dodaje marketplace `sf-plugins` (to repozytorium) i instaluje plugin `sf-kit@sf-plugins` w zakresie użytkownika — działa w każdym katalogu, po ponownym uruchomieniu Claude Code. Bez polecenia `claude` w PATH Kit wpisze plugin do `~/.claude/settings.json` i powie, co wpisać w Claude Code (`/plugin marketplace add dpakula/sf-agent-kit`, `/plugin install sf-kit@sf-plugins`). `sf-kit update` odświeża plugin razem z Kitem; stan: `sf-kit plugin`. Komendy uruchamiasz Ty (model sam ich nie wywołuje); skille z wiedzą o pracy w SF asystent dobiera sam.
