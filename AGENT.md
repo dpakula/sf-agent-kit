@@ -4041,7 +4041,7 @@ sf-kit --org moja-org czlonek x@firma.pl --dodaj --rola admin --sucho           
   z kontem dostaje członkostwo w kolejnej Organizacji przez `czlonek --dodaj`, sprawdź potem nadania:
   `sf-kit --org <org> nadaj <uuid z czlonek> --pokaz` — agent bez nadań nie pisze w Organizacji.
 
-### 10u. Linki do SalesForge: wydaje je SalesForge, Kit je sprawdza (0.25.91)
+### 10u. Linki do SalesForge: wydaje je SalesForge, Kit je sprawdza (0.25.90)
 
 **Nie składaj linku ze wzoru** (także ręcznie w odpowiedzi). Link wydaje SalesForge: pole `link` w odpowiedziach
 albo API linków. `sf-kit link <sprawa> [--wpis ID | --blok NR]` pyta API linków; dopóki SF nie ma tej trasy, odpowiada
@@ -4196,7 +4196,7 @@ sf-kit wydania --sprawdz-go <SHA> --autor <e-mail autora>   # 0 = zgoda, 2 = bra
   przerywa na pierwszym problemie. Kończy werdyktem „GOTOWY DO WYDANIA: TAK/NIE”. Kody: 0 = gotowy, 1 = kontrola nie
   przeszła, 2/3 = kontrole tak, zgody brak. Puść go na kandydacie zaraz po bramce, nie dopiero w chwili wydania.
 
-### 10u. Flota: stan i podnoszenie sesji — `sf-kit flota stan | wstan`
+### 10v. Flota: stan i podnoszenie sesji — `sf-kit flota stan | wstan`
 
 Tylko na maszynie floty. Kit nie ma tu własnej logiki: woła skrypty repozytorium floty (`scripts/flota/`
 w katalogu, który wskazuje zmienna środowiska floty) z tymi samymi argumentami i oddaje ich kod wyjścia bez zmian.
