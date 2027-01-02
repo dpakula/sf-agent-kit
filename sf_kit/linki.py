@@ -17,6 +17,8 @@ from urllib.parse import parse_qs, urlsplit
 
 UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 #: Adresy, które WYGLĄDAJĄ na SalesForge: ścieżka `/tickets/…` na dowolnym hoście z „forge” w nazwie albo na hoście bazy.
+#: Kotwice strony sprawy, które SalesForge obsługuje obok `#wpis-` (tłumacz starych linków SF-580 L5).
+KOTWICE_SPRAWY = re.compile(r"^(zalaczniki|pelny-opis|zalacznik-[0-9a-fA-F-]{36}|box-[0-9a-fA-F-]{36}|blok-\d{1,9})$")
 ADRES = re.compile(r"https?://[^\s/<>\"'`)\]]+/tickets/[^\s<>\"'`)\]]*", re.I)
 
 
@@ -68,7 +70,7 @@ def sprawdz(klient, adres: str, *, baza: str, karta_sprawy, wpis_natywny) -> dic
         bledy.append(f"identyfikator sprawy „{sprawa[:40]}” nie jest pełnym uuid (36 znaków)")
     if not org:
         bledy.append("brak ?org= (Organizacja sprawy) — przy kilku Organizacjach strona pokaże 404")
-    if kotwica and not kotwica.startswith("wpis-"):
+    if kotwica and not kotwica.startswith("wpis-") and not KOTWICE_SPRAWY.match(kotwica):
         bledy.append(f"nieznana kotwica #{kotwica[:30]} (wpis: #wpis-<id wpisu>)")
     if not UUID.match(sprawa):
         return {"adres": adres, "ok": False, "sprawdzone": True, "bledy": bledy, "wlasciwe": wlasciwe}
@@ -78,6 +80,9 @@ def sprawdz(klient, adres: str, *, baza: str, karta_sprawy, wpis_natywny) -> dic
         return {"adres": adres, "ok": not bledy, "sprawdzone": False, "bledy": bledy,
                 "uwaga": f"SF nie odpowiedział ({blad}) — istnienia sprawy i wpisu nie sprawdziłem", "wlasciwe": wlasciwe}
     except BladAPI as blad:
+        if getattr(blad, "kod", None) not in (403, 404):       # 5xx, 429, 401, brak połączenia: awaria to nie „sprawy nie ma”
+            return {"adres": adres, "ok": not bledy, "sprawdzone": False, "bledy": bledy, "wlasciwe": wlasciwe,
+                    "uwaga": f"SF nie dał odpowiedzi o sprawie ({getattr(blad, 'kod', None) or 'brak połączenia'})"}
         bledy.append(f"sprawy {sprawa} nie ma albo nie masz do niej dostępu ({getattr(blad, 'kod', '?')})")
         return {"adres": adres, "ok": False, "sprawdzone": True, "bledy": bledy, "wlasciwe": wlasciwe}
     tenant = str(karta.get("tenant_id") or "").lower()
@@ -93,6 +98,9 @@ def sprawdz(klient, adres: str, *, baza: str, karta_sprawy, wpis_natywny) -> dic
             return {"adres": adres, "ok": not bledy, "sprawdzone": False, "bledy": bledy, "wlasciwe": wlasciwe,
                     "uwaga": f"SF nie odpowiedział przy wpisie ({blad})"}
         except (BladAPI, ValueError, LookupError) as blad:
+            if isinstance(blad, BladAPI) and getattr(blad, "kod", None) not in (403, 404):
+                return {"adres": adres, "ok": not bledy, "sprawdzone": False, "bledy": bledy, "wlasciwe": wlasciwe,
+                        "uwaga": f"SF nie dał odpowiedzi o wpisie ({getattr(blad, 'kod', None) or 'brak połączenia'})"}
             bledy.append(f"kotwica #wpis-{wskazanie[:36]} nie wskazuje wpisu tej sprawy ({blad})")
             natywny = None
         if natywny:
@@ -102,6 +110,6 @@ def sprawdz(klient, adres: str, *, baza: str, karta_sprawy, wpis_natywny) -> dic
             wlasciwe["wpis_id"] = natywny
     if "blok" in zapytanie:
         blok = zapytanie["blok"][0]
-        if not UUID.match(blok):
-            bledy.append(f"blok={blok[:20]} nie jest pełnym uuid bloku")
+        if not UUID.match(blok) and not blok.lstrip("#").isdigit():
+            bledy.append(f"blok={blok[:20]} nie jest uuid ani numerem bloku")
     return {"adres": adres, "ok": not bledy, "sprawdzone": True, "bledy": bledy, "wlasciwe": wlasciwe}

@@ -7339,12 +7339,15 @@ def cel_zalacznika(do: str | None, nazwa: str | None, ident: str) -> Path:
 
 
 def _karta_do_linku(klient, sprawa_id: str, org_uuid: str | None) -> dict:
-    """Karta sprawy do kontroli linku: w Organizacji z linku, gdy ją podano, inaczej w Organizacji klienta."""
-    from . import kontekst
+    """Organizacja sprawy do kontroli linku — jedna lekka trasa (`GET /tickets/{id}/tenant`).
+
+    Pełna karta dużej sprawy trwała 3–4 s, a hak linków ma 3 s na wszystkie adresy, więc niczego nie sprawdzał."""
     kl = klient.w_organizacji(org_uuid) if org_uuid and org_uuid != getattr(klient, "organizacja", None) else klient
-    karta = kontekst.karta(kl, sprawa_id, ostatnie=1)
-    karta["_klient"] = kl
-    return karta
+    dane = kl._wywolaj("GET", f"tickets/{sprawa_id}/tenant") or {}    # w Organizacji z linku: klucz `user` nie przegląda innych
+    tenant = str(dane.get("tenant_id") or "").lower()
+    if tenant and tenant != str(org_uuid or getattr(klient, "organizacja", "") or "").lower():
+        kl = klient.w_organizacji(tenant)
+    return {"id": sprawa_id, "tenant_id": tenant, "_klient": kl}
 
 
 def _wpis_do_linku(klient, sprawa_id: str, wskazanie: str) -> str:
@@ -7369,6 +7372,10 @@ def _wpis_do_linku(klient, sprawa_id: str, wskazanie: str) -> str:
             raise ValueError("to zdarzenie systemowe bez własnego wpisu")
         return natywny
     return _wpis_albo_blok(klient, sprawa_id, wskazanie)[0]
+
+
+#: Litery rodzajów w API linków SF (`core/linki.py` → `RODZAJE`); pełne słowo daje 422.
+RODZAJE_LINKOW = {"sprawa": "s", "wpis": "w", "blok": "b"}
 
 
 def polecenie_link(args) -> int:
@@ -7427,7 +7434,7 @@ def polecenie_link(args) -> int:
                         or szukany.lower() in (str(b.get("blok_id") or "").lower(), str(b.get("box_id") or "").lower())]
             if len(trafione) != 1:
                 return nawyki.blad(args, f"Na tej sprawie nie ma bloku „{args.blok}” (albo pasuje kilka).", 1)
-            rodzaj, obiekt = "blok", str(trafione[0].get("blok_id") or trafione[0].get("box_id"))
+            rodzaj, obiekt = "blok", str(trafione[0].get("box_id") or trafione[0].get("blok_id"))
         else:
             rodzaj, obiekt = "sprawa", sprawa_id
     except BrakOdpowiedzi as blad:
@@ -7435,7 +7442,7 @@ def polecenie_link(args) -> int:
     except (ValueError, BladAPI) as blad:
         return nawyki.blad(args, f"Nie znalazłem obiektu do linku: {blad}", 1)
     try:
-        odp = klient.w_organizacji("")._wywolaj("GET", f"linki/{rodzaj}/{obiekt}")
+        odp = klient.w_organizacji("")._wywolaj("GET", f"linki/{RODZAJE_LINKOW[rodzaj]}/{obiekt}")
     except BladAPI as blad:
         if getattr(blad, "kod", None) in (404, 405):
             return nawyki.blad(args, f"Trasa linków SalesForge (/api/v1/linki) jest jeszcze niedostępna — linku nie składam "
@@ -7443,6 +7450,9 @@ def polecenie_link(args) -> int:
                                      + (f", {rodzaj} {obiekt}" if rodzaj != "sprawa" else "")
                                      + ". Wklejony link sprawdzisz: sf-kit link --sprawdz -", 3)
         return nawyki.blad(args, f"Nie dostałem linku od SF: {blad}", 1)
+    stan = (odp or {}).get("stan") if isinstance(odp, dict) else None
+    if stan not in (None, "ok"):
+        return nawyki.blad(args, f"SF nie daje linku, który otworzy ten obiekt (stan: {stan}).", 1)
     link = (odp or {}).get("link") or (odp or {}).get("url") if isinstance(odp, dict) else None
     if not link:
         return nawyki.blad(args, "SF nie oddał pola link — linku nie składam.", 1)

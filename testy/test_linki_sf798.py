@@ -33,6 +33,7 @@ ORG = "289cef06-b8b9-4a0c-967f-2533b08e82c4"
 WPIS = "a6af4891-1336-4c05-81e7-92be2e60e799"
 BLOK_OSI = "1555b1b6-d077-4747-a54d-84874a666e78"
 BLOK = "ee524a02-b6d8-4731-9c9d-06318be4ffcf"
+BOX = "0b0c5f6e-1111-4222-8333-444455556666"
 
 
 def karta_ok(kl, sid, org):
@@ -100,7 +101,41 @@ class TestSprawdz(unittest.TestCase):
         self.assertFalse(sprawdz(f"{BAZA}/tickets/{S}?org={ORG}", karta=brak)["ok"])
 
 
+    def test_awaria_sf_to_nie_zly_link(self):
+        """502 przy restarcie SF, limit albo brak połączenia: nie sprawdzono, a nie „sprawy nie ma” (hak by zablokował)."""
+        adres = f"{BAZA}/tickets/{S}?org={ORG}#wpis-{WPIS}"
+        for kod in (401, 429, 500, 502, 503, None):
+            def awaria(*a, kod=kod):
+                raise BladAPI("awaria", kod=kod)
+            for gdzie in ({"karta": awaria}, {"wpis": awaria}):
+                with self.subTest(kod=kod, gdzie=list(gdzie)):
+                    w = sprawdz(adres, **gdzie)
+                    self.assertEqual((w["ok"], w["sprawdzone"]), (True, False), w)
+
+    def test_kotwice_i_numer_bloku_obslugiwane_przez_sf(self):
+        for koniec in ("#zalaczniki", "#pelny-opis", f"#zalacznik-{WPIS}", f"#box-{BLOK}", "#blok-142", "&blok=142", f"&blok={BLOK}"):
+            with self.subTest(koniec=koniec):
+                w = sprawdz(f"{BAZA}/tickets/{S}?org={ORG}{koniec}")
+                self.assertTrue(w["ok"], w)
+        for zly in ("#cokolwiek", "&blok=abc", "#zalacznik-1"):
+            self.assertFalse(sprawdz(f"{BAZA}/tickets/{S}?org={ORG}{zly}")["ok"], zly)
+
+
 class TestRdzen(unittest.TestCase):
+    def test_organizacja_sprawy_jedna_lekka_trasa(self):
+        kl = mock.Mock(organizacja="inna-org")
+        kl._wywolaj.return_value = {"tenant_id": ORG, "name": "x"}
+        k = cli._karta_do_linku(kl, S, None)
+        kl._wywolaj.assert_called_once_with("GET", f"tickets/{S}/tenant")
+        kl.w_organizacji.assert_called_once_with(ORG)
+        self.assertEqual((k["tenant_id"], k["_klient"]), (ORG, kl.w_organizacji.return_value))
+        kl = mock.Mock(organizacja="inna-org")                 # `?org=` z linku: pytamy w TEJ Organizacji
+        kl.w_organizacji.return_value._wywolaj.return_value = {"tenant_id": ORG}
+        k = cli._karta_do_linku(kl, S, ORG)
+        kl._wywolaj.assert_not_called()
+        kl.w_organizacji.assert_called_once_with(ORG)
+        self.assertIs(k["_klient"], kl.w_organizacji.return_value)
+
     def _kl(self, **b):
         kl = mock.Mock()
         kl.blok.return_value = b
@@ -129,7 +164,7 @@ class TestPolecenie(unittest.TestCase):
     def _wolaj(self, argv, stdin="", trasa=None):
         klient = mock.Mock(organizacja=ORG)
         klient.w_organizacji.return_value = klient
-        klient.bloki_konsoli.return_value = {"pozycje": [{"numer": "#3933", "blok_id": BLOK, "box_id": "b"}]}
+        klient.bloki_konsoli.return_value = {"pozycje": [{"numer": "#3933", "blok_id": BLOK, "box_id": BOX}]}
         klient._wywolaj.side_effect = trasa or BladAPI("Not Found", kod=404)
         out, err = io.StringIO(), io.StringIO()
         args = cli.zbuduj_parser().parse_args(argv)
@@ -154,9 +189,16 @@ class TestPolecenie(unittest.TestCase):
             return {"link": f"{BAZA}/l/w/{WPIS}"}
         kod, out, _, kl = self._wolaj(["link", "ADVERTPR-1775", "--wpis", BLOK_OSI], trasa=trasa)
         self.assertEqual((kod, out), (0, f"{BAZA}/l/w/{WPIS}"))
-        kl._wywolaj.assert_called_once_with("GET", f"linki/wpis/{WPIS}")
+        kl._wywolaj.assert_called_once_with("GET", f"linki/w/{WPIS}")
         kod, out, _, kl = self._wolaj(["link", "ADVERTPR-1775", "--blok", "#3933"], trasa=trasa)
-        kl._wywolaj.assert_called_once_with("GET", f"linki/blok/{BLOK}")
+        kl._wywolaj.assert_called_once_with("GET", f"linki/b/{BOX}")
+
+    def test_stan_inny_niz_ok_nie_daje_linku(self):
+        for stan in ("niedostepne", "wpis_niewidoczny", "nie_na_tej_sprawie"):
+            kod, out, err, _ = self._wolaj(["link", "ADVERTPR-1775", "--wpis", BLOK_OSI],
+                                           trasa=lambda *a, stan=stan, **k: {"stan": stan, "link": f"{BAZA}/l/w/{WPIS}"})
+            self.assertEqual((kod, out), (1, ""))
+            self.assertIn(stan, err)
 
     def test_api_bez_pola_link_to_blad(self):
         kod, out, err, _ = self._wolaj(["link", "ADVERTPR-1775"], trasa=lambda *a, **k: {})
