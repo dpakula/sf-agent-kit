@@ -3305,7 +3305,7 @@ Dla integratora z własnym panelem (klucz integracji albo osobisty) i dla agenta
 | wydanie zaplanowane | `POST /{site_id}/publikacje/zaplanuj` (wznowienie, nowy termin, odwołanie) | `pages:write` | |
 | lista wydań | `GET /{site_id}/publications` | członkostwo | |
 | przywrócenie / wycofanie wydania | `POST …/publications/{id}/przywroc`, `POST …/publications/wycofaj` | `pages:admin` | |
-| domena, `publikacja_base`, nazwa, tryb | `PATCH /{site_id}` | `pages:admin` | działa od najbliższego wydania |
+| domena, `publikacja_base`, nazwa, tryb | `PATCH /{site_id}` | `pages:admin` | `publikacja_base`: `robots.txt` od najbliższego wydania; `nazwa` i `domena` od razu, wydania nie zmieniają (tabela pól wyżej) |
 | nawigacja | `GET` / `PUT /{site_id}/nawigacja` | zapis: `pages:admin` | zapis zakłada nową wersję manifestu |
 | obrazy, PDF | `…/assets`, `…/dokumenty` | `pages:write` | limity w OpenAPI (`x-sf-limity`) |
 | podgląd roboczy | `POST /{site_id}/podglad` | członkostwo | podgląd zawsze ma `noindex` |
