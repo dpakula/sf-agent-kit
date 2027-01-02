@@ -3200,7 +3200,7 @@ sf-kit --org moja-org strony moj-serwis pola --ustaw domena=przyklad.pl --ustaw 
 
 | pole | co znaczy | kiedy działa |
 |---|---|---|
-| `publikacja_base` | adres, pod którym stoi wydanie serwisu (`https://…`, ukośnik na końcu dopisuje SF). Pusto (`publikacja_base=`) = adres wydania SF | w **następnym wydaniu**: `robots.txt` (`Disallow: /`, dopóki adres nie równa się `strona.base_url` manifestu); od razu: adresy stron, które podaje SF. `canonical`, `og:url` i mapa strony NIE zależą od tego pola, tylko od `strona.base_url` manifestu. Ruchu na domenę nie przełącza (to serwer WWW domeny) |
+| `publikacja_base` | adres, pod którym stoi wydanie serwisu (`https://…`, ukośnik na końcu dopisuje SF). Pusto (`publikacja_base=`) = adres wydania SF | w **następnym wydaniu**: `robots.txt` (`Disallow: /`, gdy manifest ma `strona.base_url`, a adres jest inny; bez `strona.base_url` zawsze `Allow: /`, patrz „Cykl życia serwisu przez API”); od razu: adresy stron, które podaje SF. `canonical`, `og:url` i mapa strony NIE zależą od tego pola, tylko od `strona.base_url` manifestu. Ruchu na domenę nie przełącza (to serwer WWW domeny) |
 | `domena` | domena własna jako sam host, np. `przyklad.pl` (bez ścieżki) | od razu w `strony <serwis> stan` (co odpowiada pod `https://<domena>/`). Wydania ani `robots.txt` nie zmienia |
 | `nazwa` | nazwa serwisu w panelu | od razu |
 | `repo_url`, `repo_ref` | repozytorium i gałąź szablonu | przy następnym imporcie manifestu i wydaniu |
@@ -3274,6 +3274,56 @@ przekażesz. Obrazy tej luki nie mają.
 Propozycja zespołu SF (jeszcze nie zrobiona): miękkie usuwanie. „Usuń” chowa plik z listy, a SF sprząta go dopiero
 wtedy, gdy nie wskazuje go żadna wersja strony ani żadne zachowane wydanie. Panel ma wtedy pokazywać, gdzie plik jest
 użyty.
+
+#### Strony: cykl życia serwisu przez API — co zrobisz kluczem, a co wymaga administratora
+
+Dla integratora z własnym panelem (klucz integracji albo osobisty) i dla agenta. Źródłem prawdy jest OpenAPI SF
+(`/api/v1/openapi.json`, każda trasa ma opis i `x-sf-uprawnienie`). Prefiks tras: `/api/v1/sites`.
+
+**Uprawnienia:**
+- `pages:write` (redagowanie): treść, wersje robocze, pola strony, zatwierdzenie, **wydanie serwisu**, obrazy i PDF —
+  osoba, agent albo klucz.
+- `pages:admin` (ustawienia): to co wyżej oraz domena i `publikacja_base`, nawigacja, manifest, zgody, analityka,
+  przywrócenie i wycofanie wydania, własny HTML/CSS/JSON-LD.
+- `pages:review` (recenzja): akceptacja zmian przed wydaniem, gdy Organizacja włączyła recenzję — **tylko osoba**, nie klucz.
+- Właściciel i administrator Organizacji przechodzą każdą bramkę; klucz osobisty niesie rolę swojego konta.
+  `pages:site:<id>` to zakres członkostwa albo klucza, nie osobne uprawnienie — serwis spoza zakresu odpowiada 404.
+- **Odczyt wymaga tylko członkostwa w Organizacji (i zakresu), bez żadnego `pages:*`:** lista i odczyt serwisu, treść i
+  wersje stron (także robocze), lista wydań, podgląd roboczy.
+
+| Operacja | Trasa | Nadanie | Uwagi |
+|---|---|---|---|
+| tytuł, opis meta, `og_*`, adres, taksonomie strony | `PATCH /{site_id}/pages/{page_id}` | `pages:write` | `jsonld`, `extra_css` i surowy HTML w meta: `pages:admin` |
+| `noindex` strony | `PATCH …/pages/{page_id}`, `meta.noindex: true` | `pages:write` | strona dostaje `<meta name="robots" content="noindex,nofollow">` i wypada z `sitemap.xml`, od najbliższego wydania |
+| H1 | brak osobnego pola | — | H1 pochodzi z treści bloków i szablonu: zmieniasz treść (`PUT …/tresc`) |
+| nowa podstrona, usunięcie, kolejność | `POST /{site_id}/pages`, `DELETE …/pages/{page_id}`, `PATCH /{site_id}/pages/kolejnosc` | `pages:write` | |
+| treść (wersja robocza) | `GET` / `PUT …/pages/{page_id}/tresc` | odczyt: członkostwo; zapis: `pages:write` | nowy kod wykonywalny w treści: `pages:admin` |
+| wersje, przywrócenie wersji | `GET …/wersje`, `POST …/przywroc` | odczyt: członkostwo; przywrócenie: `pages:write` | przywrócenie wstrzymuje czekający plan wydania |
+| zatwierdzenie strony | `POST …/pages/{page_id}/publikuj` | `pages:write` | 409 `recenzja_niezaakceptowana`, gdy Organizacja wymaga recenzji |
+| recenzja | `POST …/pages/{page_id}/recenzja`, `POST /{site_id}/recenzja-menu` | `pages:review` | nie dla klucza |
+| **wydanie serwisu** | `POST /{site_id}/publish` (zakres `cala` / `strony`) | **`pages:write`** | `Idempotency-Key` chroni przed podwójnym wydaniem. Serwer **nie wymaga numeru sprawy** — wymaga go Kit (`--sprawa`) |
+| wydanie zaplanowane | `POST /{site_id}/publikacje/zaplanuj` (wznowienie, nowy termin, odwołanie) | `pages:write` | |
+| lista wydań | `GET /{site_id}/publications` | członkostwo | |
+| przywrócenie / wycofanie wydania | `POST …/publications/{id}/przywroc`, `POST …/publications/wycofaj` | `pages:admin` | |
+| domena, `publikacja_base`, nazwa, tryb | `PATCH /{site_id}` | `pages:admin` | działa od najbliższego wydania |
+| nawigacja | `GET` / `PUT /{site_id}/nawigacja` | zapis: `pages:admin` | zapis zakłada nową wersję manifestu |
+| obrazy, PDF | `…/assets`, `…/dokumenty` | `pages:write` | limity w OpenAPI (`x-sf-limity`) |
+| podgląd roboczy | `POST /{site_id}/podglad` | członkostwo | podgląd zawsze ma `noindex` |
+
+Zapisy treści i pól przyjmują `If-Match` (ETag). Organizacja może go wymagać — wtedy bez niego jest 428.
+
+**`robots.txt` nie jest polem** strony ani serwisu. Każde wydanie generuje go na nowo:
+- `Allow: /` i `Sitemap: …`, gdy `publikacja_base` serwisu równa się `strona.base_url` manifestu (serwis pod domeną docelową);
+- **manifest bez `strona.base_url`: zawsze `Allow: /`, także pod adresem roboczym** — ustaw `strona.base_url`, zanim
+  wydasz serwis roboczo;
+- w pozostałych przypadkach `Disallow: /` (wydanie robocze nie trafia do wyszukiwarek).
+
+Indeksowanie na domenie docelowej odblokowujesz tak: `publikacja_base` (`pages:admin`) na adres z `strona.base_url`,
+potem wydanie. Samo pole `domena` robots nie zmienia.
+
+**Czego API dziś nie umie:** pliku w katalogu głównym domeny (plik weryfikacyjny wyszukiwarki, `ads.txt`,
+`.well-known/…` — wydanie zapisuje każdą stronę jako `<ścieżka>/index.html`, taki plik wystawia hosting ręcznie);
+przełącznika „widoczna dla wyszukiwarek” poza regułą wyżej; wymogu numeru sprawy przy wydaniu po stronie serwera.
 
 ### 10j. Katalog lustra sklepu — `sklep-lustro --katalog` (0.25.18)
 
