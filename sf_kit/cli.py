@@ -1848,6 +1848,20 @@ def polecenie_flota_wersje(args) -> int:
     return 0
 
 
+def polecenie_flota_stan(args) -> int:
+    """ADVERTPR-1601: przelotka do `scripts/flota/flota-stan.py` floty — bez klucza i bez SF; kod wyjścia 1:1."""
+    from . import skrypty_floty
+    argumenty = (["--maszyna", args.maszyna] if args.maszyna else []) + (["--json"] if args.json else [])
+    return skrypty_floty.uruchom("stan", argumenty)
+
+
+def polecenie_flota_wstan(args) -> int:
+    """ADVERTPR-1601: przelotka do `scripts/flota/flota-wstan-zdalnie.sh` (usługa startowa, nigdy tmux przez ssh)."""
+    from . import skrypty_floty
+    argumenty = ["--maszyna", args.maszyna] + (["--sucho"] if args.sucho else []) + list(args.agenci or [])
+    return skrypty_floty.uruchom("wstan", argumenty)
+
+
 def polecenie_pomoc(args) -> int:
     """0.20.2 (SF-486 pkt 18): `pomoc` = przegląd (poziom 1); `pomoc <polecenie|temat>` = szczegóły (poziom 2)."""
     from . import instalacja, przeglad
@@ -11961,6 +11975,17 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     fy = fl_pod.add_parser("wysiadam", help="[agent] zakończ lot na statku i wróć do puli wolnych")
     fy.add_argument("--json", action="store_true")
     fy.set_defaults(funkcja=polecenie_flota_wysiadam)
+    # ADVERTPR-1601: przelotki do skryptów floty (korzeń repozytorium floty ze zmiennej środowiska) — tylko na maszynie floty.
+    fs = fl_pod.add_parser("stan", help="[maszyna floty] stan sesji agentów na maszynach floty (skrypt floty; kod 1:1)")
+    fs.add_argument("--maszyna", default=None, metavar="M", help="tylko ta maszyna")
+    fs.add_argument("--json", action="store_true")
+    fs.set_defaults(funkcja=polecenie_flota_stan)
+    fw2 = fl_pod.add_parser("wstan", help="[maszyna floty] podnieś brakujące sesje na maszynie M przez jej usługę "
+                                          "startową (nigdy tmux przez ssh); kody: 3 = brak usługi, 4 = nieosiągalna")
+    fw2.add_argument("--maszyna", required=True, metavar="M", help="maszyna docelowa")
+    fw2.add_argument("agenci", nargs="*", metavar="agent", help="tylko ci agenci (domyślnie: wszyscy brakujący)")
+    fw2.add_argument("--sucho", action="store_true", help="pokaż, co zostałoby zrobione, nic nie uruchamiaj")
+    fw2.set_defaults(funkcja=polecenie_flota_wstan)
 
     to = pod.add_parser("tory", help="[koordynator] statki floty: stan, zadanie bieżące, liczniki (czekający, do przyjęcia, kolejka, presja)")
     to.add_argument("--czeka-na-zaloge", "--czeka_na_zaloge", dest="czeka_na_zaloge", action="store_true")

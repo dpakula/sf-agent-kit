@@ -79,6 +79,7 @@ DOZWOLONE_10G = {"f1777572b442a40e", "7a25d123ef35fb86", "5ddc3fd6a455addd", "98
 WYJATKI_KODU = {
     ("sf_kit/kontrakt.py", "89000d329e1267a8"): "trasa SF `/delegacje/…/kursy/*` w opisie kontraktu (nazwa z API SF)",
     ("sf_kit/skrzynka.py", "acba0de24c5f5e11"): "nazwa projektu narzędzia powiadomień (`iris-notify -p`)",
+    ("sf_kit/skrypty_floty.py", "acba0de24c5f5e11"): "nazwa zmiennej środowiska z korzeniem repozytorium floty — ustalają ją skrypty floty (`flota stan|wstan`)",
 }
 
 
